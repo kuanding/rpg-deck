@@ -96,7 +96,7 @@
         <label><span data-i18n="card.title">Title</span><input id="ie-title" maxlength="120"></label>
         <div class="form-grid two">
           <label><span data-i18n="card.category">Category</span><input id="ie-category" maxlength="40"></label>
-          <label><span data-i18n="card.rating">Rating (0–9)</span><input id="ie-rating" type="number" min="0" max="9" step="1"></label>
+          <label><span data-i18n="card.rating">Rating (0–9)</span><input id="ie-rating" type="number" min="0" max="9" step="0.1"><small id="ie-rating-note" class="muted"></small></label>
         </div>
         <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="ie-front" rows="3" maxlength="600"></textarea></label>
         <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="ie-back" rows="3" maxlength="600"></textarea></label>
@@ -289,7 +289,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 2.5</p>
+    <p class="muted small" data-i18n="app.version">Version 2.6</p>
   </section>
 </main>
 
@@ -305,7 +305,7 @@
     <label><span data-i18n="card.title">Title</span><input id="f-title" required maxlength="120"></label>
     <div class="form-grid two">
       <label><span data-i18n="card.category">Category</span><input id="f-category" maxlength="40" placeholder="Role / Purpose / Game"></label>
-      <label><span data-i18n="card.rating">Rating (0–9)</span><input id="f-rating" type="number" min="0" max="9" step="1"></label>
+      <label><span data-i18n="card.rating">Rating (0–9)</span><input id="f-rating" type="number" min="0" max="9" step="0.1"><small id="f-rating-note" class="muted"></small></label>
     </div>
     <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="f-front" rows="3" maxlength="600"></textarea></label>
     <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="f-back" rows="3" maxlength="600"></textarea></label>

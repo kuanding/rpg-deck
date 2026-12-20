@@ -373,3 +373,7 @@ body.guide-open .app-header{z-index:71}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media(max-width:599px){.role-chip{flex:1 1 45%}.hierarchy-tools .row{width:100%}.hierarchy-tools .row button{flex:1}}
 @media print{.journal,.role-chips,.hierarchy-tools,.breadcrumb{display:none !important}}
+
+.calculated-rating{cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+.role-formula{margin:.35rem 0}
+.game-rating-controls{display:inline-flex;gap:.35rem;align-items:center}

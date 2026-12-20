@@ -19,17 +19,20 @@ browser**. No account, no server, no analytics, no build step.
   tab. Clicking empty space (or the Flip button) flips the card. A short
   guided tour on first use points all of this out; replay it any time from
   Settings → Help.
-- **Roles** — every Role card in one list, each showing its rating
-  prominently (★ n / 9 plus a 9-segment bar), **sorted by rating,
+- **Roles** — every Role card in one list, each showing its calculated
+  rating prominently (★ n.n / 9 plus a 9-segment bar), **sorted by rating,
   highest first** by default. Sort instead by rating low → high, name,
-  or manual Deck order (the choice is remembered and included in
-  backups). Rate a role right in the list with the slider or − / +
-  (or clear the rating); the number and bar update immediately and the
-  list re-sorts a moment after you finish adjusting, so rows don't jump
-  while you drag. Unrated roles wait at the bottom — no score yet is
-  different from a rating of 0 — and ties keep Deck order. Daily roles
-  open in Today; parked roles open in the editor. A card counts as a
-  Role when its category says so in any language version.
+  or manual Deck order (the choice is remembered and included in backups).
+  Ratings use the same calculation as Mick's Notion RPG: **Games have the
+  only manual rating; a Purpose rating is the arithmetic mean of its linked
+  Games' ratings; a Role rating is the arithmetic mean of its linked
+  Purposes' ratings** (a mean of means, not weighted by Game count).
+  Unrated children are excluded; a Purpose/Role with no rated children —
+  including no children — is unrated and sorts last. A multi-parent
+  Purpose/Game counts once in each parent. Sorting uses the exact mean;
+  display rounds to one decimal. Daily roles open in Today; parked roles
+  open in the editor. A card counts as a Role when its category says so in
+  any language version.
 - **Hierarchy** — toggle between **Roles** (chips or ← Role / Role →,
   sorted by rating), see the **Purposes attached to the selected role**,
   then tap a purpose to see its **Games** (breadcrumb + back navigation,
@@ -49,7 +52,7 @@ browser**. No account, no server, no analytics, no build step.
   rules as card text, with the original always preserved. Local only,
   included in export/import backups.
 - **Deck** — create, edit, delete and reorder cards. Each card has a title,
-  category, rating (0–9), front prompt, back (evidence / next step),
+  category, manual Game rating (0–9; Purpose/Role ratings are calculated), front prompt, back (evidence / next step),
   obstacle and an if–then plan. Cards can be "daily" or parked.
 - **Print** — print your deck on A4 and cut it out: wallet cards
   85 × 55 mm (8/page), notebook inserts 92 × 135 mm (4/page), or large
@@ -91,7 +94,7 @@ in their own browser.
 ### Updating
 
 Replace the changed files in the repository. If you change app code, bump
-the `CACHE` version string at the top of `sw.js` (e.g. `rpg-deck-v2-5`) so
+the `CACHE` version string at the top of `sw.js` (e.g. `rpg-deck-v2-6`) so
 returning visitors pick up the new version promptly.
 
 ## Run locally
@@ -234,3 +237,23 @@ MIT — do what you like with it.
 - All new UI strings localized in English, 繁體中文, 日本語, 한국어, ไทย;
   guided tour gains a journal step and the Roles step explains the
   hierarchy. Print output is unchanged.
+
+## Version 2.6 changes
+
+- **Notion-identical rating calculation**: Game ratings are manual inputs;
+  Purpose rating = mean of linked Games' ratings; Role rating = mean of
+  linked Purposes' calculated ratings. This matches the Notion schema
+  inspected 2026-12-20: Games `rating (1-10)` is a number property,
+  Purpose `Rating (1-10)` is an average rollup over linked Games (with
+  `a. rating` formula `prop("Rating (1-10)")`), and Role `rating` is an
+  average rollup over linked Purposes' `a. rating`.
+- Role/Purpose rating fields are read-only in editors and on the card face,
+  with the formula and rated/total child counts shown. Game ratings can be
+  edited inline in Today, in the card editor, and with − / + in the Games
+  hierarchy; parents and sorting recalculate immediately.
+- Unrated children are excluded from means; no rated children (or no
+  children) = unrated, sorted last. Multi-parent children count in each
+  parent. Exact means drive sorting; display is one decimal place.
+- Schema 4 export/import. Older backups migrate automatically; any legacy
+  manual rating stored on a Role/Purpose card is ignored for display and
+  sorting and cleared when that card is next saved.

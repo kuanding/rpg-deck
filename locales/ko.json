@@ -118,7 +118,7 @@
  "translate.confirmClear": "모든 기계 번역을 삭제할까요? 원문과 직접 편집한 번역본은 유지됩니다.",
  "translate.confirmRetranslate": "변경된 카드의 현재 {language} 텍스트를 새 번역본으로 교체할까요? 직접 편집한 번역본도 덮어씁니다.",
  "deck.editLang": "이 카드의 {language} 텍스트를 편집 중입니다.",
- "app.version": "버전 2.3",
+ "app.version": "버전 2.6",
  "today.flip": "뒤집기",
  "guide.stepOf": "{total}단계 중 {current}단계",
  "guide.skip": "투어 건너뛰기",
@@ -173,7 +173,7 @@
   {
    "title": "되고 싶은 나",
    "category": "Role",
-   "rating": 9,
+   "rating": null,
    "front": "오늘 살고 싶은 정체성을 한 문장으로 쓰세요. 이 카드를 편집해 내 것으로 만드세요.",
    "back": "어제의 증거: 그 사람처럼 행동한 순간 하나. 여기에 쓰거나 떠올리기만 해도 좋습니다.",
    "obstacle": "",
@@ -183,7 +183,7 @@
   {
    "title": "왜 중요한가",
    "category": "Purpose",
-   "rating": 9,
+   "rating": null,
    "front": "만들고 싶은 변화 — 누구를 위해, 왜 지금인가?",
    "back": "동기가 떨어질 때 다시 읽는 카드. 소리 내어 말할 수 있을 만큼 짧게.",
    "obstacle": "",
@@ -253,7 +253,7 @@
   {
    "title": "호기심 많은 학습자",
    "category": "Role",
-   "rating": 8,
+   "rating": null,
    "front": "「여기서 무엇을 배울 수 있을까?」라고 계속 묻는 정체성.",
    "back": "증거: 이번 주에 끝까지 파고든 질문 하나.",
    "obstacle": "",
@@ -263,7 +263,7 @@
   {
    "title": "든든한 친구",
    "category": "Role",
-   "rating": 7,
+   "rating": null,
    "front": "나타나는 사람 — 다른 사람을 위해서도, 나 자신을 위해서도.",
    "back": "작고 규칙적인 연락이 거창한 제스처보다 낫습니다. 이번 주에는 누구에게 메시지를 보낼까요?",
    "obstacle": "",
@@ -273,7 +273,7 @@
   {
    "title": "사람들과 함께 성장하기",
    "category": "Purpose",
-   "rating": 8,
+   "rating": null,
    "front": "존경하는 사람들과 함께 배우고 만들기 — 호기심과 꾸준함을 함께.",
    "back": "이 목적은 두 역할에 연결되어 있습니다. 역할 탭에서 눌러 게임을 보세요.",
    "obstacle": "",
@@ -297,7 +297,7 @@
  "tip.roleOpenToday": "이 역할을 「오늘」에서 열기",
  "tip.roleEdit": "이 역할 편집",
  "roles.title": "나의 역할",
- "roles.body": "역할을 전환하고(평점순) 선택한 역할의 목적을 본 뒤 목적을 눌러 게임을 보세요. 평점 0–9, 미평점은 마지막입니다.",
+ "roles.body": "역할을 전환하고(계산 평점순) 연결된 목적을 본 뒤 목적을 눌러 게임을 보세요. Purpose = 하위 Games 평균, Role = 하위 Purposes 평균. 미평점 하위 항목은 제외되며, 평점 있는 하위 항목이 없으면 미평점입니다.",
  "roles.add": "+ 역할 추가",
  "roles.empty": "아직 Role 카드가 없습니다. 새로 추가하거나, 덱에서 카드 카테고리를 「Role」로 바꾸세요.",
  "roles.sort": "정렬 방식",
@@ -315,9 +315,9 @@
  "roles.clearRating": "평점 지우기",
  "roles.openToday": "「오늘」에서 열기",
  "roles.editRole": "역할 편집",
- "roles.hint": "슬라이더를 움직이거나 − / + 로 평점을 매기세요. 목록은 조정이 끝난 뒤 잠시 후 다시 정렬되므로, 조정 중에 튀지 않습니다.",
+ "roles.hint": "수동 평점은 Game만 입력합니다. 연결이나 Game 평점이 바뀌면 Purpose와 Role이 자동 재계산됩니다. 정렬은 정확한 평균, 표시는 소수 첫째 자리입니다.",
  "guide.roles.title": "역할은 평점순으로",
- "guide.roles.body": "역할 탭은 평점순입니다. 역할 칩을 눌러 전환하고 연결된 목적을 본 뒤, 목적을 눌러 게임을 보세요. 연결/해제는 각 카드 편집기에서 합니다.",
+ "guide.roles.body": "역할은 계산 평점순입니다. Purpose는 하위 Games 평균, Role은 하위 Purposes 평균입니다. 역할→목적 순으로 눌러 들어가고 평점은 Game 카드에서 편집하세요.",
  "hierarchy.search": "역할·목적·게임 검색",
  "hierarchy.prevRole": "← 역할",
  "hierarchy.nextRole": "역할 →",
@@ -378,5 +378,9 @@
  "journal.editLang": "{language}(으)로 편집 중이며 원문은 보존됩니다.",
  "tip.journalAdd": "이 카드에 날짜가 있는 저널 추가(브라우저에만 저장)",
  "guide.journal.title": "모든 카드에 저널",
- "guide.journal.body": "오늘 카드 아래에 날짜가 있는 저널(무슨 일이 있었는지, 기분, 진행률)을 추가할 수 있습니다. 역할·목적·게임마다 저널이 있으며 브라우저에만 저장됩니다."
+ "guide.journal.body": "오늘 카드 아래에 날짜가 있는 저널(무슨 일이 있었는지, 기분, 진행률)을 추가할 수 있습니다. 역할·목적·게임마다 저널이 있으며 브라우저에만 저장됩니다.",
+ "rating.manualFormula": "수동 평점 — 이 Game 카드에 입력하세요.",
+ "rating.purposeFormula": "계산 평점: 평점 있는 Games {rated}개의 평균(연결 {total}개). 미평점 Games 제외.",
+ "rating.roleFormula": "계산 평점: 평점 있는 Purposes {rated}개의 평균(연결 {total}개). 미평점 Purposes 제외.",
+ "tip.calculatedRating": "계산 평점 — Game 평점이나 연결을 바꾸면 업데이트됩니다"
 }

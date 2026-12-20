@@ -118,7 +118,7 @@
  "translate.confirmClear": "Delete all machine translations? Your originals and hand-edited translations are kept.",
  "translate.confirmRetranslate": "Replace the current {language} text of changed cards with a fresh translation? Hand-edited translations will be overwritten.",
  "deck.editLang": "Editing the {language} text of this card.",
- "app.version": "Version 2.5",
+ "app.version": "Version 2.6",
  "today.flip": "Flip",
  "guide.stepOf": "Step {current} of {total}",
  "guide.skip": "Skip tour",
@@ -173,7 +173,7 @@
   {
    "title": "Who I want to be",
    "category": "Role",
-   "rating": 9,
+   "rating": null,
    "front": "Name the identity you want to live by today, in one sentence. Edit this card to make it yours.",
    "back": "Evidence from yesterday: one moment you acted like that person. Write it here, or just recall it.",
    "obstacle": "",
@@ -183,7 +183,7 @@
   {
    "title": "Why it matters",
    "category": "Purpose",
-   "rating": 9,
+   "rating": null,
    "front": "The difference you want to make — for whom, and why now?",
    "back": "When motivation dips, this is the card to re-read. Keep it short enough to say out loud.",
    "obstacle": "",
@@ -253,7 +253,7 @@
   {
    "title": "Curious learner",
    "category": "Role",
-   "rating": 8,
+   "rating": null,
    "front": "An identity that keeps asking: what can I learn from this?",
    "back": "Evidence: one question you followed up this week.",
    "obstacle": "",
@@ -263,7 +263,7 @@
   {
    "title": "Steady friend",
    "category": "Role",
-   "rating": 7,
+   "rating": null,
    "front": "The person who shows up — for others, and for yourself.",
    "back": "Small, regular contact beats grand gestures. Who gets a message this week?",
    "obstacle": "",
@@ -273,7 +273,7 @@
   {
    "title": "Grow with people",
    "category": "Purpose",
-   "rating": 8,
+   "rating": null,
    "front": "Learn and build alongside people you respect — curiosity and steadiness, together.",
    "back": "This purpose is attached to two roles. Tap it in Roles to see its game.",
    "obstacle": "",
@@ -297,7 +297,7 @@
  "tip.roleOpenToday": "Open this role in Today",
  "tip.roleEdit": "Edit this role",
  "roles.title": "Your roles",
- "roles.body": "Toggle between roles (sorted by rating), see the purposes attached to the selected role, then tap a purpose to see its games. Rate roles 0–9; unrated roles wait at the bottom.",
+ "roles.body": "Toggle between roles (sorted by calculated rating), see attached purposes, then tap a purpose to see its games. Purpose = mean of its Games; Role = mean of its Purposes. Unrated children are excluded; no rated children means unrated.",
  "roles.add": "+ Add role",
  "roles.empty": "No Role cards yet. Add one, or set a card’s category to “Role” in the Deck.",
  "roles.sort": "Sort roles",
@@ -315,9 +315,9 @@
  "roles.clearRating": "Clear rating",
  "roles.openToday": "Open in Today",
  "roles.editRole": "Edit role",
- "roles.hint": "Drag the slider or use − / + to rate. The list re-sorts a moment after you finish, so it doesn’t jump while you are adjusting.",
+ "roles.hint": "Only Games have a manual rating. Purpose and Role ratings recalculate automatically when links or Game ratings change; sorting uses the exact mean and display rounds to one decimal.",
  "guide.roles.title": "Roles, sorted by rating",
- "guide.roles.body": "The Roles tab sorts roles by rating. Tap a role chip to toggle between roles, see its attached purposes, then tap a purpose to see its games. Attach or detach in any card editor.",
+ "guide.roles.body": "Roles sort by calculated rating: Purpose is the mean of its Games, Role is the mean of its Purposes. Tap a role, then a purpose, to drill down. Edit ratings on Game cards only.",
  "hierarchy.search": "Search roles, purposes, games",
  "hierarchy.prevRole": "← Role",
  "hierarchy.nextRole": "Role →",
@@ -378,5 +378,9 @@
  "journal.editLang": "Editing in {language}; the original is preserved.",
  "tip.journalAdd": "Add a dated journal entry to this card (stored only in your browser)",
  "guide.journal.title": "Journal on every card",
- "guide.journal.body": "Below today’s card you can add a dated journal entry — what happened, how it felt, progress. Roles, purposes and games each keep their own journal, stored only in your browser."
+ "guide.journal.body": "Below today’s card you can add a dated journal entry — what happened, how it felt, progress. Roles, purposes and games each keep their own journal, stored only in your browser.",
+ "rating.manualFormula": "Manual rating — enter it on this Game card.",
+ "rating.purposeFormula": "Calculated: mean of {rated} rated Games ({total} linked). Unrated Games are excluded.",
+ "rating.roleFormula": "Calculated: mean of {rated} rated Purposes ({total} linked). Unrated Purposes are excluded.",
+ "tip.calculatedRating": "Calculated rating — change Game ratings or links to update it"
 }

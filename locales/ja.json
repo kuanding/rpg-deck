@@ -118,7 +118,7 @@
  "translate.confirmClear": "すべての機械翻訳を削除しますか？原文と手動編集した訳文は保持されます。",
  "translate.confirmRetranslate": "変更されたカードの現在の{language}テキストを新しい訳文で置き換えますか？手動編集した訳文も上書きされます。",
  "deck.editLang": "このカードの{language}版テキストを編集中です。",
- "app.version": "バージョン 2.3",
+ "app.version": "バージョン 2.6",
  "today.flip": "裏返す",
  "guide.stepOf": "{total} ステップ中 {current}",
  "guide.skip": "ツアーをスキップ",
@@ -173,7 +173,7 @@
   {
    "title": "なりたい自分",
    "category": "Role",
-   "rating": 9,
+   "rating": null,
    "front": "今日生きたいアイデンティティを一文で書こう。このカードを編集して自分のものに。",
    "back": "昨日の証拠：その人らしく振る舞えた瞬間を一つ。ここに書くか、思い出すだけでも。",
    "obstacle": "",
@@ -183,7 +183,7 @@
   {
    "title": "なぜ大切か",
    "category": "Purpose",
-   "rating": 9,
+   "rating": null,
    "front": "起こしたい変化 — 誰のために、なぜ今？",
    "back": "やる気が落ちたとき読み返すカード。声に出せる短さが理想。",
    "obstacle": "",
@@ -253,7 +253,7 @@
   {
    "title": "好奇心のある学習者",
    "category": "Role",
-   "rating": 8,
+   "rating": null,
    "front": "「ここから何を学べるだろう？」と問い続けるアイデンティティ。",
    "back": "証拠：今週、追いかけた問いをひとつ。",
    "obstacle": "",
@@ -263,7 +263,7 @@
   {
    "title": "着実な友人",
    "category": "Role",
-   "rating": 7,
+   "rating": null,
    "front": "現れる人——他人のためにも、自分のためにも。",
    "back": "小さく定期的な連絡は、大きな身振りに勝ります。今週、誰にメッセージを送りますか？",
    "obstacle": "",
@@ -273,7 +273,7 @@
   {
    "title": "人と一緒に成長する",
    "category": "Purpose",
-   "rating": 8,
+   "rating": null,
    "front": "尊敬する人と一緒に学び、作る — 好奇心と安定を両立。",
    "back": "この目的は2つの役割に紐付いています。役割タブでタップしてゲームを見てください。",
    "obstacle": "",
@@ -297,7 +297,7 @@
  "tip.roleOpenToday": "このロールを「今日」で開く",
  "tip.roleEdit": "このロールを編集",
  "roles.title": "あなたのロール",
- "roles.body": "役割を切り替え（評価順）、選んだ役割の目的を見て、目的をタップしてゲームを見ます。評価は0–9、未評価は最後です。",
+ "roles.body": "役割を切り替え（計算評価順）、紐付いた目的を見て、目的をタップしてゲームを見ます。Purpose＝子Gamesの平均、Role＝子Purposesの平均。未評価の子は除外し、評価済みの子がなければ未評価です。",
  "roles.add": "+ ロールを追加",
  "roles.empty": "Role カードはまだありません。追加するか、デッキでカードのカテゴリを「Role」にしてください。",
  "roles.sort": "並び順",
@@ -315,9 +315,9 @@
  "roles.clearRating": "評価を消す",
  "roles.openToday": "「今日」で開く",
  "roles.editRole": "ロールを編集",
- "roles.hint": "スライダーを動かすか − / + で評価してください。リストは調整が終わって少ししてから並び替わるので、操作中に跳ねません。",
+ "roles.hint": "手動評価はGameだけです。リンクやGame評価が変わるとPurposeとRoleは自動再計算されます。並び順は正確な平均、表示は小数1桁です。",
  "guide.roles.title": "ロールは評価順に",
- "guide.roles.body": "役割タブは評価順です。役割チップをタップして切り替え、紐付いた目的を見て、目的をタップするとゲームが見えます。紐付け・解除は各カード編集画面でできます。",
+ "guide.roles.body": "役割は計算評価順です。Purposeは子Gamesの平均、Roleは子Purposesの平均。役割→目的とタップして掘り下げ、評価はGameカードで編集します。",
  "hierarchy.search": "役割・目的・ゲームを検索",
  "hierarchy.prevRole": "← 役割",
  "hierarchy.nextRole": "役割 →",
@@ -378,5 +378,9 @@
  "journal.editLang": "{language}で編集中。原文は保持されます。",
  "tip.journalAdd": "このカードに日付付きジャーナルを追加（ブラウザ内にのみ保存）",
  "guide.journal.title": "すべてのカードにジャーナル",
- "guide.journal.body": "今日のカードの下に、日付付きジャーナル（出来事・気持ち・進捗）を追加できます。役割・目的・ゲームそれぞれにジャーナルがあり、ブラウザ内にのみ保存されます。"
+ "guide.journal.body": "今日のカードの下に、日付付きジャーナル（出来事・気持ち・進捗）を追加できます。役割・目的・ゲームそれぞれにジャーナルがあり、ブラウザ内にのみ保存されます。",
+ "rating.manualFormula": "手動評価 — このGameカードに入力します。",
+ "rating.purposeFormula": "計算評価：評価済みGames {rated}件の平均（リンク {total}件）。未評価Gamesは除外。",
+ "rating.roleFormula": "計算評価：評価済みPurposes {rated}件の平均（リンク {total}件）。未評価Purposesは除外。",
+ "tip.calculatedRating": "計算評価 — Game評価やリンクを変えると更新されます"
 }

@@ -1,12 +1,12 @@
 'use strict';
-/* RPG Deck v2.5 — local-first daily index cards.
+/* RPG Deck v2.6 — local-first daily index cards.
    Card text is stored per language (card.texts[locale]); the original is
    always preserved. Switching language translates card text too: on-device
    via the browser Translator API when available, otherwise via the MyMemory
    online service only with the user's explicit permission. Translations are
    cached locally and can be edited by hand. */
 
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.6.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -294,7 +294,7 @@ function normalizeCard(raw, i) {
   const card = {
     id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
     ...legacy,
-    rating: Number.isFinite(raw.rating) ? Math.min(9, Math.max(0, Math.round(raw.rating))) : null,
+    rating: Number.isFinite(raw.rating) ? Math.min(9, Math.max(0, raw.rating)) : null,
     active: raw.active !== false,
     order: Number.isFinite(raw.order) ? raw.order : i,
     createdAt: String(raw.createdAt || '').slice(0, 40) || new Date().toISOString(),
@@ -308,7 +308,7 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 3, cards: [], checkins: {}, onboarded: false,
+  return { schemaVersion: 4, cards: [], checkins: {}, onboarded: false,
     settings: { translateMode: 'ask', autoAdvance: true, roleSort: 'rating-desc' } };
 }
 function normalizeState(raw) {
@@ -329,7 +329,9 @@ function normalizeState(raw) {
 }
 function templateCards() {
   const cards = (locale.template || []).map((c, i) => normalizeCard({
-    title: c.title, category: c.category, rating: c.rating ?? null,
+    title: c.title, category: c.category,
+    rating: ['role','purpose'].includes(categoryKind({ category: c.category, texts: {} }))
+      ? null : (c.rating ?? null),
     front: c.front, back: c.back, obstacle: c.obstacle || '', ifThen: c.ifThen || '',
     active: c.active !== false, order: i,
     sourceLocale: localeCode, templateId: 'template-' + i,
@@ -640,9 +642,27 @@ function showView(name) {
 function renderCardFace(card) {
   const isEditingThis = editing && editing.cardId === card.id;
   const fields = isEditingThis ? editing.draft : displayText(card).fields;
-  const rating = isEditingThis ? editing.draftRating : card.rating;
+  const draftKind = isEditingThis
+    ? categoryKind({ category: editing.draft.category, texts: {} }) : null;
+  const info = ratingInfo(card, state.cards, draftKind,
+    isEditingThis ? editing.draftRating : undefined);
   $('card-category').textContent = fields.category || '';
-  $('card-rating').textContent = rating != null ? '★ ' + rating : '';
+  const ratingEl = $('card-rating');
+  ratingEl.textContent = info.value != null
+    ? '★ ' + formatRatingValue(info.value, info.calculated) : t('roles.unrated');
+  ratingEl.classList.toggle('editable-field', !info.calculated);
+  ratingEl.classList.toggle('calculated-rating', info.calculated);
+  if (info.calculated) {
+    ratingEl.removeAttribute('data-edit-field');
+    ratingEl.removeAttribute('tabindex'); ratingEl.removeAttribute('role');
+    ratingEl.dataset.tip = 'tip.calculatedRating';
+    ratingEl.title = ratingExplanation(card, info);
+    ratingEl.setAttribute('aria-label', ratingExplanation(card, info));
+  } else {
+    ratingEl.dataset.editField = 'rating'; ratingEl.tabIndex = 0;
+    ratingEl.setAttribute('role', 'button'); ratingEl.dataset.tip = 'tip.editField';
+    ratingEl.removeAttribute('title'); ratingEl.removeAttribute('aria-label');
+  }
   $('card-title').textContent = fields.title;
   $('card-front-text').textContent = fields.front;
   $('card-back-text').textContent = fields.back;
@@ -854,6 +874,7 @@ function openInlineEditor(focusField = 'title') {
   $('ie-title').value = editing.draft.title;
   $('ie-category').value = editing.draft.category;
   $('ie-rating').value = card.rating ?? '';
+  updateRatingEditor('ie', editing.draft.category, card);
   $('ie-front').value = editing.draft.front;
   $('ie-back').value = editing.draft.back;
   $('ie-obstacle').value = editing.draft.obstacle;
@@ -872,7 +893,7 @@ function readInlineDraft() {
     obstacle: $('ie-obstacle').value, ifThen: $('ie-ifthen').value,
   };
   const r = $('ie-rating').value;
-  editing.draftRating = r === '' ? null : Math.min(9, Math.max(0, Math.round(Number(r) || 0)));
+  editing.draftRating = r === '' ? null : Math.min(9, Math.max(0, Number(r) || 0));
   editing.draftActive = $('ie-active').checked;
   editing.draftSource = $('ie-source').value;
 }
@@ -883,7 +904,9 @@ async function autosaveInline(final = false) {
   $('inline-save-state').textContent = t('today.saving');
   commitCardText(card, localeCode, editing.draft, 'manual');
   applyLinkSelection(card, readLinkEditor('ie'));
-  card.rating = editing.draftRating;
+  card.rating = ['role', 'purpose'].includes(
+    categoryKind({ category: editing.draft.category, texts: {} }))
+    ? null : editing.draftRating;
   // Apply daily/parking only when finishing, so unchecking it mid-edit
   // doesn't make the card vanish from under the editor.
   if (final) card.active = editing.draftActive;
@@ -910,6 +933,7 @@ function onInlineInput() {
   } else if (prevChecked) {
     // keep checkbox state as-is; autosave applies it below
   }
+  if (cardNow) updateRatingEditor('ie', editing.draft.category, cardNow);
   const card = dailyCards()[currentIndex];
   if (card && card.id === editing.cardId) renderCardFace(card); // live preview
   clearTimeout(editing.timer);
@@ -955,7 +979,7 @@ function renderDeck() {
         <div class="title">${esc(f.title)}
           <span class="badge${c.active ? '' : ' parking'}">${esc(c.active ? t('deck.daily') : t('deck.parking'))}</span>
         </div>
-        <div class="meta">${esc(f.category)}${c.rating != null ? ' · ★ ' + c.rating : ''}${journalBadge(c)}</div>
+        <div class="meta">${esc(f.category)}${effectiveRating(c) != null ? ' · ★ ' + formatRatingValue(effectiveRating(c), ratingInfo(c).calculated) : ''}${journalBadge(c)}</div>
         ${latestJournalHtml(c)}
       </div>
       <button class="icon-btn" data-act="up" data-id="${esc(c.id)}" ${i === 0 ? 'disabled' : ''}
@@ -1074,6 +1098,72 @@ function pruneLinks(cards) {
     if (!isGameCard(card)) card.links.purposeIds = [];
   }
 }
+
+/* ---------- rating model (same calculation as Mick's Notion RPG) ----------
+   Game: manual number input.
+   Purpose: arithmetic mean of its linked Games' manual ratings.
+   Role: arithmetic mean of its linked Purposes' calculated ratings.
+   This is a mean of means, deliberately NOT weighted by Game count.
+   A child with no rating is excluded; a parent with no rated children
+   (including no children) is unrated. A multi-parent child counts once
+   in each parent. Sorting uses the exact mean; display rounds to 1 dp. */
+function ratingChildren(card, cards) {
+  const kind = categoryKind(card);
+  if (kind === 'purpose') return cards.filter((c) => isGameCard(c) &&
+    c.links?.purposeIds?.includes(card.id));
+  if (kind === 'role') return cards.filter((c) => isPurposeCard(c) &&
+    c.links?.roleIds?.includes(card.id));
+  return [];
+}
+function ratingInfo(card, cards = state?.cards || [], kindOverride = null,
+    manualOverride = undefined) {
+  const kind = kindOverride || categoryKind(card);
+  if (kind !== 'role' && kind !== 'purpose') {
+    const value = manualOverride !== undefined ? manualOverride : card?.rating;
+    return { value: Number.isFinite(value) ? value : null, kind,
+      calculated: false, ratedChildren: 0, totalChildren: 0 };
+  }
+  const children = ratingChildren({ ...card, category: kind === 'role' ? 'Role' : 'Purpose',
+    texts: {} }, cards);
+  const values = children.map((child) => ratingInfo(child, cards).value)
+    .filter((value) => Number.isFinite(value));
+  return {
+    value: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
+    kind, calculated: true, ratedChildren: values.length,
+    totalChildren: children.length,
+  };
+}
+const effectiveRating = (card, cards) => ratingInfo(card, cards).value;
+function formatRatingValue(value, calculated = false) {
+  if (!Number.isFinite(value)) return '';
+  return value.toLocaleString(localeCode, calculated
+    ? { minimumFractionDigits: 1, maximumFractionDigits: 1 }
+    : { maximumFractionDigits: 2 });
+}
+function ratingExplanation(card, info = ratingInfo(card)) {
+  if (!info.calculated) return t('rating.manualFormula');
+  const key = info.kind === 'role' ? 'rating.roleFormula' : 'rating.purposeFormula';
+  return t(key, { rated: info.ratedChildren, total: info.totalChildren });
+}
+function updateRatingEditor(prefix, category, card) {
+  const input = $(prefix + '-rating');
+  const note = $(prefix + '-rating-note');
+  if (!input || !note) return;
+  const kind = category == null && card ? categoryKind(card)
+    : categoryKind({ category: category || '', texts: {} });
+  const calculated = kind === 'role' || kind === 'purpose';
+  input.disabled = calculated;
+  if (calculated) {
+    const info = card ? ratingInfo(card, state.cards, kind)
+      : { kind, calculated: true, ratedChildren: 0, totalChildren: 0, value: null };
+    input.value = info.value == null ? '' : formatRatingValue(info.value, true);
+    note.textContent = ratingExplanation(card || {}, info);
+  } else {
+    note.textContent = t('rating.manualFormula');
+    if (card && document.activeElement !== input) input.value = card.rating ?? '';
+  }
+  note.hidden = false;
+}
 const purposesForRole = (roleId) => sortedCards()
   .filter((c) => isPurposeCard(c) && c.links.roleIds.includes(roleId))
   .sort((a, b) => compareRoles(a, b, 'rating-desc'));
@@ -1114,17 +1204,18 @@ function compareRoles(a, b, mode) {
   // Rating sorts: unrated roles always wait at the bottom (they have no
   // score yet — that is different from a rating of 0), ties keep the
   // manual Deck order so equal ratings never shuffle.
-  if (a.rating == null && b.rating == null) return byOrder || byName;
-  if (a.rating == null) return 1;
-  if (b.rating == null) return -1;
-  const diff = mode === 'rating-asc' ? a.rating - b.rating : b.rating - a.rating;
+  const ar = effectiveRating(a), br = effectiveRating(b);
+  if (ar == null && br == null) return byOrder || byName;
+  if (ar == null) return 1;
+  if (br == null) return -1;
+  const diff = mode === 'rating-asc' ? ar - br : br - ar;
   return diff || byOrder || byName;
 }
 const roleCards = () => sortedCards().filter(isRoleCard)
   .sort((a, b) => compareRoles(a, b, roleSortMode()));
 function ratingSegmentsHtml(rating) {
   let html = '';
-  for (let i = 1; i <= 9; i++) html += `<span class="${rating != null && i <= rating ? 'on' : ''}"></span>`;
+  for (let i = 1; i <= 9; i++) html += `<span class="${rating != null && i <= Math.round(rating) ? 'on' : ''}"></span>`;
   return html;
 }
 /* ---------- journal UI (shared: Today, hierarchy, editor) ---------- */
@@ -1241,7 +1332,9 @@ function rerenderJournalHosts() {
 /* ---------- hierarchy rendering ---------- */
 let selectedGameId = null;
 function ratingText(card) {
-  return card.rating != null ? '★ ' + card.rating : t('roles.unrated');
+  const info = ratingInfo(card);
+  return info.value != null ? '★ ' + formatRatingValue(info.value, info.calculated)
+    : t('roles.unrated');
 }
 function hierarchyRow(card, act, extra = '') {
   const f = displayText(card).fields;
@@ -1258,6 +1351,11 @@ function hierarchyRow(card, act, extra = '') {
     <div class="row wrap hierarchy-row-actions">
       <button data-hier-act="edit" data-id="${esc(card.id)}">${esc(t('deck.editBtn'))}</button>
       <button data-hier-act="journal" data-id="${esc(card.id)}">${esc(t('journal.title'))} (${(card.journal || []).length})</button>
+      ${isGameCard(card) ? `<span class="game-rating-controls" aria-label="${esc(t('rating.manualFormula'))}">
+        <button data-hier-act="rating-down" data-id="${esc(card.id)}" aria-label="${esc(t('roles.decrease'))}">−</button>
+        <span>${esc(ratingText(card))}</span>
+        <button data-hier-act="rating-up" data-id="${esc(card.id)}" aria-label="${esc(t('roles.increase'))}">+</button>
+      </span>` : ''}
     </div>
   </li>`;
 }
@@ -1291,10 +1389,10 @@ function renderHierarchy(roles) {
     </nav>
     <div class="row between wrap">
       <h3>${esc(rf.title)}${journalBadge(role)}</h3>
-      <span class="role-score${role.rating == null ? ' unrated' : ''}">${esc(ratingText(role))}</span>
+      <span class="role-score${effectiveRating(role) == null ? ' unrated' : ''}">${esc(ratingText(role))}</span>
     </div>
     ${rf.front ? `<p>${esc(rf.front)}</p>` : ''}
-    <p class="muted">${esc(t('hierarchy.roleCounts', { purposes: allPurposes.length, games: gameCount }))}</p>
+    <p class="muted">${esc(t('hierarchy.roleCounts', { purposes: allPurposes.length, games: gameCount }))}<br>${esc(ratingExplanation(role))}</p>
     <div class="row wrap">
       <button data-hier-act="open" data-id="${esc(role.id)}">${esc(role.active ? t('roles.openToday') : t('roles.editRole'))}</button>
       <button data-hier-act="edit" data-id="${esc(role.id)}">${esc(t('roles.editRole'))}</button>
@@ -1324,8 +1422,9 @@ function renderHierarchy(roles) {
     html += `<div class="purpose-detail">
       <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
       <div class="row between wrap"><h4>${esc(pf.title)}${journalBadge(purpose)}</h4>
-      <span class="role-score${purpose.rating == null ? ' unrated' : ''}">${esc(ratingText(purpose))}</span></div>
+      <span class="role-score${effectiveRating(purpose) == null ? ' unrated' : ''}">${esc(ratingText(purpose))}</span></div>
       ${pf.front ? `<p>${esc(pf.front)}</p>` : ''}
+      <p class="muted small">${esc(ratingExplanation(purpose))}</p>
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
         ${rolesForPurpose(purpose).map((r) =>
           `<button class="role-chip small" data-hier-act="select-role" data-id="${esc(r.id)}">${esc(displayText(r).fields.title)}</button>`).join(' ') || esc(t('hierarchy.none'))}</p>
@@ -1396,9 +1495,9 @@ function renderRoles() {
   $('roles-sort').value = roleSortMode();
   const roles = roleCards();
   $('roles-empty').hidden = roles.length > 0;
-  const rated = roles.filter((c) => c.rating != null);
+  const rated = roles.filter((c) => effectiveRating(c) != null);
   const average = rated.length
-    ? t('roles.average', { average: (rated.reduce((sum, c) => sum + c.rating, 0) / rated.length)
+    ? t('roles.average', { average: (rated.reduce((sum, c) => sum + effectiveRating(c), 0) / rated.length)
         .toLocaleString(localeCode, { maximumFractionDigits: 1 }) })
     : '';
   $('roles-summary').textContent = roles.length
@@ -1406,10 +1505,11 @@ function renderRoles() {
   renderHierarchy(roles);
   $('roles-list').innerHTML = roles.map((c, i) => {
     const f = displayText(c).fields;
-    const ratingLabel = c.rating != null
-      ? t('roles.ratingOf', { rating: c.rating }) : t('roles.unrated');
+    const info = ratingInfo(c);
+    const ratingLabel = info.value != null
+      ? t('roles.ratingOf', { rating: formatRatingValue(info.value, true) }) : t('roles.unrated');
     return `
-    <li class="role-item${i === 0 && c.rating != null ? ' top' : ''}${c.id === lastRatedRoleId ? ' moved' : ''}"
+    <li class="role-item${i === 0 && info.value != null ? ' top' : ''}${c.id === lastRatedRoleId ? ' moved' : ''}"
         data-role-id="${esc(c.id)}">
       <div class="role-rank" aria-hidden="true">${i + 1}</div>
       <div class="role-main">
@@ -1419,26 +1519,13 @@ function renderRoles() {
         <span class="badge${c.active ? '' : ' parking'}">${esc(c.active ? t('deck.daily') : t('deck.parking'))}</span>
         ${f.front ? `<p class="role-front">${esc(f.front)}</p>` : ''}
         <div class="role-rating">
-          <span class="role-score${c.rating == null ? ' unrated' : ''}" data-role-score>${
-            c.rating != null ? '★ ' + c.rating + ' <small>/ 9</small>' : esc(t('roles.unrated'))}</span>
+          <span class="role-score${info.value == null ? ' unrated' : ''}" data-role-score title="${esc(ratingExplanation(c, info))}">${
+            info.value != null ? '★ ' + formatRatingValue(info.value, true) + ' <small>/ 9</small>' : esc(t('roles.unrated'))}</span>
           <span class="rating-segments" data-role-segments role="img"
-            aria-label="${esc(ratingLabel)}">${ratingSegmentsHtml(c.rating)}</span>
+            aria-label="${esc(ratingLabel)}">${ratingSegmentsHtml(info.value)}</span>
         </div>
       </div>
-      <div class="role-controls">
-        <button class="icon-btn" data-role-act="down" data-id="${esc(c.id)}"
-          aria-label="${esc(t('roles.decrease'))}" title="${esc(t('roles.decrease'))}"
-          ${c.rating != null && c.rating <= 0 ? 'disabled' : ''}>−</button>
-        <input type="range" min="0" max="9" step="1" value="${c.rating ?? 0}"
-          data-role-slider data-id="${esc(c.id)}"
-          aria-label="${esc(t('roles.setRating', { title: f.title }))}"
-          aria-valuetext="${esc(ratingLabel)}">
-        <button class="icon-btn" data-role-act="up" data-id="${esc(c.id)}"
-          aria-label="${esc(t('roles.increase'))}" title="${esc(t('roles.increase'))}"
-          ${c.rating != null && c.rating >= 9 ? 'disabled' : ''}>+</button>
-        <button class="role-clear" data-role-act="clear" data-id="${esc(c.id)}"
-          ${c.rating == null ? 'disabled' : ''}>${esc(t('roles.clearRating'))}</button>
-      </div>
+      <p class="muted small role-formula">${esc(ratingExplanation(c, info))}</p>
       <div class="role-actions">
         <button data-role-act="open" data-id="${esc(c.id)}">${
           esc(c.active ? t('roles.openToday') : t('roles.editRole'))}</button>
@@ -1446,50 +1533,6 @@ function renderRoles() {
       </div>
     </li>`;
   }).join('');
-}
-/* Update one role's rating visuals in place, without re-rendering the
-   list — the row must not jump away while the user is still adjusting. */
-function paintRoleRating(card) {
-  const li = document.querySelector(`.role-item[data-role-id="${CSS.escape(card.id)}"]`);
-  if (!li) return;
-  const score = li.querySelector('[data-role-score]');
-  score.className = 'role-score' + (card.rating == null ? ' unrated' : '');
-  score.innerHTML = card.rating != null
-    ? '★ ' + card.rating + ' <small>/ 9</small>' : esc(t('roles.unrated'));
-  const segments = li.querySelector('[data-role-segments]');
-  segments.innerHTML = ratingSegmentsHtml(card.rating);
-  const label = card.rating != null
-    ? t('roles.ratingOf', { rating: card.rating }) : t('roles.unrated');
-  segments.setAttribute('aria-label', label);
-  const slider = li.querySelector('[data-role-slider]');
-  if (document.activeElement !== slider) slider.value = card.rating ?? 0;
-  slider.setAttribute('aria-valuetext', label);
-  li.querySelector('[data-role-act="down"]').disabled = card.rating != null && card.rating <= 0;
-  li.querySelector('[data-role-act="up"]').disabled = card.rating != null && card.rating >= 9;
-  li.querySelector('[data-role-act="clear"]').disabled = card.rating == null;
-}
-function scheduleRoleResort(cardId) {
-  // Re-sort only after the adjustment settles, and never while focus is
-  // still inside the rating controls (that would drop keyboard focus).
-  roleResortPending = true;
-  lastRatedRoleId = cardId;
-  clearTimeout(roleResortTimer);
-  roleResortTimer = setTimeout(() => {
-    if (document.activeElement?.closest?.('.role-controls')) return; // focusout retries
-    roleResortPending = false;
-    renderRoles();
-    setTimeout(() => { lastRatedRoleId = null;
-      document.querySelector('.role-item.moved')?.classList.remove('moved'); }, 1600);
-  }, 900);
-}
-async function setRoleRating(card, rating) {
-  card.rating = rating == null ? null
-    : Math.min(9, Math.max(0, Math.round(rating)));
-  card.updatedAt = new Date().toISOString();
-  paintRoleRating(card);
-  await save();
-  renderDeck(); // Deck meta shows the same rating
-  scheduleRoleResort(card.id);
 }
 function openRole(card) {
   if (!card) return;
@@ -1585,6 +1628,7 @@ function openEditor(card, preset) {
   $('f-title').value = f.title;
   $('f-category').value = f.category;
   $('f-rating').value = card?.rating ?? '';
+  updateRatingEditor('f', f.category, card);
   $('f-front').value = f.front;
   $('f-back').value = f.back;
   $('f-obstacle').value = f.obstacle;
@@ -1607,8 +1651,9 @@ async function submitCard(ev) {
     front: $('f-front').value.trim(), back: $('f-back').value.trim(),
     obstacle: $('f-obstacle').value.trim(), ifThen: $('f-ifthen').value.trim(),
   };
-  const rating = ratingRaw === '' ? null
-    : Math.min(9, Math.max(0, Math.round(Number(ratingRaw))));
+  const kind = categoryKind({ category: fields.category, texts: {} });
+  const rating = ['role', 'purpose'].includes(kind) || ratingRaw === '' ? null
+    : Math.min(9, Math.max(0, Number(ratingRaw)));
   const linkSelection = readLinkEditor('f');
   if (id) {
     const card = state.cards.find((c) => c.id === id);
@@ -1662,7 +1707,7 @@ function printCardHtml(card, side) {
   const foot = '<p class="foot">RPG Deck</p>';
   if (side === 'front') {
     return `<div class="print-card"><p class="pk"><span>${esc(f.category)}</span>` +
-      `<span>${card.rating != null ? '★ ' + card.rating : ''}</span></p>` +
+      `<span>${effectiveRating(card) != null ? '★ ' + formatRatingValue(effectiveRating(card), ratingInfo(card).calculated) : ''}</span></p>` +
       `<h4>${esc(f.title)}</h4><p>${esc(f.front)}</p>${foot}</div>`;
   }
   return `<div class="print-card"><p class="pk"><span>${esc(t('card.back'))}</span>` +
@@ -1699,7 +1744,7 @@ function buildPrintArea() {
 /* ---------- export / import ---------- */
 function exportBackup() {
   const payload = {
-    app: 'rpg-deck', schemaVersion: 3, appVersion: APP_VERSION,
+    app: 'rpg-deck', schemaVersion: 4, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     cards: sortedCards(), checkins: state.checkins, settings: state.settings,
   };
@@ -2021,12 +2066,6 @@ function wire() {
     lastRatedRoleId = null;
     await save(); renderRoles();
   });
-  $('roles-list').addEventListener('input', (e) => {
-    const slider = e.target.closest('[data-role-slider]');
-    if (!slider) return;
-    const card = state.cards.find((c) => c.id === slider.dataset.id);
-    if (card) setRoleRating(card, Number(slider.value));
-  });
   $('roles-list').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-role-act]');
     if (!btn) return;
@@ -2036,12 +2075,6 @@ function wire() {
     if (act === 'select') selectRole(card.id);
     else if (act === 'open') openRole(card);
     else if (act === 'edit') openEditor(card);
-    else if (act === 'clear') setRoleRating(card, null);
-    else if (act === 'up') setRoleRating(card, (card.rating ?? -1) + 1);
-    else if (act === 'down') setRoleRating(card, (card.rating ?? 1) - 1);
-  });
-  $('roles-list').addEventListener('focusout', () => {
-    if (roleResortPending) scheduleRoleResort(lastRatedRoleId);
   });
   $('btn-role-prev').addEventListener('click', () => stepRole(-1));
   $('btn-role-next').addEventListener('click', () => stepRole(1));
@@ -2096,6 +2129,7 @@ function wire() {
   $('f-category').addEventListener('input', (e) => {
     const card = cardById($('f-id').value);
     renderLinkEditor('f', card, e.target.value);
+    updateRatingEditor('f', e.target.value, card);
   });
   /* Journal: add / edit / delete / search, wherever the form appears. */
   document.addEventListener('submit', async (e) => {
