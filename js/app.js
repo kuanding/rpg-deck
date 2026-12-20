@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.19.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.21.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.19.0';
+const APP_VERSION = '3.21.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -944,7 +944,9 @@ function focusNextWaiting(scrollState, kind = 'game') {
   } else {
     const next = firstWaitingGame();
     el = (!$('view-game').hidden && next && document.querySelector(
-        `[data-attention-self-rate="${CSS.escape(next.id)}"]`)) ||
+        `#game-detail [data-attention-self-rate="${CSS.escape(next.id)}"]`)) ||
+      (!$('view-game').hidden &&
+        document.querySelector('#game-list [data-type-act="detail"]')) ||
       document.querySelector('#role-detail [data-hier-act="add-game"]') ||
       document.querySelector('#game-list [data-type-act="detail"]') ||
       $('btn-add-game');
@@ -2029,12 +2031,29 @@ function cardDetailFieldsHtml(card) {
     ${detailLinkOptions(card)}</details>
   ${detailSaveBarHtml(card)}`;
 }
-function cardDetailHtml(card) {
+function gameSelfRateHtml(card) {
+  if (!card || card.archived || !isGameCard(card)) return '';
+  const todayRating = selfRatingRecord(card.id)?.rating;
+  return `<div class="attention-self-rate" role="group"
+    aria-label="${esc(t('attention.selfRateLabel'))}" data-tip="tip.attentionSelfRate">
+    <span class="muted small">${esc(t('attention.selfRateLabel'))}</span>
+    ${Array.from({ length: 10 }, (_, value) =>
+      `<button type="button" class="attention-rate-btn${todayRating === value ? ' selected' : ''}"
+        data-attention-self-rate="${esc(card.id)}" data-rating="${value}"
+        aria-pressed="${todayRating === value}"
+        aria-label="${esc(t('attention.selfRateLabel'))} ${value}">${value}</button>`).join('')}
+  </div>`;
+}
+function cardDetailHtml(card, options = {}) {
   if (!card) return '';
   const f = displayText(card).fields;
   return `<section class="panel card-detail" data-card-detail="${esc(card.id)}">
     <div class="row between wrap"><h3><span data-detail-title="${esc(card.id)}">${esc(f.title)}</span>${selfRatingBadge(card)}${journalBadge(card)}</h3>
       <span class="muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span></div>
+    ${categoryKind(card) === 'purpose'
+      ? `<p class="muted small">${esc(t('today.derivedHelp'))}</p>${typeCardLinks(card)}`
+      : categoryKind(card) === 'game'
+        ? `${typeCardLinks(card)}${gameSelfRateHtml(card)}` : ''}
     ${cardDetailFieldsHtml(card)}
     <div class="row wrap card-detail-actions">
       ${card.archived
@@ -2042,94 +2061,96 @@ function cardDetailHtml(card) {
         : `<button data-tip="tip.fieldOpenToday" data-type-act="open" data-id="${esc(card.id)}">${esc(t('roles.openToday'))}</button>
            <button data-tip="tip.fieldArchive" data-type-act="archive" data-id="${esc(card.id)}">${esc(t('deck.archive'))}</button>`}
       ${copyCardButtonHtml(card)}
-      <button data-tip="tip.fieldCloseDetail" data-type-act="close-detail" data-id="${esc(card.id)}">${esc(t('edit.close'))}</button>
+      ${options.hideClose ? '' : `<button data-tip="tip.fieldCloseDetail" data-type-act="close-detail" data-id="${esc(card.id)}">${esc(t('edit.close'))}</button>`}
     </div>
     ${journalHtml(card)}
   </section>`;
 }
-function renderTypeCards(kind) {
-  const list = $(kind + '-list');
-  if (!state || !list) return;
+function purposeCardsSorted() {
   const memo = new Map();
-  const all = state.cards.filter((c) => categoryKind(c) === kind);
-  const live = all.filter((c) => !c.archived)
+  return state.cards.filter((c) => !c.archived && isPurposeCard(c))
     .map((card) => attentionInfo(card, new Date(), memo)).sort(compareAttention);
-  const items = live;
-  const detailCard = cardById(kind === 'purpose' ? selectedPurposeId : selectedGameId);
-  const detailEl = $(kind + '-detail');
+}
+function renderPurposeCards() {
+  const list = $('purpose-list');
+  if (!state || !list) return;
+  const items = purposeCardsSorted(); // oldest update first, like Role queue
+  if (!items.some((info) => info.card.id === selectedPurposeId)) {
+    selectedPurposeId = items[0]?.card.id || null;
+  }
+  const detailCard = cardById(selectedPurposeId);
+  const detailEl = $('purpose-detail');
   if (detailEl) detailEl.innerHTML = detailCard && !detailCard.archived &&
-    categoryKind(detailCard) === kind ? cardDetailHtml(detailCard) : '';
+    isPurposeCard(detailCard) ? cardDetailHtml(detailCard, { hideClose: true }) : '';
   const rotation = rotationInfo();
-  $(kind + '-summary').textContent = items.length
-    ? t('rpg.typeSummary', { live: live.length,
+  $('purpose-summary').textContent = items.length
+    ? t('rpg.typeSummary', { live: items.length,
         waiting: rotation.waiting, cooling: rotation.cooling }) : '';
-  $(kind + '-empty').hidden = items.length > 0;
-  list.innerHTML = items.map((info, i) => {
+  $('purpose-empty').hidden = items.length > 0;
+  list.innerHTML = items.map((info) => {
     const card = info.card;
     const f = displayText(card).fields;
-    const journalLabel = (info.journalDays == null
-      ? t('attention.journalNever')
-      : info.journalDays === 0 ? t('attention.journalToday')
-      : t('attention.journalDays', { days: info.journalDays })) +
-      (info.journalInclChildren ? ' · ' + t('attention.journalInclChildren') : '');
-    const selfLabel = info.selfAverage == null
-      ? (info.latestSelf
-          ? t('attention.selfStale')
-          : t('attention.selfNone'))
-      : info.selfDerived
-        ? t('attention.selfDerived', { average: fmtAttention(info.selfAverage),
-            count: info.selfChildCount })
-        : t('attention.selfAverage', { average: fmtAttention(info.selfAverage),
-            count: info.selfCount });
-    const updateLabel = relativeUpdateLabel(info) +
-      (kind === 'game' && !card.archived
-        ? ' · ' + t(info.cooling ? 'attention.cooling' : 'attention.waiting') : '');
-    const todayRating = selfRatingRecord(card.id)?.rating;
-    const selfRateRow = kind === 'game' && !card.archived ? `
-      <div class="attention-self-rate" role="group"
-        aria-label="${esc(t('attention.selfRateLabel'))}" data-tip="tip.attentionSelfRate">
-        <span class="muted small">${esc(t('attention.selfRateLabel'))}</span>
-        ${Array.from({ length: 10 }, (_, value) =>
-          `<button type="button" class="attention-rate-btn${todayRating === value ? ' selected' : ''}"
-            data-attention-self-rate="${esc(card.id)}" data-rating="${value}"
-            aria-pressed="${todayRating === value}"
-            aria-label="${esc(t('attention.selfRateLabel'))} ${value}">${value}</button>`).join('')}
-      </div>` : '';
-    const selected = (kind === 'purpose' && selectedPurposeId === card.id) ||
-      (kind === 'game' && selectedGameId === card.id);
-    return `<li class="attention-item type-card${selected ? ' top' : ''}" data-card-row="${esc(card.id)}">
-      <div class="attention-rank" aria-hidden="true">${i + 1}</div>
-      <div class="attention-main">
-        <button class="attention-title" data-type-act="detail" data-id="${esc(card.id)}"
-          data-tip="tip.attentionOpen">${esc(f.title)}${journalBadge(card)}</button>
-        <span class="badge">${esc(attentionKindLabel(info.kind))}</span>
-        ${isUnattached(card) && !card.archived ? `<span class="badge">${esc(t('deck.unattached'))}</span>` : ''}
-        ${kind === 'game' && !card.archived
-          ? `<span class="badge attention-flag">${esc(t(info.cooling ? 'attention.cooling' : 'attention.waiting'))}</span>` : ''}
-        ${overLimitBadge(card)}
-        ${kind === 'purpose'
-          ? (f.whyMatters
-              ? `<p class="why-matters"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>`
-              : `<p class="why-matters muted"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(t('card.whyMattersPlaceholder'))}</p>`)
-          : ''}
-        ${f.front ? `<p>${esc(f.front)}</p>` : ''}
-        ${typeCardLinks(card)}
-        <p class="attention-breakdown">
-          <span>${esc(selfLabel)}</span>
-          <span>${esc(journalLabel)}</span>
-          <span title="${esc(info.lastUpdateAt ? fmtDateTime(info.lastUpdateAt) : '')}">${esc(updateLabel)}</span>
-        </p>
-        ${latestJournalHtml(card)}
-      </div>
-      ${copyCardButtonHtml(card)}
-      <div class="attention-score" aria-label="${esc(t('attention.scoreLabel', {
-          score: fmtAttention(info.score) }))}">${esc(fmtAttention(info.score))}</div>
-      ${selfRateRow}
-    </li>`;
+    const meta = [selfRatingBadge(card).replace(/<[^>]+>/g, '').trim(),
+      (card.journal || []).length ? `✎ ${(card.journal || []).length}` : '',
+      isUnattached(card) ? t('deck.unattached') : '',
+      relativeUpdateLabel(info)].filter(Boolean).join(' · ');
+    return `<button class="role-chip purpose-chip${card.id === selectedPurposeId ? ' selected' : ''}"
+      data-type-act="detail" data-id="${esc(card.id)}" aria-pressed="${card.id === selectedPurposeId}"
+      data-tip="tip.attentionOpen"><span class="role-chip-title">${esc(f.title)}${overLimitBadge(card)}</span>
+      <span class="role-chip-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(meta)}</span></button>`;
   }).join('');
 }
-const renderPurposeCards = () => renderTypeCards('purpose');
-const renderGameCards = () => renderTypeCards('game');
+function stepPurpose(delta) {
+  const items = purposeCardsSorted();
+  if (!items.length) return;
+  flushAllDetailDrafts();
+  const i = items.findIndex((info) => info.card.id === selectedPurposeId);
+  selectedPurposeId = items[(i + delta + items.length) % items.length].card.id;
+  renderPurposeCards();
+}
+function gameCardsSorted() {
+  const memo = new Map();
+  return state.cards.filter((c) => !c.archived && isGameCard(c))
+    .map((card) => attentionInfo(card, new Date(), memo)).sort(compareAttention);
+}
+function renderGameCards() {
+  const list = $('game-list');
+  if (!state || !list) return;
+  const items = gameCardsSorted(); // oldest update first, like Role/Purpose
+  if (!items.some((info) => info.card.id === selectedGameId)) {
+    selectedGameId = items[0]?.card.id || null;
+  }
+  const detailCard = cardById(selectedGameId);
+  const detailEl = $('game-detail');
+  if (detailEl) detailEl.innerHTML = detailCard && !detailCard.archived &&
+    isGameCard(detailCard) ? cardDetailHtml(detailCard, { hideClose: true }) : '';
+  const rotation = rotationInfo();
+  $('game-summary').textContent = items.length
+    ? t('rpg.typeSummary', { live: items.length,
+        waiting: rotation.waiting, cooling: rotation.cooling }) : '';
+  $('game-empty').hidden = items.length > 0;
+  list.innerHTML = items.map((info) => {
+    const card = info.card;
+    const f = displayText(card).fields;
+    const meta = [selfRatingBadge(card).replace(/<[^>]+>/g, '').trim(),
+      (card.journal || []).length ? `✎ ${(card.journal || []).length}` : '',
+      isUnattached(card) ? t('deck.unattached') : '',
+      t(info.cooling ? 'attention.cooling' : 'attention.waiting'),
+      relativeUpdateLabel(info)].filter(Boolean).join(' · ');
+    return `<button class="role-chip game-chip${card.id === selectedGameId ? ' selected' : ''}"
+      data-type-act="detail" data-id="${esc(card.id)}" aria-pressed="${card.id === selectedGameId}"
+      data-tip="tip.attentionOpen"><span class="role-chip-title">${esc(f.title)}${overLimitBadge(card)}</span>
+      <span class="role-chip-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(meta)}</span></button>`;
+  }).join('');
+}
+function stepGame(delta) {
+  const items = gameCardsSorted();
+  if (!items.length) return;
+  flushAllDetailDrafts();
+  const i = items.findIndex((info) => info.card.id === selectedGameId);
+  selectedGameId = items[(i + delta + items.length) % items.length].card.id;
+  renderGameCards();
+}
 function renderDeck() { renderPurposeCards(); renderGameCards(); }
 function renderArchivedSettings() {
   const el = $('archived-cards');
@@ -2972,6 +2993,12 @@ async function selfRateFromAttention(card, rating) {
     session.skippedIds = session.skippedIds.filter((id) => id !== card.id);
   }
   selfDrafts.delete(card.id);
+  // In the Game tab the rated card sinks to the bottom; select the
+  // next waiting Game at the top instead of following it down.
+  if (!$('view-game').hidden && selectedGameId === card.id) {
+    const next = firstWaitingGame();
+    if (next) selectedGameId = next.id;
+  }
   const scrollState = captureScrollState();
   await save();
   renderAttention(); renderDeck(); renderRoles();
@@ -3730,8 +3757,10 @@ function wire() {
           if (isGameCard(rowCard)) selectedGameId = rowCard.id;
           if (isRoleCard(rowCard)) { gotoCard(rowCard); return; }
           renderRpg();
-          document.querySelector(`[data-card-detail="${CSS.escape(rowCard.id)}"]`)
-            ?.scrollIntoView({ block: 'start' });
+          if (!((isPurposeCard(rowCard) || isGameCard(rowCard)) && window.innerWidth >= 700)) {
+            document.querySelector(`[data-card-detail="${CSS.escape(rowCard.id)}"]`)
+              ?.scrollIntoView({ block: 'start' });
+          }
         }
       }
       return;
@@ -3750,8 +3779,10 @@ function wire() {
       else if (isGameCard(card)) selectedGameId = card.id;
       else { openEditor(card); return; }
       renderRpg();
-      document.querySelector(`[data-card-detail="${CSS.escape(card.id)}"]`)
-        ?.scrollIntoView({ block: 'start' });
+      if (!((isPurposeCard(card) || isGameCard(card)) && window.innerWidth >= 700)) {
+        document.querySelector(`[data-card-detail="${CSS.escape(card.id)}"]`)
+          ?.scrollIntoView({ block: 'start' });
+      }
     } else if (act === 'close-detail') {
       await flushDetailDraft(card.id);
       if (selectedArchivedId === card.id) selectedArchivedId = null;
@@ -3797,6 +3828,10 @@ function wire() {
   });
   $('btn-role-prev').addEventListener('click', () => stepRole(-1));
   $('btn-role-next').addEventListener('click', () => stepRole(1));
+  $('btn-purpose-prev').addEventListener('click', () => stepPurpose(-1));
+  $('btn-purpose-next').addEventListener('click', () => stepPurpose(1));
+  $('btn-game-prev').addEventListener('click', () => stepGame(-1));
+  $('btn-game-next').addEventListener('click', () => stepGame(1));
   $('role-chips').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-hier-act]');
     if (btn) selectRole(btn.dataset.id);
@@ -3926,11 +3961,18 @@ function wire() {
     if (!card) return;
     const text = String(new FormData(addForm).get('text') || '').trim();
     if (!text) return;
+    const scrollState = captureScrollState();
     await addJournalEntry(card, text);
     toast(t('journal.added'));
-    const scrollState = captureScrollState();
-    rerenderJournalHosts();
-    restoreScrollState(scrollState);
+    if (!$('view-game').hidden && isGameCard(card) && selectedGameId === card.id) {
+      const next = firstWaitingGame();
+      if (next) selectedGameId = next.id;
+      rerenderJournalHosts();
+      focusNextWaiting(scrollState, 'game');
+    } else {
+      rerenderJournalHosts();
+      restoreScrollState(scrollState);
+    }
   });
   document.addEventListener('input', (e) => {
     const input = e.target.closest?.('.journal-search');

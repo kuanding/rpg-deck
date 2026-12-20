@@ -70,16 +70,25 @@ browser**. No account, no server, no analytics, no build step.
   journal/reflection. Archived cards live in Settings, not here.
   Sort Roles by last-update attention (default), self-rating low → high,
   journal quietest first, or name.
-- **Purpose view** — every Purpose card, oldest update first, with
+- **Purpose view** — same left/right layout as Role: every Purpose
+  card on the left, oldest update first, with ← Purpose / Purpose →
+  stepping; the selected Purpose detail on the right with
   “Why this matters / difference I want to make”, derived score,
   last update, linked Role and Game chips (click to switch to that
-  card's view), journal, edit, archive, and unattached badges.
-  Archived Purposes are in Settings. Add Purpose from the header; links are many-to-many within
-  the 4-per-Role and 2-per-Purpose limits.
-- **Game view** — every Game card, oldest update first, with self
-  score, last update, **waiting/cooling** state (updated Games rest 2
-  calendar days), linked Purpose chips, direct 0–9 self-rating in the
-  row, journal, edit, archive, and unattached badges. Archived Games
+  card's view), append-only journal, copy, archive, inline edit with
+  autosave, and picker add for Roles/Games. Mobile stacks list above
+  detail. Archived Purposes are in Settings. Add Purpose from the
+  header; links are many-to-many within the 4-per-Role and
+  2-per-Purpose limits.
+- **Game view** — same left/right layout as Role/Purpose: every Game
+  card on the left, oldest update first, with ← Game / Game → stepping,
+  self score, relative last update, **waiting/cooling** state (updated
+  Games rest 2 calendar days) and unattached badges; the selected Game
+  detail on the right with direct 0–9 self-rating, linked Purpose
+  chips, append-only journal, copy, archive, inline edit with
+  autosave, and picker add. Rating or journaling sinks the card to the
+  bottom while selection, focus and scroll stay at the top with the
+  next waiting Game. Mobile stacks list above detail. Archived Games
   are in Settings.
   Updating a Game moves it to the bottom immediately. The ordering
   score only breaks last-update ties: (9 − recent self-rating average)
@@ -861,3 +870,31 @@ MIT — do what you like with it.
   `tests/archive-copy-journal-regression.mjs` covers archived-in-
   Settings, Markdown contents/order, clipboard capture, and append-only
   journal behavior; field-tooltip tests require Why/Use/Example lines.
+
+## Version 3.20.0 changes
+
+- **Purpose tab mirrors the Role left/right layout.** Left: Purpose
+  list, oldest update first, with prev/next stepping. Right: selected
+  Purpose detail — Why this matters, derived score, linked Role/Game
+  chips, append-only journal, copy, archive, inline edit with
+  autosave, and picker add. Mobile stacks list above detail. Game tab
+  layout is unchanged.
+- Service-worker cache `rpg-deck-v3-20-0`.
+  `tests/purpose-layout-regression.mjs` covers oldest-first order,
+  auto-select, prev/next wrap, detail contents, archive reselect,
+  HTML/CSS structure, and unchanged Game rendering.
+
+## Version 3.21.0 changes
+
+- **Game tab mirrors the Role/Purpose left/right layout.** Left: Game
+  list, oldest update first, with prev/next stepping, self score,
+  relative last update and waiting/cooling state. Right: selected Game
+  detail — 0–9 self-rating, linked Purpose chips, append-only journal,
+  copy, archive, inline edit with autosave, and picker add. Mobile
+  stacks list above detail. After rating/journaling, the updated card
+  sinks to the bottom while selection, focus and scroll stay at the
+  top with the next waiting Game.
+- Service-worker cache `rpg-deck-v3-21-0`.
+  `tests/game-layout-regression.mjs` covers oldest-first order,
+  auto-select, prev/next wrap, detail contents, archive reselect,
+  rating sinking with top selection, and HTML/CSS/locale structure.

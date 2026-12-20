@@ -82,7 +82,7 @@ const driver = `
   if (!$('card-why-wrap').hidden) throw new Error('game should hide why');
   // Purpose view, hierarchy row/detail and print front include escaped text + label.
   renderDeck();
-  if (!$('purpose-list').innerHTML.includes('讓家人更安心 &lt;not html&gt;')) throw new Error('purpose view');
+  if (!$('purpose-detail').innerHTML.includes('讓家人更安心 &lt;not html&gt;')) throw new Error('purpose view');
   const row = hierarchyRow(cardById('p'), 'select-purpose');
   if (!row.includes('Why this matters') || !row.includes('&lt;not html&gt;')) throw new Error('hierarchy row');
   const print = printCardHtml(cardById('p'), 'front');

@@ -202,30 +202,50 @@
   </section>
 
   <section id="view-purpose" class="view" hidden>
-    <div class="roles-head">
-      <div class="roles-titleblock"><h2 data-i18n="rpg.purposeCards">Purpose cards</h2></div>
+    <div class="roles-head purpose-head">
+      <div class="roles-titleblock">
+        <h2 data-i18n="rpg.purposeCards">Purpose cards</h2>
+        <p id="purpose-summary" class="muted" aria-live="polite"></p>
+      </div>
       <div class="row wrap rpg-add-actions"><button id="btn-add-purpose" class="primary" data-tip="tip.fieldAddPurpose" data-i18n="hierarchy.addPurpose">+ Add purpose</button></div>
     </div>
-    <div id="rpg-purpose-panel" class="rpg-panel">
-      <p class="muted" data-i18n="rpg.purposeBody"></p>
-      <p id="purpose-summary" class="muted" aria-live="polite"></p>
-      <div id="purpose-detail"></div>
-      <ol id="purpose-list" class="attention-list type-card-list"></ol>
-      <p id="purpose-empty" class="panel" hidden data-i18n="rpg.noPurposes">No Purpose cards yet.</p>
+    <div class="roles-layout purpose-layout" id="rpg-purpose-panel">
+      <aside class="roles-left purpose-left" id="purpose-left">
+        <div class="hierarchy-tools row">
+          <button id="btn-purpose-prev" data-tip="tip.purposePrev" data-i18n="hierarchy.prevPurpose">← Purpose</button>
+          <button id="btn-purpose-next" data-tip="tip.purposeNext" data-i18n="hierarchy.nextPurpose">Purpose →</button>
+        </div>
+        <div id="purpose-list" class="role-chips purpose-chips" role="group" aria-label="Purposes"></div>
+        <p id="purpose-empty" class="panel" hidden data-i18n="rpg.noPurposes">No Purpose cards yet.</p>
+        <p class="muted small roles-hint" data-i18n="rpg.purposeBody"></p>
+      </aside>
+      <div class="roles-right purpose-right">
+        <div id="purpose-detail"></div>
+      </div>
     </div>
   </section>
 
   <section id="view-game" class="view" hidden>
-    <div class="roles-head">
-      <div class="roles-titleblock"><h2 data-i18n="rpg.gameCards">Game cards</h2></div>
+    <div class="roles-head game-head">
+      <div class="roles-titleblock">
+        <h2 data-i18n="rpg.gameCards">Game cards</h2>
+        <p id="game-summary" class="muted" aria-live="polite"></p>
+      </div>
       <div class="row wrap rpg-add-actions"><button id="btn-add-game" class="primary" data-tip="tip.fieldAddGame" data-i18n="hierarchy.addGame">+ Add game</button></div>
     </div>
-    <div id="rpg-game-panel" class="rpg-panel">
-      <p class="muted" data-i18n="rpg.gameBody"></p>
-      <p id="game-summary" class="muted" aria-live="polite"></p>
-      <div id="game-detail"></div>
-      <ol id="game-list" class="attention-list type-card-list"></ol>
-      <p id="game-empty" class="panel" hidden data-i18n="rpg.noGames">No Game cards yet.</p>
+    <div class="roles-layout game-layout" id="rpg-game-panel">
+      <aside class="roles-left game-left" id="game-left">
+        <div class="hierarchy-tools row">
+          <button id="btn-game-prev" data-tip="tip.gamePrev" data-i18n="hierarchy.prevGame">← Game</button>
+          <button id="btn-game-next" data-tip="tip.gameNext" data-i18n="hierarchy.nextGame">Game →</button>
+        </div>
+        <div id="game-list" class="role-chips game-chips" role="group" aria-label="Games"></div>
+        <p id="game-empty" class="panel" hidden data-i18n="rpg.noGames">No Game cards yet.</p>
+        <p class="muted small roles-hint" data-i18n="rpg.gameBody"></p>
+      </aside>
+      <div class="roles-right game-right">
+        <div id="game-detail"></div>
+      </div>
     </div>
   </section>
 
@@ -320,7 +340,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.19.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.21.0</p>
   </section>
 </main>
 

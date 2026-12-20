@@ -960,3 +960,51 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .is-dirty .save-state,.inline-save-bar .save-state{color:var(--accent)}
 .detail-save-bar button,.inline-save-bar button{min-height:44px}
 @media print{.detail-save-bar{display:none !important}}
+
+/* v3.20: Purpose tab uses the same left/right layout as Role.
+   Left: Purpose list (oldest update first). Right: selected Purpose
+   detail. Mobile stacks list above detail, like Role. Game unchanged. */
+.purpose-head{grid-template-columns:minmax(150px,1fr) auto}
+.purpose-layout{min-height:0}
+.purpose-left .purpose-chips{flex-direction:column;flex-wrap:nowrap;margin:0;gap:8px}
+.purpose-left .purpose-chip{width:100%;min-height:48px;text-align:left}
+.purpose-right .card-detail{margin:0}
+@media (min-height:620px){
+  /* The panel IS the layout now; columns scroll, not the panel. */
+  #rpg-purpose-panel{overflow:visible;padding-right:0}
+  .purpose-layout{height:100%;align-items:stretch}
+  .purpose-left,.purpose-right{min-height:0;overflow:auto}
+  .purpose-right{padding-right:2px}
+}
+@media (max-width:699px){
+  .purpose-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title add"}
+  .purpose-layout{grid-template-columns:minmax(0,1fr);gap:10px}
+  .purpose-left .purpose-chips{flex-direction:row;flex-wrap:wrap;max-height:150px;overflow:auto}
+  .purpose-left .purpose-chip{flex:1 1 100%;width:auto;min-height:44px}
+}
+@media print{.purpose-head,.purpose-left{display:none !important}
+  .purpose-layout{grid-template-columns:1fr}}
+
+/* v3.21: Game tab uses the same left/right layout as Role/Purpose.
+   Left: Game list (oldest update first). Right: selected Game detail
+   with self-rating. Mobile stacks list above detail. */
+.game-head{grid-template-columns:minmax(150px,1fr) auto}
+.game-layout{min-height:0}
+.game-left .game-chips{flex-direction:column;flex-wrap:nowrap;margin:0;gap:8px}
+.game-left .game-chip{width:100%;min-height:48px;text-align:left}
+.game-right .card-detail{margin:0}
+.game-right .attention-self-rate{margin:10px 0}
+@media (min-height:620px){
+  #rpg-game-panel{overflow:visible;padding-right:0}
+  .game-layout{height:100%;align-items:stretch}
+  .game-left,.game-right{min-height:0;overflow:auto}
+  .game-right{padding-right:2px}
+}
+@media (max-width:699px){
+  .game-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title add"}
+  .game-layout{grid-template-columns:minmax(0,1fr);gap:10px}
+  .game-left .game-chips{flex-direction:row;flex-wrap:wrap;max-height:150px;overflow:auto}
+  .game-left .game-chip{flex:1 1 100%;width:auto;min-height:44px}
+}
+@media print{.game-head,.game-left{display:none !important}
+  .game-layout{grid-template-columns:1fr}}

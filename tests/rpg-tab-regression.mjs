@@ -55,8 +55,10 @@ const driver=`
   // Purpose view: why matters, linked Role/Game chips, journal.
   showView('purpose');
   const purposes=document.getElementById('purpose-list').innerHTML;
-  if (!purposes.includes('difference') || !purposes.includes('data-kind="role"') ||
-      !purposes.includes('data-kind="game"') || !purposes.includes('reflection'))
+  const purposeDetail=document.getElementById('purpose-detail').innerHTML;
+  if (!purposes.includes('Purpose One') || !purposeDetail.includes('difference') ||
+      !purposeDetail.includes('data-kind="role"') ||
+      !purposeDetail.includes('data-kind="game"') || !purposeDetail.includes('reflection'))
     throw new Error('purpose view incomplete');
   // Game view via legacy attention: self-rate, linked Purpose,
   // archived excluded from Game list; restore lives in Settings.
@@ -64,7 +66,8 @@ const driver=`
   if (rpgMode!=='game' || document.getElementById('view-game').hidden)
     throw new Error('legacy attention did not open Game cards');
   const games=document.getElementById('game-list').innerHTML;
-  if (!games.includes('data-attention-self-rate') || !games.includes('data-kind="purpose"') ||
+  const gameDetail=document.getElementById('game-detail').innerHTML;
+  if (!gameDetail.includes('data-attention-self-rate') || !gameDetail.includes('data-kind="purpose"') ||
       /data-type-act="(edit|journal|open|restore|archive)"/.test(games) ||
       !games.includes('Unattached') || games.includes('Archived Game') || !games.includes('Waiting'))
     throw new Error('game view incomplete');
