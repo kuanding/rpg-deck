@@ -1,12 +1,12 @@
 'use strict';
-/* RPG Deck v2.6 — local-first daily index cards.
+/* RPG Deck v2.8.0 — local-first daily index cards.
    Card text is stored per language (card.texts[locale]); the original is
    always preserved. Switching language translates card text too: on-device
    via the browser Translator API when available, otherwise via the MyMemory
    online service only with the user's explicit permission. Translations are
    cached locally and can be edited by hand. */
 
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.8.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -14,6 +14,7 @@ const LS_THEME = 'rpg-deck:theme';
 const LS_LANG = 'rpg-deck:lang';
 const LS_GUIDE = 'rpg-deck:guide-seen';
 const ROLE_SORTS = ['rating-desc', 'rating-asc', 'name', 'manual'];
+const ATTENTION_FILTERS = ['all', 'role', 'purpose', 'game'];
 
 let allLocales = {};      // code -> UI strings + template
 let locale = {};          // active UI strings
@@ -26,8 +27,10 @@ let translating = false;
 let translateError = false;
 let bannerDismissed = false;
 let guide = null;         // guided tour session {steps, index, returnFocus}
-let pendingAdvance = null; // {timer, cardId} while completion feedback shows
-let reviewingComplete = false; // user chose Review on the all-done summary
+let pendingAdvance = null; // {timer, cardId} while self-rating feedback shows
+let reviewingSummary = false; // user chose Review on the all-rated summary
+let selfDrafts = new Map(); // cardId -> unsaved Today self-rating/journal draft
+let rolesMode = 'hierarchy'; // hierarchy | all (compact, no page scroll)
 let roleResortTimer = null;    // pending re-sort after a rating edit settles
 let roleResortPending = false;
 let lastRatedRoleId = null;    // highlighted briefly after a re-sort
@@ -36,6 +39,7 @@ let selectedPurposeId = null;  // hierarchy navigation: drilled-in Purpose
 let hierarchyQuery = '';       // search filter inside the Roles hierarchy
 let journalQuery = '';         // search filter inside a card's journal
 let journalEditingId = null;   // journal entry being edited, if any
+let attentionJournalId = null; // card whose journal quick-add is open in Attention
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -257,9 +261,14 @@ function cleanJournal(raw) {
       createdAt: String(e.createdAt || '').slice(0, 40) || new Date().toISOString(),
       updatedAt: String(e.updatedAt || '').slice(0, 40) || new Date().toISOString(),
       sourceLocale, texts,
-      mood: JOURNAL_MOODS.includes(e.mood) ? e.mood : '',
-      progress: Number.isFinite(e.progress)
-        ? Math.min(100, Math.max(0, Math.round(e.progress))) : null,
+      // Legacy fields: preserved when present, never shown/edited/set anew.
+      ...(JOURNAL_MOODS.includes(e.mood) && e.mood ? { mood: e.mood } : {}),
+      ...(Number.isFinite(e.progress)
+        ? { progress: Math.min(100, Math.max(0, Math.round(e.progress))) } : {}),
+      kind: e.kind === 'daily-self-rating' ? e.kind : '',
+      dateKey: /^\d{4}-\d{2}-\d{2}$/.test(e.dateKey || '') ? e.dateKey : '',
+      selfRating: Number.isFinite(e.selfRating)
+        ? Math.min(9, Math.max(0, e.selfRating)) : null,
     };
   }).filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -308,8 +317,9 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 4, cards: [], checkins: {}, onboarded: false,
-    settings: { translateMode: 'ask', autoAdvance: true, roleSort: 'rating-desc' } };
+  return { schemaVersion: 5, cards: [], checkins: {}, onboarded: false,
+    settings: { translateMode: 'ask', autoAdvance: true, roleSort: 'rating-desc',
+      attentionFilter: 'all' } };
 }
 function normalizeState(raw) {
   const s = emptyState();
@@ -317,7 +327,7 @@ function normalizeState(raw) {
   s.cards = (Array.isArray(raw.cards) ? raw.cards : []).map(normalizeCard).filter(Boolean);
   inferLinks(s.cards);
   pruneLinks(s.cards);
-  s.checkins = (raw.checkins && typeof raw.checkins === 'object') ? raw.checkins : {};
+  s.checkins = normalizeCheckins(raw.checkins);
   s.onboarded = raw.onboarded === true;
   const mode = raw.settings?.translateMode;
   if (['ask', 'online', 'device', 'off'].includes(mode)) s.settings.translateMode = mode;
@@ -325,6 +335,9 @@ function normalizeState(raw) {
     s.settings.autoAdvance = raw.settings.autoAdvance;
   }
   if (ROLE_SORTS.includes(raw.settings?.roleSort)) s.settings.roleSort = raw.settings.roleSort;
+  if (ATTENTION_FILTERS.includes(raw.settings?.attentionFilter)) {
+    s.settings.attentionFilter = raw.settings.attentionFilter;
+  }
   return s;
 }
 function templateCards() {
@@ -342,15 +355,76 @@ function templateCards() {
 }
 const sortedCards = () => [...state.cards].sort((a, b) => a.order - b.order);
 const dailyCards = () => sortedCards().filter((c) => c.active);
-function checkin() {
-  const k = todayKey();
-  if (!state.checkins[k]) state.checkins[k] = { reviewed: [], done: [] };
-  return state.checkins[k];
+function cleanIdList(raw) {
+  return [...new Set((Array.isArray(raw) ? raw : [])
+    .filter((x) => typeof x === 'string' && x).map((x) => x.slice(0, 120)))];
+}
+function normalizeCheckins(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [date, value] of Object.entries(raw)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !value || typeof value !== 'object') continue;
+    const selfRatings = {};
+    if (value.selfRatings && typeof value.selfRatings === 'object') {
+      for (const [cardId, record] of Object.entries(value.selfRatings)) {
+        if (!record || typeof record !== 'object' || !Number.isFinite(record.rating)) continue;
+        selfRatings[String(cardId).slice(0, 120)] = {
+          rating: Math.min(9, Math.max(0, record.rating)),
+          journalEntryId: typeof record.journalEntryId === 'string'
+            ? record.journalEntryId.slice(0, 120) : '',
+          updatedAt: String(record.updatedAt || '').slice(0, 40) || new Date().toISOString(),
+        };
+      }
+    }
+    // reviewed/done are legacy completion history: preserved verbatim in
+    // storage/export, but no longer drive Today progress or UI.
+    out[date] = { reviewed: cleanIdList(value.reviewed), done: cleanIdList(value.done),
+      skipped: cleanIdList(value.skipped), selfRatings };
+  }
+  return out;
+}
+function checkin(date = todayKey()) {
+  if (!state.checkins[date]) {
+    state.checkins[date] = { reviewed: [], done: [], skipped: [], selfRatings: {} };
+  }
+  const c = state.checkins[date];
+  c.reviewed = cleanIdList(c.reviewed); c.done = cleanIdList(c.done);
+  c.skipped = cleanIdList(c.skipped);
+  if (!c.selfRatings || typeof c.selfRatings !== 'object') c.selfRatings = {};
+  return c;
+}
+const selfRatingRecord = (cardId, date = todayKey()) =>
+  state?.checkins?.[date]?.selfRatings?.[cardId] || null;
+function latestSelfRating(cardId) {
+  let best = null;
+  for (const [date, day] of Object.entries(state?.checkins || {})) {
+    const record = day?.selfRatings?.[cardId];
+    if (record && Number.isFinite(record.rating) && (!best || date > best.date)) {
+      best = { date, rating: record.rating, journalEntryId: record.journalEntryId || '' };
+    }
+  }
+  if (best) return best;
+  const card = state?.cards?.find((c) => c.id === cardId);
+  const entry = journalEntries(card).find((e) => e.kind === 'daily-self-rating' &&
+    Number.isFinite(e.selfRating));
+  return entry ? { date: entry.dateKey || entry.createdAt.slice(0, 10),
+    rating: entry.selfRating, journalEntryId: entry.id } : null;
+}
+function selfRatingBadge(card) {
+  const latest = latestSelfRating(card.id);
+  if (!latest) return '';
+  const rating = formatRatingValue(latest.rating, false);
+  const label = latest.date === todayKey()
+    ? t('self.today', { rating }) : t('self.badge', { rating });
+  return ` <span class="badge self-badge" title="${esc(t('self.badgeTitle',
+    { rating, date: latest.date }))}">${esc(label)}</span>`;
 }
 const translateMode = () => state?.settings?.translateMode || 'ask';
 const autoAdvance = () => state?.settings?.autoAdvance !== false; // default on
 const roleSortMode = () => ROLE_SORTS.includes(state?.settings?.roleSort)
   ? state.settings.roleSort : 'rating-desc'; // default: rating high -> low
+const attentionFilterMode = () => ATTENTION_FILTERS.includes(state?.settings?.attentionFilter)
+  ? state.settings.attentionFilter : 'all';
 
 /* Display text for a card in a language: exact entry if present, else the
    original (flagged as fallback so the UI can offer translation/editing). */
@@ -625,7 +699,7 @@ async function translateButtonClicked() {
 
 /* ---------- views ---------- */
 function showView(name) {
-  for (const v of ['onboarding', 'today', 'roles', 'deck', 'print', 'settings']) {
+  for (const v of ['onboarding', 'today', 'roles', 'attention', 'deck', 'print', 'settings']) {
     $('view-' + v).hidden = v !== name;
   }
   document.querySelectorAll('.tabs [data-view]').forEach((b) => {
@@ -633,6 +707,7 @@ function showView(name) {
   });
   if (name === 'today') renderToday();
   if (name === 'roles') renderRoles();
+  if (name === 'attention') renderAttention();
   if (name === 'deck') renderDeck();
   if (name === 'print') renderPrintSummary();
   if (name === 'settings') renderStorageInfo();
@@ -649,7 +724,8 @@ function renderCardFace(card) {
   $('card-category').textContent = fields.category || '';
   const ratingEl = $('card-rating');
   ratingEl.textContent = info.value != null
-    ? '★ ' + formatRatingValue(info.value, info.calculated) : t('roles.unrated');
+    ? t('rating.importance', { rating: formatRatingValue(info.value, info.calculated) })
+    : t('rating.importanceUnrated');
   ratingEl.classList.toggle('editable-field', !info.calculated);
   ratingEl.classList.toggle('calculated-rating', info.calculated);
   if (info.calculated) {
@@ -679,6 +755,94 @@ function renderCardFace(card) {
     el.setAttribute('aria-label', t('card.editFieldLabel', { field: t(fieldLabels[el.dataset.editField]) }));
   });
 }
+function ratedTodayCards(cards = dailyCards()) {
+  const ratings = checkin().selfRatings;
+  return cards.filter((card) => Number.isFinite(ratings[card.id]?.rating));
+}
+function todayJournalEntry(card) {
+  const record = selfRatingRecord(card.id);
+  return (card.journal || []).find((entry) => entry.id === record?.journalEntryId) ||
+    (card.journal || []).find((entry) =>
+      entry.kind === 'daily-self-rating' && entry.dateKey === todayKey()) || null;
+}
+function selfDraft(card) {
+  if (!selfDrafts.has(card.id)) {
+    const record = selfRatingRecord(card.id);
+    const entry = todayJournalEntry(card);
+    selfDrafts.set(card.id, {
+      rating: record?.rating ?? null,
+      text: entry ? journalText(entry).text : '',
+      dirty: false,
+    });
+  }
+  return selfDrafts.get(card.id);
+}
+function renderSelfPanel(card) {
+  const panel = $('today-self');
+  const record = selfRatingRecord(card.id);
+  const entry = todayJournalEntry(card);
+  const draft = selfDraft(card);
+  if (!draft.dirty) {
+    draft.rating = record?.rating ?? null;
+    draft.text = entry ? journalText(entry).text : '';
+  }
+  const sig = [card.id, localeCode, record?.updatedAt || '', entry?.updatedAt || '',
+    record?.rating ?? '', draft.dirty ? 'dirty' : 'clean'].join(':');
+  if (panel.dataset.sig === sig && panel.innerHTML) return;
+  panel.dataset.sig = sig;
+  const ratingButtons = Array.from({ length: 10 }, (_, value) =>
+    `<button type="button" class="self-rating-btn${draft.rating === value ? ' selected' : ''}"
+      data-self-rating="${value}" aria-pressed="${draft.rating === value}"
+      aria-label="${esc(t('today.selfRatingLabel'))} ${value}">${value}</button>`).join('');
+  panel.innerHTML = `
+    <div class="self-head">
+      <div>
+        <h3 id="today-self-title">${esc(t('today.selfTitle'))}</h3>
+        <p class="muted small">${esc(t('today.selfHelp'))}</p>
+      </div>
+      ${record ? `<span class="badge self-badge">${esc(t('self.today',
+        { rating: formatRatingValue(record.rating, false) }))}</span>` : ''}
+    </div>
+    ${record ? `<p class="muted small self-state">${esc(t('today.selfRatedState',
+      { rating: formatRatingValue(record.rating, false) }))}</p>` : ''}
+    <div class="self-rating-row" role="group" aria-label="${esc(t('today.selfRatingLabel'))}"
+      data-tip="tip.selfRating">${ratingButtons}</div>
+    <div class="self-scale muted small"><span>${esc(t('today.selfLow'))}</span><span>${esc(t('today.selfHigh'))}</span></div>
+    <label class="self-journal-label"><span>${esc(t('today.selfJournalLabel'))}</span>
+      <textarea id="self-journal-text" rows="2" maxlength="2000"
+        placeholder="${esc(t('today.selfJournalPlaceholder'))}">${esc(draft.text)}</textarea></label>
+    <div class="row wrap self-actions">
+      <button type="button" id="btn-save-self" class="primary" data-tip="tip.saveSelf"
+        ${draft.rating == null || pendingAdvance ? 'disabled' : ''}>${esc(t(record ? 'today.updateSelf' : 'today.saveSelf'))}</button>
+      ${record ? `<button type="button" id="btn-clear-self">${esc(t('today.clearSelf'))}</button>` : ''}
+    </div>`;
+}
+function renderTodaySummary(cards) {
+  const rated = ratedTodayCards(cards);
+  const allRated = cards.length > 0 && rated.length === cards.length;
+  if (!allRated) reviewingSummary = false;
+  $('today-summary').hidden = !(allRated && !reviewingSummary && !pendingAdvance);
+  if (!allRated) return;
+  const records = rated.map((card) => selfRatingRecord(card.id));
+  const average = records.reduce((sum, record) => sum + record.rating, 0) / records.length;
+  const journals = rated.filter((card) => {
+    const entry = todayJournalEntry(card);
+    return entry && Object.values(entry.texts).some((x) => x.text.trim());
+  }).length;
+  $('today-summary-body').textContent = t('today.summaryBody',
+    { rated: rated.length, total: cards.length, journals });
+  $('today-summary-average').textContent = t('today.summaryAverage',
+    { average: average.toLocaleString(localeCode,
+      { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
+  const counts = Array(10).fill(0);
+  records.forEach((record) => { counts[Math.min(9, Math.max(0, Math.round(record.rating)))]++; });
+  const max = Math.max(1, ...counts);
+  $('today-summary-distribution').setAttribute('aria-label', t('today.summaryDistribution'));
+  $('today-summary-distribution').innerHTML =
+    `<span class="muted small">${esc(t('today.summaryDistribution'))}</span>` +
+    counts.map((count, value) =>
+      `<span class="dist-item" title="${value}: ${count}"><span class="dist-bar" style="height:${Math.max(4, count / max * 34)}px"></span><small>${value}</small><strong>${count}</strong></span>`).join('');
+}
 function renderToday() {
   $('today-date').textContent = new Intl.DateTimeFormat(localeCode,
     { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
@@ -687,41 +851,34 @@ function renderToday() {
   $('today-stage').hidden = cards.length === 0;
   if (!cards.length) {
     $('today-progress').textContent = ''; $('progress-bar').style.width = '0';
-    $('today-complete').hidden = true;
+    $('today-summary').hidden = true;
     return;
   }
   currentIndex = Math.min(Math.max(currentIndex, 0), cards.length - 1);
   const card = cards[currentIndex];
-  const done = checkin().done.filter((id) => cards.some((c) => c.id === id));
-  $('today-progress').textContent = done.length === cards.length
-    ? t('today.allDone')
-    : t('today.progress', { done: done.length, total: cards.length, current: currentIndex + 1 });
-  $('progress-bar').style.width = Math.round((done.length / cards.length) * 100) + '%';
+  const rated = ratedTodayCards(cards);
+  $('today-progress').textContent = rated.length === cards.length
+    ? t('today.allRated')
+    : t('today.progress', { rated: rated.length, total: cards.length, current: currentIndex + 1 });
+  $('progress-bar').style.width = Math.round((rated.length / cards.length) * 100) + '%';
   renderCardFace(card);
   setFlipped(flipped);
-  const isDone = checkin().done.includes(card.id);
-  const btn = $('btn-done');
-  btn.textContent = isDone ? t('today.doneState') : t('today.done');
-  btn.classList.toggle('is-done', isDone);
   $('btn-prev').disabled = currentIndex === 0 || !!pendingAdvance;
   $('btn-next').disabled = currentIndex === cards.length - 1 || !!pendingAdvance;
-  $('btn-done').disabled = !!pendingAdvance;
+  $('btn-skip').disabled = !!pendingAdvance || !!selfRatingRecord(card.id);
   $('btn-flip').disabled = !!pendingAdvance;
   $('btn-edit-card').disabled = !!editing || !!pendingAdvance;
-  const allDone = done.length === cards.length;
-  if (!allDone) reviewingComplete = false;
-  $('today-complete').hidden = !(allDone && !reviewingComplete && !pendingAdvance);
-  if (allDone) {
-    $('today-complete-body').textContent =
-      t('today.completeBody', { done: done.length, total: cards.length });
-  }
+  renderSelfPanel(card);
+  renderTodaySummary(cards);
   const journalSig = card.id + ':' + (card.journal || []).length + ':' +
     (latestJournal(card)?.updatedAt || '') + ':' + localeCode + ':' + journalQuery +
     ':' + (journalEditingId || '');
   if ($('today-journal').dataset.sig !== journalSig) {
     $('today-journal').dataset.sig = journalSig;
-    $('today-journal').innerHTML = journalHtml(card);
+    $('today-journal').innerHTML = journalHtml(card, { form: false });
   }
+  const summary = $('today-journal-details')?.querySelector('summary');
+  if (summary) summary.textContent = `${t('journal.title')} (${(card.journal || []).length})`;
   $('today-main').classList.toggle('editing', !!editing);
   $('inline-editor').hidden = !editing;
   if (editing) updateInlineNote(card);
@@ -737,20 +894,22 @@ function setFlipped(v) {
   }
 }
 function move(delta) {
-  if (pendingAdvance) return; // completion feedback is about to advance
+  if (pendingAdvance) return;
   const cards = dailyCards();
   const next = currentIndex + delta;
   if (next < 0 || next >= cards.length) return;
   if (editing) closeInlineEditor(true);
   currentIndex = next; flipped = false; renderToday();
 }
-/* Next unfinished daily card after `fromIndex`, wrapping around the deck
-   and skipping cards already done. -1 when everything is done. */
-function nextIncompleteIndex(cards, fromIndex) {
-  const done = new Set(checkin().done);
+/* Next unrated daily card after fromIndex, wrapping around. Skipped-for-now
+   cards are avoided first; -1 when every daily card is self-rated. */
+function nextUnratedIndex(cards, fromIndex, avoidSkipped = true) {
+  const day = checkin();
+  const skipped = new Set(day.skipped);
   for (let step = 1; step <= cards.length; step++) {
     const idx = (fromIndex + step) % cards.length;
-    if (!done.has(cards[idx].id)) return idx;
+    if (!day.selfRatings[cards[idx].id] &&
+        (!avoidSkipped || !skipped.has(cards[idx].id))) return idx;
   }
   return -1;
 }
@@ -758,81 +917,169 @@ function cancelPendingAdvance() {
   if (!pendingAdvance) return;
   clearTimeout(pendingAdvance.timer);
   pendingAdvance = null;
-  $('completion-feedback').hidden = true;
-  $('flip-card').classList.remove('just-completed');
+  $('rating-feedback').hidden = true;
+  $('flip-card').classList.remove('just-rated');
 }
-async function undoCompletion(cardId) {
+function selfSnapshot(card) {
+  const entry = todayJournalEntry(card);
+  return {
+    cardId: card.id,
+    record: selfRatingRecord(card.id) ? clone(selfRatingRecord(card.id)) : null,
+    skipped: checkin().skipped.includes(card.id),
+    entry: entry ? clone(entry) : null,
+  };
+}
+async function undoSelfRating(snapshot) {
   cancelPendingAdvance();
-  const c = checkin();
-  const i = c.done.indexOf(cardId);
-  if (i >= 0) c.done.splice(i, 1);
-  reviewingComplete = false;
-  const idx = dailyCards().findIndex((card) => card.id === cardId);
+  const card = cardById(snapshot.cardId);
+  if (!card) return;
+  const day = checkin();
+  if (snapshot.record) day.selfRatings[card.id] = clone(snapshot.record);
+  else delete day.selfRatings[card.id];
+  day.skipped = day.skipped.filter((id) => id !== card.id);
+  if (snapshot.skipped) day.skipped.push(card.id);
+  const currentEntry = todayJournalEntry(card);
+  card.journal = (card.journal || []).filter((entry) =>
+    entry.id !== currentEntry?.id && entry.id !== snapshot.entry?.id);
+  if (snapshot.entry) card.journal.unshift(clone(snapshot.entry));
+  selfDrafts.delete(card.id);
+  reviewingSummary = false;
+  const idx = dailyCards().findIndex((c) => c.id === card.id);
   if (idx >= 0) { currentIndex = idx; flipped = false; }
-  await save(); renderToday();
+  await save(); renderToday(); renderDeck(); renderRoles(); updateTranslateBanner();
   toast(t('today.undone'));
 }
-async function toggleDone() {
+function flushInlineEditorForToday() {
+  if (!editing) return dailyCards()[currentIndex] || null;
+  const editingId = editing.cardId;
+  closeInlineEditor(true);
+  const cards = dailyCards();
+  const idx = cards.findIndex((c) => c.id === editingId);
+  if (idx < 0) { renderToday(); return null; }
+  currentIndex = idx;
+  return cards[idx];
+}
+async function saveSelfRating() {
   if (pendingAdvance) return;
-  let card = dailyCards()[currentIndex];
+  const card = flushInlineEditorForToday();
   if (!card) return;
-  if (editing) {
-    // Deliberate Done while editing: flush the editor first, then complete.
-    // (Auto-advance never fires from editing itself.)
-    const editingId = editing.cardId;
-    closeInlineEditor(true);
-    const cardsNow = dailyCards();
-    const idx = cardsNow.findIndex((c) => c.id === editingId);
-    if (idx < 0) { renderToday(); return; } // card was parked while editing
-    currentIndex = idx;
-    card = cardsNow[idx];
+  const draft = selfDraft(card);
+  if (draft.rating == null) { toast(t('today.chooseSelf')); return; }
+  const snapshot = selfSnapshot(card);
+  const day = checkin();
+  const now = new Date().toISOString();
+  let entry = todayJournalEntry(card);
+  const text = String(draft.text || '').trim().slice(0, 2000);
+  if (text) {
+    if (!entry) {
+      entry = { id: uid(), createdAt: now, updatedAt: now, sourceLocale: localeCode,
+        texts: {}, kind: 'daily-self-rating',
+        dateKey: todayKey(), selfRating: draft.rating };
+      card.journal = card.journal || [];
+      card.journal.unshift(entry);
+    }
+    const shown = journalText(entry).text;
+    if (shown !== text || !entry.texts[localeCode]) {
+      entry.texts[localeCode] = { text,
+        origin: localeCode === entry.sourceLocale ? 'original' : 'manual',
+        stale: false, updatedAt: now };
+      for (const [code, x] of Object.entries(entry.texts)) {
+        if (code !== localeCode &&
+            (localeCode === entry.sourceLocale || code !== entry.sourceLocale)) x.stale = true;
+      }
+    }
+    entry.kind = 'daily-self-rating'; entry.dateKey = todayKey();
+    entry.selfRating = draft.rating;
+    entry.updatedAt = now;
+  } else if (entry) {
+    card.journal = (card.journal || []).filter((x) => x.id !== entry.id);
+    entry = null;
   }
-  const c = checkin();
-  const i = c.done.indexOf(card.id);
-  if (i >= 0) {
-    // Un-marking never advances.
-    c.done.splice(i, 1);
-    reviewingComplete = false;
-    await save(); renderToday();
-    return;
-  }
-  c.done.push(card.id);
-  reviewingComplete = false;
+  day.selfRatings[card.id] = { rating: draft.rating,
+    journalEntryId: entry?.id || '', updatedAt: now };
+  day.skipped = day.skipped.filter((id) => id !== card.id);
+  draft.dirty = false;
+  reviewingSummary = false;
+  card.updatedAt = now;
   await save();
   const cards = dailyCards();
-  const target = autoAdvance() ? nextIncompleteIndex(cards, currentIndex) : -2;
-  const allDone = nextIncompleteIndex(cards, currentIndex) === -1;
-  // Brief completion feedback on the card before moving on.
+  const target = autoAdvance() ? nextUnratedIndex(cards, currentIndex, true) : -2;
+  const fallbackTarget = target === -1 ? nextUnratedIndex(cards, currentIndex, false) : target;
+  const allRated = nextUnratedIndex(cards, currentIndex, false) === -1;
   pendingAdvance = { cardId: card.id, timer: null };
-  renderToday();
-  $('flip-card').classList.add('just-completed');
-  $('completion-feedback').hidden = false;
-  toast(allDone ? t('today.completedAll')
-      : target >= 0 ? t('today.completedNext') : t('today.completedStay'),
-    { label: t('today.undo'), run: () => undoCompletion(card.id) });
+  $('today-self').dataset.sig = '';
+  renderToday(); renderDeck(); renderRoles(); updateTranslateBanner();
+  $('flip-card').classList.add('just-rated');
+  $('rating-feedback').hidden = false;
+  toast(allRated ? t('today.savedAll')
+      : fallbackTarget >= 0 ? t('today.savedNext') : t('today.savedStay'),
+    { label: t('today.undo'), run: () => undoSelfRating(snapshot) });
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   pendingAdvance.timer = setTimeout(() => {
     pendingAdvance = null;
-    $('completion-feedback').hidden = true;
-    $('flip-card').classList.remove('just-completed');
-    if (target >= 0) {
-      currentIndex = target; flipped = false;
-    }
+    $('rating-feedback').hidden = true;
+    $('flip-card').classList.remove('just-rated');
+    if (fallbackTarget >= 0) { currentIndex = fallbackTarget; flipped = false; }
     renderToday();
-    if (allDone && !$('today-complete').hidden) {
-      $('today-complete-title').focus();
-    }
-  }, reduced ? 350 : 750);
+    if (allRated && !$('today-summary').hidden) $('today-summary-title').focus();
+  }, reduced ? 300 : 650);
+  ensureTranslations({ interactive: false });
+}
+async function clearSelfRating() {
+  if (pendingAdvance) return;
+  const card = dailyCards()[currentIndex];
+  if (!card || !selfRatingRecord(card.id)) return;
+  const snapshot = selfSnapshot(card);
+  delete checkin().selfRatings[card.id];
+  const entry = todayJournalEntry(card);
+  if (entry) entry.selfRating = null;
+  selfDrafts.delete(card.id);
+  reviewingSummary = false;
+  await save();
+  $('today-self').dataset.sig = '';
+  renderToday(); renderDeck(); renderRoles();
+  toast(t('today.undone'), { label: t('today.undo'), run: () => undoSelfRating(snapshot) });
+}
+async function skipToday() {
+  if (pendingAdvance) return;
+  const card = flushInlineEditorForToday();
+  if (!card || selfRatingRecord(card.id)) return;
+  const day = checkin();
+  if (!day.skipped.includes(card.id)) day.skipped.push(card.id);
+  await save();
+  const cards = dailyCards();
+  let target = nextUnratedIndex(cards, currentIndex, true);
+  let onlySkipped = false;
+  if (target === -1) {
+    target = nextUnratedIndex(cards, currentIndex, false);
+    onlySkipped = target >= 0;
+  }
+  if (target >= 0 && target !== currentIndex) {
+    currentIndex = target; flipped = false;
+  }
+  renderToday();
+  toast(t(onlySkipped ? 'today.skippedLast' : 'today.skipped'));
 }
 async function restartToday() {
   if (!confirm(t('today.restartConfirm'))) return;
   cancelPendingAdvance();
-  const c = checkin();
-  c.done = [];
-  c.reviewed = [];
-  reviewingComplete = false;
+  const day = checkin();
+  // Legacy done/reviewed history is preserved; only the new self-rating
+  // flow resets. Journal entries stay and are reused on re-rating.
+  day.selfRatings = {};
+  day.skipped = [];
+  for (const card of state.cards) {
+    for (const entry of card.journal || []) {
+      if (entry.kind === 'daily-self-rating' && entry.dateKey === todayKey()) {
+        entry.selfRating = null;
+      }
+    }
+  }
+  selfDrafts.clear();
+  reviewingSummary = false;
   currentIndex = 0; flipped = false;
-  await save(); renderToday();
+  $('today-self').dataset.sig = '';
+  await save(); renderToday(); renderDeck(); renderRoles();
   toast(t('today.restarted'));
 }
 
@@ -979,7 +1226,7 @@ function renderDeck() {
         <div class="title">${esc(f.title)}
           <span class="badge${c.active ? '' : ' parking'}">${esc(c.active ? t('deck.daily') : t('deck.parking'))}</span>
         </div>
-        <div class="meta">${esc(f.category)}${effectiveRating(c) != null ? ' · ★ ' + formatRatingValue(effectiveRating(c), ratingInfo(c).calculated) : ''}${journalBadge(c)}</div>
+        <div class="meta">${esc(f.category)} · ${esc(ratingText(c))}${selfRatingBadge(c)}${journalBadge(c)}</div>
         ${latestJournalHtml(c)}
       </div>
       <button class="icon-btn" data-act="up" data-id="${esc(c.id)}" ${i === 0 ? 'disabled' : ''}
@@ -1236,9 +1483,6 @@ function latestJournalHtml(card) {
   const text = journalText(latest).text;
   return `<p class="journal-latest"><span class="muted">${esc(t('journal.latest'))} · ${esc(journalDate(latest.createdAt))}</span><br>${esc(text.length > 140 ? text.slice(0, 140) + '…' : text)}</p>`;
 }
-function moodLabel(mood) {
-  return mood ? t('journal.mood.' + mood) : '';
-}
 function journalEntryHtml(card, entry) {
   const disp = journalText(entry);
   if (journalEditingId === entry.id) {
@@ -1246,13 +1490,6 @@ function journalEntryHtml(card, entry) {
       <form class="journal-edit-form" data-card-id="${esc(card.id)}" data-entry-id="${esc(entry.id)}">
         <label><span>${esc(t('journal.entryText'))}</span>
           <textarea name="text" rows="3" maxlength="2000" required>${esc(disp.text)}</textarea></label>
-        <div class="form-grid two">
-          <label><span>${esc(t('journal.mood'))}</span>
-            <select name="mood">${JOURNAL_MOODS.map((m) =>
-              `<option value="${m}"${entry.mood === m ? ' selected' : ''}>${esc(m ? moodLabel(m) : t('journal.moodNone'))}</option>`).join('')}</select></label>
-          <label><span>${esc(t('journal.progress'))}</span>
-            <input name="progress" type="number" min="0" max="100" step="1" value="${entry.progress ?? ''}"></label>
-        </div>
         <p class="muted small">${esc(t('journal.editLang', { language: langName(localeCode) }))}</p>
         <div class="row">
           <button type="button" data-journal-act="cancel-edit">${esc(t('common.cancel'))}</button>
@@ -1263,8 +1500,9 @@ function journalEntryHtml(card, entry) {
   return `<li class="journal-entry">
     <div class="row between wrap">
       <time datetime="${esc(entry.createdAt)}">${esc(journalDate(entry.createdAt))}</time>
-      <span class="journal-meta">${entry.mood ? esc(moodLabel(entry.mood)) + ' ' : ''}${
-        entry.progress != null ? esc(t('journal.progressValue', { progress: entry.progress })) : ''}</span>
+      <span class="journal-meta">${entry.kind === 'daily-self-rating'
+        ? esc(t('journal.dailyEntry')) + ' · ' : ''}${Number.isFinite(entry.selfRating)
+        ? esc(t('journal.selfRatingValue', { rating: formatRatingValue(entry.selfRating, false) })) + ' ' : ''}</span>
     </div>
     <p class="journal-text">${esc(disp.text)}</p>
     ${!disp.exact ? `<p class="muted small">${esc(t('journal.originalLang', { language: langName(entry.sourceLocale) }))}</p>` : ''}
@@ -1274,7 +1512,7 @@ function journalEntryHtml(card, entry) {
       <button data-journal-act="delete" data-card-id="${esc(card.id)}" data-entry-id="${esc(entry.id)}" class="danger">${esc(t('journal.delete'))}</button>
     </div></li>`;
 }
-function journalHtml(card, { search = true } = {}) {
+function journalHtml(card, { search = true, form = true } = {}) {
   if (!card) return '';
   const all = journalEntries(card);
   const q = journalQuery.trim().toLowerCase();
@@ -1287,41 +1525,32 @@ function journalHtml(card, { search = true } = {}) {
         <input type="search" class="journal-search" data-card-id="${esc(card.id)}"
           placeholder="${esc(t('journal.search'))}" value="${esc(journalQuery)}"></label>` : ''}
     </div>
-    <form class="journal-form" data-card-id="${esc(card.id)}">
+    ${form ? `<form class="journal-form" data-card-id="${esc(card.id)}">
       <label><span>${esc(t('journal.addLabel'))}</span>
         <textarea name="text" rows="2" maxlength="2000" required
           placeholder="${esc(t('journal.placeholder'))}"></textarea></label>
-      <div class="form-grid two">
-        <label><span>${esc(t('journal.mood'))}</span>
-          <select name="mood">${JOURNAL_MOODS.map((m) =>
-            `<option value="${m}">${esc(m ? moodLabel(m) : t('journal.moodNone'))}</option>`).join('')}</select></label>
-        <label><span>${esc(t('journal.progress'))}</span>
-          <input name="progress" type="number" min="0" max="100" step="1"></label>
-      </div>
       <button type="submit" class="primary" data-tip="tip.journalAdd">${esc(t('journal.add'))}</button>
-    </form>
+    </form>` : ''}
     ${all.length ? (entries.length
       ? `<ol class="journal-list">${entries.map((e) => journalEntryHtml(card, e)).join('')}</ol>`
       : `<p class="muted">${esc(t('journal.noResults'))}</p>`)
       : `<p class="muted">${esc(t('journal.empty'))}</p>`}
   </section>`;
 }
-async function addJournalEntry(card, text, mood, progress) {
+async function addJournalEntry(card, text) {
   const now = new Date().toISOString();
   card.journal = card.journal || [];
   card.journal.unshift({
     id: uid(), createdAt: now, updatedAt: now, sourceLocale: localeCode,
     texts: { [localeCode]: { text: text.slice(0, 2000), origin: 'original',
       stale: false, updatedAt: now } },
-    mood: JOURNAL_MOODS.includes(mood) ? mood : '',
-    progress: progress === '' || progress == null ? null
-      : Math.min(100, Math.max(0, Math.round(Number(progress)))),
+    kind: '', dateKey: '', selfRating: null,
   });
   card.updatedAt = now;
   await save();
 }
 function rerenderJournalHosts() {
-  renderToday(); renderRoles(); renderDeck(); updateTranslateBanner();
+  renderToday(); renderRoles(); renderAttention(); renderDeck(); updateTranslateBanner();
   const dlg = $('card-dialog');
   if (dlg.open && $('f-id').value) {
     const card = cardById($('f-id').value);
@@ -1333,15 +1562,16 @@ function rerenderJournalHosts() {
 let selectedGameId = null;
 function ratingText(card) {
   const info = ratingInfo(card);
-  return info.value != null ? '★ ' + formatRatingValue(info.value, info.calculated)
-    : t('roles.unrated');
+  return info.value != null
+    ? t('rating.importance', { rating: formatRatingValue(info.value, info.calculated) })
+    : t('rating.importanceUnrated');
 }
 function hierarchyRow(card, act, extra = '') {
   const f = displayText(card).fields;
   return `<li class="hierarchy-row">
     <button class="hierarchy-main" data-hier-act="${act}" data-id="${esc(card.id)}"
       data-tip="tip.hierarchyOpen">
-      <span class="hierarchy-title">${esc(f.title)}${journalBadge(card)}</span>
+      <span class="hierarchy-title">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}</span>
       <span class="badge${card.active ? '' : ' parking'}">${esc(card.active ? t('deck.daily') : t('deck.parking'))}</span>
       <span class="hierarchy-rating">${esc(ratingText(card))}</span>
       ${extra}
@@ -1373,7 +1603,7 @@ function renderHierarchy(roles) {
     const count = purposesForRole(r.id).length;
     return `<button class="role-chip${r.id === selectedRoleId ? ' selected' : ''}"
       data-hier-act="select-role" data-id="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
-      data-tip="tip.roleSelect">${esc(f.title)} <span>${esc(ratingText(r))}</span>
+      data-tip="tip.roleSelect">${esc(f.title)} <span>${esc(ratingText(r))}</span>${selfRatingBadge(r)}
       <span class="chip-count">${esc(t('hierarchy.purposeCount', { count }))}</span>${journalBadge(r)}</button>`;
   }).join('') || `<p class="muted">${esc(t('hierarchy.noResults'))}</p>`;
   const purposes = purposesForRole(role.id).filter(matchesQuery);
@@ -1388,7 +1618,7 @@ function renderHierarchy(roles) {
       ${purpose ? ` › <span aria-current="page">${esc(displayText(purpose).fields.title)}</span>` : ''}
     </nav>
     <div class="row between wrap">
-      <h3>${esc(rf.title)}${journalBadge(role)}</h3>
+      <h3>${esc(rf.title)}${selfRatingBadge(role)}${journalBadge(role)}</h3>
       <span class="role-score${effectiveRating(role) == null ? ' unrated' : ''}">${esc(ratingText(role))}</span>
     </div>
     ${rf.front ? `<p>${esc(rf.front)}</p>` : ''}
@@ -1409,7 +1639,7 @@ function renderHierarchy(roles) {
     if (un.length) {
       html += `<h4>${esc(t('hierarchy.unattachedPurposes'))}</h4>
         <ol class="hierarchy-list">${un.map((p) => `<li class="hierarchy-row">
-          <span class="hierarchy-title">${esc(displayText(p).fields.title)}${journalBadge(p)}</span>
+          <span class="hierarchy-title">${esc(displayText(p).fields.title)}${selfRatingBadge(p)}${journalBadge(p)}</span>
           <span>${esc(ratingText(p))}</span>
           <button data-hier-act="attach-purpose" data-id="${esc(p.id)}">${esc(t('hierarchy.attach'))}</button>
           <button data-hier-act="edit" data-id="${esc(p.id)}">${esc(t('deck.editBtn'))}</button>
@@ -1421,7 +1651,7 @@ function renderHierarchy(roles) {
     const allGames = gamesForPurpose(purpose.id);
     html += `<div class="purpose-detail">
       <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
-      <div class="row between wrap"><h4>${esc(pf.title)}${journalBadge(purpose)}</h4>
+      <div class="row between wrap"><h4>${esc(pf.title)}${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
       <span class="role-score${effectiveRating(purpose) == null ? ' unrated' : ''}">${esc(ratingText(purpose))}</span></div>
       ${pf.front ? `<p>${esc(pf.front)}</p>` : ''}
       <p class="muted small">${esc(ratingExplanation(purpose))}</p>
@@ -1441,7 +1671,7 @@ function renderHierarchy(roles) {
     const game = selectedGameId ? cardById(selectedGameId) : null;
     if (game && allGames.some((g) => g.id === game.id)) {
       html += `<div class="panel game-journal">
-        <div class="row between wrap"><h4>${esc(displayText(game).fields.title)}</h4>
+        <div class="row between wrap"><h4>${esc(displayText(game).fields.title)}${selfRatingBadge(game)}</h4>
         <span>${esc(ratingText(game))}</span></div>
         <div class="row wrap">
           <button data-hier-act="open-game" data-id="${esc(game.id)}">${esc(game.active ? t('roles.openToday') : t('deck.editBtn'))}</button>
@@ -1452,7 +1682,7 @@ function renderHierarchy(roles) {
     if (un.length) {
       html += `<h4>${esc(t('hierarchy.unattachedGames'))}</h4>
         <ol class="hierarchy-list">${un.map((g) => `<li class="hierarchy-row">
-          <span class="hierarchy-title">${esc(displayText(g).fields.title)}${journalBadge(g)}</span>
+          <span class="hierarchy-title">${esc(displayText(g).fields.title)}${selfRatingBadge(g)}${journalBadge(g)}</span>
           <span>${esc(ratingText(g))}</span>
           <button data-hier-act="attach-game" data-id="${esc(g.id)}">${esc(t('hierarchy.attach'))}</button>
           <button data-hier-act="edit" data-id="${esc(g.id)}">${esc(t('deck.editBtn'))}</button>
@@ -1493,6 +1723,13 @@ function openCardInTodayOrEditor(card) {
 function renderRoles() {
   if (!state) return;
   $('roles-sort').value = roleSortMode();
+  $('btn-roles-hierarchy').setAttribute('aria-pressed', String(rolesMode === 'hierarchy'));
+  $('btn-roles-all').setAttribute('aria-pressed', String(rolesMode === 'all'));
+  document.querySelector('.hierarchy-tools').hidden = rolesMode !== 'hierarchy';
+  $('role-chips').hidden = rolesMode !== 'hierarchy';
+  $('role-detail').hidden = rolesMode !== 'hierarchy';
+  $('roles-list-title').hidden = rolesMode !== 'all';
+  $('roles-list').hidden = rolesMode !== 'all';
   const roles = roleCards();
   $('roles-empty').hidden = roles.length > 0;
   const rated = roles.filter((c) => effectiveRating(c) != null);
@@ -1515,12 +1752,12 @@ function renderRoles() {
       <div class="role-main">
         <button class="role-title" data-role-act="select" data-id="${esc(c.id)}"
           aria-pressed="${c.id === selectedRoleId}"
-          data-tip="tip.roleSelect">${esc(f.title)}${journalBadge(c)}</button>
+          data-tip="tip.roleSelect">${esc(f.title)}${selfRatingBadge(c)}${journalBadge(c)}</button>
         <span class="badge${c.active ? '' : ' parking'}">${esc(c.active ? t('deck.daily') : t('deck.parking'))}</span>
         ${f.front ? `<p class="role-front">${esc(f.front)}</p>` : ''}
         <div class="role-rating">
           <span class="role-score${info.value == null ? ' unrated' : ''}" data-role-score title="${esc(ratingExplanation(c, info))}">${
-            info.value != null ? '★ ' + formatRatingValue(info.value, true) + ' <small>/ 9</small>' : esc(t('roles.unrated'))}</span>
+            info.value != null ? esc(t('rating.importance', { rating: formatRatingValue(info.value, true) })) + ' <small>/ 9</small>' : esc(t('rating.importanceUnrated'))}</span>
           <span class="rating-segments" data-role-segments role="img"
             aria-label="${esc(ratingLabel)}">${ratingSegmentsHtml(info.value)}</span>
         </div>
@@ -1547,6 +1784,155 @@ function openRole(card) {
     }
   }
   openEditor(card); // parked roles open in the editor
+}
+
+
+/* ---------- Needs Attention: automatic, no labels or pins ----------
+   attention = (importance - recent self-rating average)
+             + journal-staleness bonus weighted by importance.
+   Recent self-ratings: last 30 days, at most the 7 most recent.
+   Staleness bonus = min(days since latest journal / 30, 2) * importance/9
+   (never journaled counts as the full 2 before weighting), so a
+   low-importance card cannot climb the list just by being quiet.
+   With no recent self-rating there is no gap yet: the provisional score
+   is importance + bonus, flagged "needs first self-rating", so new users
+   see their most important, quietest cards first. Cards with no
+   importance rating cannot be scored and wait at the bottom. */
+const ATTENTION_WINDOW_DAYS = 30;
+const ATTENTION_MAX_RATINGS = 7;
+function dateKeyAgeDays(date, now = new Date()) {
+  const then = Date.parse(date + 'T00:00:00Z');
+  const today = Date.parse(todayKey() + 'T00:00:00Z');
+  if (!Number.isFinite(then)) return null;
+  // Age in whole calendar days; `now` only matters via todayKey in tests
+  // that pass explicit journal dates. Future-dated ratings count as today.
+  return Math.max(0, Math.round((today - then) / 86400000));
+}
+function recentSelfRatings(cardId) {
+  const all = [];
+  for (const [date, day] of Object.entries(state?.checkins || {})) {
+    const record = day?.selfRatings?.[cardId];
+    if (record && Number.isFinite(record.rating)) {
+      all.push({ date, rating: record.rating, ageDays: dateKeyAgeDays(date) });
+    }
+  }
+  all.sort((a, b) => b.date.localeCompare(a.date));
+  const recent = all.filter((r) => r.ageDays != null &&
+    r.ageDays < ATTENTION_WINDOW_DAYS).slice(0, ATTENTION_MAX_RATINGS);
+  return { recent, latest: all[0] || null };
+}
+function attentionInfo(card, now = new Date()) {
+  const importance = effectiveRating(card);
+  const { recent, latest } = recentSelfRatings(card.id);
+  const selfAverage = recent.length
+    ? recent.reduce((sum, r) => sum + r.rating, 0) / recent.length : null;
+  const journal = latestJournal(card);
+  const journalDays = journal
+    ? Math.max(0, Math.floor((now - new Date(journal.createdAt)) / 86400000))
+    : null; // null = never journaled
+  const staleRaw = journalDays == null ? 2 : Math.min(journalDays / 30, 2);
+  const bonus = importance == null ? 0 : staleRaw * (importance / 9);
+  const needsFirstSelf = selfAverage == null;
+  const gap = importance == null ? null
+    : needsFirstSelf ? importance : importance - selfAverage;
+  return {
+    card, kind: categoryKind(card), importance, selfAverage,
+    selfCount: recent.length, latestSelf: latest, journalDays,
+    staleRaw, bonus, gap, needsFirstSelf,
+    score: gap == null ? null : gap + bonus,
+  };
+}
+function compareAttention(a, b) {
+  if (a.score == null && b.score == null) {
+    return (b.staleRaw - a.staleRaw) || (a.card.order - b.card.order);
+  }
+  if (a.score == null) return 1; // no importance rating: bottom
+  if (b.score == null) return -1;
+  return (b.score - a.score) ||
+    ((b.importance ?? -1) - (a.importance ?? -1)) ||
+    (b.staleRaw - a.staleRaw) ||
+    (a.card.order - b.card.order) ||
+    displayText(a.card).fields.title
+      .localeCompare(displayText(b.card).fields.title, localeCode);
+}
+function attentionItems(filter = attentionFilterMode(), now = new Date()) {
+  return sortedCards()
+    .filter((card) => filter === 'all' || categoryKind(card) === filter)
+    .map((card) => attentionInfo(card, now))
+    .sort(compareAttention);
+}
+const fmtAttention = (value) => Number.isFinite(value)
+  ? value.toLocaleString(localeCode,
+      { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—';
+function attentionKindLabel(kind) {
+  return t({ role: 'attention.kindRole', purpose: 'attention.kindPurpose',
+    game: 'attention.kindGame' }[kind] || 'attention.kindOther');
+}
+function renderAttention() {
+  if (!state || !$('attention-list')) return;
+  const filter = attentionFilterMode();
+  document.querySelectorAll('[data-attention-filter]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.attentionFilter === filter));
+  });
+  const items = attentionItems(filter);
+  const needsFirst = items.filter((i) => i.needsFirstSelf && i.score != null).length;
+  $('attention-summary').textContent = items.length
+    ? t('attention.summary', { count: items.length, needsFirst }) : '';
+  // No recent self-rating anywhere in this filter: explain provisional order.
+  $('attention-nodata').hidden = !(items.length && items.every((i) => i.needsFirstSelf));
+  $('attention-empty').hidden = items.length > 0;
+  $('attention-empty').textContent = state.cards.length
+    ? t('attention.emptyFilter') : t('attention.empty');
+  $('attention-list').innerHTML = items.map((info, i) => {
+    const card = info.card;
+    const f = displayText(card).fields;
+    const journalLabel = info.journalDays == null
+      ? t('attention.journalNever')
+      : info.journalDays === 0 ? t('attention.journalToday')
+      : t('attention.journalDays', { days: info.journalDays });
+    const selfLabel = info.selfAverage == null
+      ? (info.latestSelf
+          ? t('attention.selfStale', { date: info.latestSelf.date })
+          : t('attention.selfNone'))
+      : t('attention.selfAverage', { average: fmtAttention(info.selfAverage),
+          count: info.selfCount });
+    const breakdown = info.score == null
+      ? t('attention.needsImportance')
+      : t('attention.breakdown', {
+          gap: fmtAttention(info.gap), bonus: fmtAttention(info.bonus),
+          score: fmtAttention(info.score) });
+    const journalOpen = attentionJournalId === card.id;
+    return `<li class="attention-item${i === 0 && info.score != null ? ' top' : ''}">
+      <div class="attention-rank" aria-hidden="true">${i + 1}</div>
+      <div class="attention-main">
+        <button class="attention-title" data-attention-act="open" data-id="${esc(card.id)}"
+          data-tip="tip.attentionOpen">${esc(f.title)}${journalBadge(card)}</button>
+        <span class="badge">${esc(attentionKindLabel(info.kind))}</span>
+        <span class="badge${card.active ? '' : ' parking'}">${esc(card.active ? t('deck.daily') : t('deck.parking'))}</span>
+        ${info.needsFirstSelf && info.score != null
+          ? `<span class="badge attention-flag">${esc(t('attention.needsFirst'))}</span>` : ''}
+        <p class="attention-breakdown" title="${esc(t('attention.formula'))}">
+          <span>${esc(t('attention.importance', {
+            rating: info.importance == null ? '—' : fmtAttention(info.importance) }))}</span>
+          <span>${esc(selfLabel)}</span>
+          <span>${esc(journalLabel)}</span>
+          <strong>${esc(breakdown)}</strong>
+        </p>
+      </div>
+      <div class="attention-score${info.score == null ? ' unrated' : ''}"
+        aria-label="${esc(t('attention.scoreLabel', {
+          score: info.score == null ? '—' : fmtAttention(info.score) }))}">${
+        info.score == null ? '—' : esc(fmtAttention(info.score))}</div>
+      <div class="attention-actions">
+        <button data-attention-act="open" data-id="${esc(card.id)}">${
+          esc(card.active ? t('roles.openToday') : t('deck.editBtn'))}</button>
+        ${card.active ? `<button data-attention-act="edit" data-id="${esc(card.id)}">${esc(t('deck.editBtn'))}</button>` : ''}
+        <button data-attention-act="journal" data-id="${esc(card.id)}"
+          aria-expanded="${journalOpen}">${esc(t('journal.title'))} (${(card.journal || []).length})</button>
+      </div>
+      ${journalOpen ? `<div class="attention-journal">${journalHtml(card, { search: false })}</div>` : ''}
+    </li>`;
+  }).join('');
 }
 
 /* ---------- attach/detach editor (dialog + inline) ---------- */
@@ -1707,7 +2093,7 @@ function printCardHtml(card, side) {
   const foot = '<p class="foot">RPG Deck</p>';
   if (side === 'front') {
     return `<div class="print-card"><p class="pk"><span>${esc(f.category)}</span>` +
-      `<span>${effectiveRating(card) != null ? '★ ' + formatRatingValue(effectiveRating(card), ratingInfo(card).calculated) : ''}</span></p>` +
+      `<span>${esc(ratingText(card))}</span></p>` +
       `<h4>${esc(f.title)}</h4><p>${esc(f.front)}</p>${foot}</div>`;
   }
   return `<div class="print-card"><p class="pk"><span>${esc(t('card.back'))}</span>` +
@@ -1744,7 +2130,7 @@ function buildPrintArea() {
 /* ---------- export / import ---------- */
 function exportBackup() {
   const payload = {
-    app: 'rpg-deck', schemaVersion: 4, appVersion: APP_VERSION,
+    app: 'rpg-deck', schemaVersion: 5, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     cards: sortedCards(), checkins: state.checkins, settings: state.settings,
   };
@@ -1777,6 +2163,20 @@ async function importBackup(file, mode) {
       state.cards.push(c);
     });
     pruneLinks(state.cards);
+    const incomingCheckins = normalizeCheckins(data.checkins);
+    for (const [date, day] of Object.entries(incomingCheckins)) {
+      const target = checkin(date);
+      target.reviewed = cleanIdList([...target.reviewed,
+        ...day.reviewed.map((id) => remap.get(id) || id)]);
+      target.done = cleanIdList([...target.done,
+        ...day.done.map((id) => remap.get(id) || id)]);
+      target.skipped = cleanIdList([...target.skipped,
+        ...day.skipped.map((id) => remap.get(id) || id)]);
+      for (const [cardId, record] of Object.entries(day.selfRatings)) {
+        const mappedId = remap.get(cardId) || cardId;
+        if (!target.selfRatings[mappedId]) target.selfRatings[mappedId] = record;
+      }
+    }
   } else {
     const settings = state?.settings;
     state = emptyState();
@@ -1784,7 +2184,7 @@ async function importBackup(file, mode) {
     state.cards = incoming;
     pruneLinks(state.cards);
     selectedRoleId = null; selectedPurposeId = null; selectedGameId = null;
-    state.checkins = (data.checkins && typeof data.checkins === 'object') ? data.checkins : {};
+    state.checkins = normalizeCheckins(data.checkins);
     const modeIn = data.settings?.translateMode;
     if (['ask', 'online', 'device', 'off'].includes(modeIn)) state.settings.translateMode = modeIn;
     if (typeof data.settings?.autoAdvance === 'boolean') {
@@ -1793,10 +2193,13 @@ async function importBackup(file, mode) {
     if (ROLE_SORTS.includes(data.settings?.roleSort)) {
       state.settings.roleSort = data.settings.roleSort;
     }
+    if (ATTENTION_FILTERS.includes(data.settings?.attentionFilter)) {
+      state.settings.attentionFilter = data.settings.attentionFilter;
+    }
   }
   state.onboarded = true;
-  cancelPendingAdvance(); reviewingComplete = false;
-  currentIndex = 0; flipped = false; editing = null;
+  cancelPendingAdvance(); reviewingSummary = false;
+  currentIndex = 0; flipped = false; editing = null; selfDrafts.clear();
   await save();
   toast(t('toast.imported'));
   updateTranslateBanner();
@@ -1813,8 +2216,8 @@ async function startWith(cards) {
   if (settings) state.settings = settings;
   state.cards = cards;
   state.onboarded = true;
-  cancelPendingAdvance(); reviewingComplete = false;
-  currentIndex = 0; flipped = false; editing = null;
+  cancelPendingAdvance(); reviewingSummary = false;
+  currentIndex = 0; flipped = false; editing = null; selfDrafts.clear();
   await save();
   showView(cards.length ? 'today' : 'deck');
   updateTranslateBanner();
@@ -1880,7 +2283,8 @@ function guideSteps() {
     { target: '#btn-flip', title: 'guide.flip.title', body: 'guide.flip.body' },
     { target: '.today-actions', title: 'guide.move.title', body: 'guide.move.body' },
     { target: '[data-view="roles"]', title: 'guide.roles.title', body: 'guide.roles.body' },
-    { target: '#today-journal', title: 'guide.journal.title', body: 'guide.journal.body' },
+    { target: '[data-view="attention"]', title: 'guide.attention.title', body: 'guide.attention.body' },
+    { target: '#today-self', title: 'guide.journal.title', body: 'guide.journal.body' },
     { target: '[data-view="settings"]', title: 'guide.language.title', body: 'guide.language.body' },
     { target: '[data-view="print"]', title: 'guide.print.title', body: 'guide.print.body' },
   ].filter((step) => {
@@ -1999,9 +2403,36 @@ function wire() {
   $('btn-flip').addEventListener('click', () => setFlipped(!flipped));
   $('btn-prev').addEventListener('click', () => move(-1));
   $('btn-next').addEventListener('click', () => move(1));
-  $('btn-done').addEventListener('click', toggleDone);
-  $('btn-review-complete').addEventListener('click', () => {
-    reviewingComplete = true;
+  $('btn-skip').addEventListener('click', skipToday);
+  $('today-self').addEventListener('click', (e) => {
+    const ratingBtn = e.target.closest?.('[data-self-rating]');
+    const card = dailyCards()[currentIndex];
+    if (ratingBtn && card) {
+      const draft = selfDraft(card);
+      draft.rating = Number(ratingBtn.dataset.selfRating);
+      draft.dirty = true;
+      document.querySelectorAll('[data-self-rating]').forEach((btn) => {
+        const selected = Number(btn.dataset.selfRating) === draft.rating;
+        btn.classList.toggle('selected', selected);
+        btn.setAttribute('aria-pressed', String(selected));
+      });
+      const saveBtn = $('btn-save-self');
+      if (saveBtn) saveBtn.disabled = !!pendingAdvance;
+      return;
+    }
+    if (e.target.closest?.('#btn-save-self')) saveSelfRating();
+    else if (e.target.closest?.('#btn-clear-self')) clearSelfRating();
+  });
+  $('today-self').addEventListener('input', (e) => {
+    const card = dailyCards()[currentIndex];
+    if (!card) return;
+    const draft = selfDraft(card);
+    if (e.target.id === 'self-journal-text') draft.text = e.target.value;
+    else return;
+    draft.dirty = true;
+  });
+  $('btn-review-summary').addEventListener('click', () => {
+    reviewingSummary = true;
     currentIndex = 0; flipped = false; renderToday();
     $('flip-card').focus();
   });
@@ -2038,7 +2469,14 @@ function wire() {
     if (e.key === 'ArrowLeft' && !editing) move(-1);
     else if (e.key === 'ArrowRight' && !editing) move(1);
     else if (e.key === ' ') { e.preventDefault(); setFlipped(!flipped); }
-    else if (e.key.toLowerCase() === 'd') toggleDone(); // flushes editor first
+    else if (/^[0-9]$/.test(e.key) && !editing) {
+      const card = dailyCards()[currentIndex];
+      if (card) {
+        const draft = selfDraft(card);
+        draft.rating = Number(e.key); draft.dirty = true;
+        $('today-self').dataset.sig = ''; renderToday();
+      }
+    } else if (e.key.toLowerCase() === 's') saveSelfRating(); // flushes editor first
     else if (e.key.toLowerCase() === 'e' && !editing) openInlineEditor('title');
   });
   let touchX = null;
@@ -2050,6 +2488,34 @@ function wire() {
     if (Math.abs(dx) > 60) move(dx < 0 ? 1 : -1);
   }, { passive: true });
 
+  document.querySelectorAll('[data-attention-filter]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      state.settings.attentionFilter = btn.dataset.attentionFilter;
+      attentionJournalId = null;
+      await save(); renderAttention();
+    });
+  });
+  $('btn-attention-formula').addEventListener('click', () => {
+    const panel = $('attention-formula');
+    panel.hidden = !panel.hidden;
+    $('btn-attention-formula').setAttribute('aria-expanded', String(!panel.hidden));
+  });
+  $('attention-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-attention-act]');
+    if (!btn) return;
+    const card = cardById(btn.dataset.id);
+    if (!card) return;
+    const act = btn.dataset.attentionAct;
+    if (act === 'open') openCardInTodayOrEditor(card);
+    else if (act === 'edit') openEditor(card);
+    else if (act === 'journal') {
+      attentionJournalId = attentionJournalId === card.id ? null : card.id;
+      renderAttention();
+      if (attentionJournalId) {
+        document.querySelector('.attention-journal .journal-form textarea')?.focus();
+      }
+    }
+  });
   $('btn-add-card').addEventListener('click', () => openEditor(null));
   $('deck-list').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-act]');
@@ -2065,6 +2531,12 @@ function wire() {
     state.settings.roleSort = e.target.value;
     lastRatedRoleId = null;
     await save(); renderRoles();
+  });
+  $('btn-roles-hierarchy').addEventListener('click', () => {
+    rolesMode = 'hierarchy'; renderRoles();
+  });
+  $('btn-roles-all').addEventListener('click', () => {
+    rolesMode = 'all'; renderRoles();
   });
   $('roles-list').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-role-act]');
@@ -2144,8 +2616,7 @@ function wire() {
     const text = String(data.get('text') || '').trim();
     if (!text) return;
     if (addForm) {
-      await addJournalEntry(card, text, String(data.get('mood') || ''),
-        data.get('progress'));
+      await addJournalEntry(card, text);
       toast(t('journal.added'));
       ensureTranslations({ interactive: false });
     } else {
@@ -2163,10 +2634,6 @@ function wire() {
           }
         }
       }
-      entry.mood = JOURNAL_MOODS.includes(data.get('mood')) ? data.get('mood') : '';
-      const prog = data.get('progress');
-      entry.progress = prog === '' || prog == null ? null
-        : Math.min(100, Math.max(0, Math.round(Number(prog))));
       entry.updatedAt = new Date().toISOString();
       journalEditingId = null;
       await save();
@@ -2243,7 +2710,7 @@ function wire() {
     }
     await save();
     toast(t('translate.cleared'));
-    renderToday(); renderDeck(); renderRoles(); bannerDismissed = false; updateTranslateBanner();
+    renderToday(); renderDeck(); renderRoles(); renderAttention(); bannerDismissed = false; updateTranslateBanner();
   });
 
   $('setting-theme').addEventListener('change', (e) => {
@@ -2254,7 +2721,7 @@ function wire() {
     localStorage.setItem(LS_LANG, e.target.value);
     bannerDismissed = false; translateError = false;
     await applyLanguage();
-    renderToday(); renderDeck(); renderRoles(); renderPrintSummary(); renderStorageInfo();
+    renderToday(); renderDeck(); renderRoles(); renderAttention(); renderPrintSummary(); renderStorageInfo();
     updateTranslateBanner();
     // Card text follows the UI language (device first; online only with consent).
     ensureTranslations({ interactive: true });
@@ -2269,7 +2736,7 @@ function wire() {
   $('import-file').addEventListener('change', async (e) => {
     if (e.target.files[0]) {
       await importBackup(e.target.files[0], $('import-mode').value);
-      renderToday(); renderDeck(); renderRoles(); renderStorageInfo();
+      renderToday(); renderDeck(); renderRoles(); renderAttention(); renderStorageInfo();
     }
     e.target.value = '';
   });
@@ -2280,8 +2747,8 @@ function wire() {
     if (!confirm(t('settings.confirmClear'))) return;
     await storageClear();
     localStorage.removeItem(LS_GUIDE);
-    cancelPendingAdvance(); reviewingComplete = false;
-    state = emptyState(); currentIndex = 0; flipped = false; editing = null;
+    cancelPendingAdvance(); reviewingSummary = false;
+    state = emptyState(); currentIndex = 0; flipped = false; editing = null; selfDrafts.clear();
     toast(t('toast.cleared'));
     setBanner(null);
     showView('onboarding');

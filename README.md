@@ -2,7 +2,8 @@
 
 A local-first daily index-card deck for your **Role, Purpose and Games**.
 Flip a small deck each morning — who you want to be, why it matters, and the
-games you are playing — then check cards off as you live them.
+games you are playing — then self-rate how you lived each card today and
+optionally journal about it. There is no completion checkbox.
 
 One public page for everyone; **each person's data stays in their own
 browser**. No account, no server, no analytics, no build step.
@@ -10,15 +11,30 @@ browser**. No account, no server, no analytics, no build step.
 ## Features
 
 - **Today** — flip through your daily cards (tap / Space to flip, swipe or
-  ← → to move, `D` to mark done — which then auto-advances to the next
-  unfinished card, with an Undo toast; toggle in Settings → Today),
-  with a daily progress bar. **Click any
-  text on the card** (title, front, back, obstacle, if–then) — or tap
-  **✎ Edit** / press `E` — to edit it right there, focused on that field:
-  changes appear on the card as you type and autosave, no trip to the Deck
-  tab. Clicking empty space (or the Flip button) flips the card. A short
-  guided tour on first use points all of this out; replay it any time from
+  ← → to move). For each card, answer **“How did I live this today?”**
+  with a **daily self-rating (0–9)** and an optional journal entry, then
+  **Save rating & journal** (`S`; number keys choose the rating). Saving
+  auto-advances to the next unrated card with an Undo toast (toggle in
+  Settings → Today); **Skip for now** leaves a card unrated and brings it
+  back after the others. Today's rating/journal can be edited or cleared.
+  Progress counts cards self-rated today; when all are rated, a summary
+  shows the average, 0–9 distribution, journal count, Review and Restart.
+  Daily self-rating is deliberately separate from **importance rating**:
+  importance (manual on Games, calculated means for Purpose/Role) drives
+  hierarchy sorting, while self-rating records how today went. Latest
+  self-rating badges appear in Deck/Roles/hierarchy beside importance.
+  **Click any text on the card** (title, front, back, obstacle, if–then) —
+  or tap **✎ Edit** / press `E` — to edit it in a drawer/sheet, focused on
+  that field, with live preview and autosave. Clicking empty space (or the
+  Flip button) flips. A guided tour points this out; replay it from
   Settings → Help.
+- **Viewport-fit UI** — on ordinary phone/tablet/desktop heights the page
+  itself does not scroll: compact header/tabs, card + self-rating/journal
+  controls on one screen (side-by-side on desktop), sticky/grid action row,
+  journal history in a collapsible sheet, card editor as a drawer, and
+  Roles/Deck long lists scroll only inside their panels. Roles has
+  Hierarchy / All-roles modes. Short viewports, large text and zoom fall
+  back to normal page scrolling instead of clipping.
 - **Roles** — every Role card in one list, each showing its calculated
   rating prominently (★ n.n / 9 plus a 9-segment bar), **sorted by rating,
   highest first** by default. Sort instead by rating low → high, name,
@@ -46,13 +62,25 @@ browser**. No account, no server, no analytics, no build step.
 - **Journal** — every Role, Purpose and Game card keeps its own dated
   journal. Quick-add below today's card without leaving the flip flow, or
   in the Roles drill-down and the card editor; multiple entries, edit /
-  delete, optional mood and progress %, journal count badges and a
+  delete, journal count badges and a
   latest-entry preview in lists, and search within a card's journal.
   Entries follow the UI language under the same translation consent/cache
   rules as card text, with the original always preserved. Local only,
   included in export/import backups.
+- **Needs Attention** — an automatically sorted list, **no labels, tags or
+  pins to maintain**. Score = (importance − average self-rating over the
+  last 30 days, up to the 7 most recent) + journal bonus, where journal
+  bonus = min(days since latest journal / 30, 2) × importance / 9 (never
+  journaled counts as 2 before weighting, so low-importance cards cannot
+  climb just by being quiet). Every row shows the transparent breakdown:
+  importance, recent self-rating average/count, last journal, gap + bonus
+  = score. Filter All / Roles / Purposes / Games (remembered, in backups);
+  tap a card to open it in Today or the editor, or quick-add a journal
+  entry inline. With no recent self-rating the score is provisional
+  (importance + journal bonus) and flagged “needs first self-rating”;
+  cards without an importance rating wait at the bottom.
 - **Deck** — create, edit, delete and reorder cards. Each card has a title,
-  category, manual Game rating (0–9; Purpose/Role ratings are calculated), front prompt, back (evidence / next step),
+  category, manual Game importance rating (0–9; Purpose/Role importance ratings are calculated; daily self-rating is separate), front prompt, back (evidence / next step),
   obstacle and an if–then plan. Cards can be "daily" or parked.
 - **Print** — print your deck on A4 and cut it out: wallet cards
   85 × 55 mm (8/page), notebook inserts 92 × 135 mm (4/page), or large
@@ -94,7 +122,7 @@ in their own browser.
 ### Updating
 
 Replace the changed files in the repository. If you change app code, bump
-the `CACHE` version string at the top of `sw.js` (e.g. `rpg-deck-v2-6`) so
+the `CACHE` version string at the top of `sw.js` (e.g. `rpg-deck-v2-8`) so
 returning visitors pick up the new version promptly.
 
 ## Run locally
@@ -226,7 +254,7 @@ MIT — do what you like with it.
   a second purpose attached to two roles and its game, demonstrating the
   hierarchy.
 - **Journal entries on every card** (Role/Purpose/Game and any other):
-  dated entries with optional mood/progress, add/edit/delete, quick-add
+  dated entries (date and text only), add/edit/delete, quick-add
   under today's card, visible in drill-down and the editor, count badges,
   latest-entry previews, per-card journal search, empty states.
 - Journal text follows the UI language with the same on-device-first /
@@ -257,3 +285,58 @@ MIT — do what you like with it.
 - Schema 4 export/import. Older backups migrate automatically; any legacy
   manual rating stored on a Role/Purpose card is ignored for display and
   sorting and cleared when that card is next saved.
+
+## Version 2.7 changes
+
+- **Completion replaced by daily self-rating + journal**: Today no longer
+  has Done/completion. Each daily card prompts “How did I live this
+  today?” with a 0–9 self-rating and optional journal (mood/progress then
+  available; removed in 2.7.1), saved together. Save auto-advances to the next unrated card
+  (skipped-for-now cards return after the others), with Undo; Skip for now,
+  edit/clear today's rating, all-rated average/distribution summary,
+  Review and Restart are included. Progress = self-rated today.
+- Self-rating is separate from importance rating everywhere it is labelled:
+  Game importance remains manual and Purpose/Role importance remains the
+  Notion mean-of-means; self-rating never changes those calculations or
+  sorting. Latest self-rating badges show in Deck, Roles and hierarchy.
+- Schema 5: `checkins[date].selfRatings[cardId] = {rating,
+  journalEntryId, updatedAt}` plus `skipped[]`. Today's journal entry is
+  linked (`kind: "daily-self-rating"`, `dateKey`, `selfRating`) and updated
+  in place on re-save instead of duplicated. Legacy `reviewed`/`done`
+  completion history is preserved in storage and export/import (including
+  merge imports with id remapping) but no longer drives UI or progress.
+  Restart clears today's self-ratings/skips, keeps journal entries, and
+  reuses today's entry if the same card is rated again.
+- **No-scroll redesign**: viewport-fit app shell (`100dvh`), compact
+  header/tabs, one-screen Today on mobile and card/self-rating side-by-side
+  on desktop, collapsible journal history sheet, editor drawer/sheet,
+  Roles Hierarchy/All modes with internal-scroll panels, Deck list and
+  Settings panels scroll internally. Short-height/large-text/zoom fallback
+  restores page scrolling rather than clipping. Guide, tooltips and
+  Settings wording updated in all five languages.
+
+## Version 2.7.1 changes
+
+- Journal is now date and text only: mood and progress % controls and
+  display were removed from Today, card editor, hierarchy, and journal
+  lists. Legacy mood/progress values in existing data/backups are
+  preserved in storage and export, but are not shown or edited; new
+  entries do not set them.
+
+## Version 2.8 changes
+
+- **Needs Attention view**, sorted automatically with no human labels:
+  score = (importance − recent self-rating average, last 30 days, up to
+  7 ratings) + min(days since latest journal / 30, 2) × importance / 9.
+  Never journaled counts as the full staleness value before weighting;
+  weighting by importance keeps low-importance cards from dominating by
+  silence alone. Transparent per-row breakdown (importance, self-rating
+  average/count, journal age, gap + bonus = score), All/Roles/Purposes/
+  Games filter persisted in settings/backups, click opens Today/editor,
+  inline journal quick-add, formula panel and tooltip, guided-tour step.
+- No recent self-rating = provisional score (importance + journal bonus)
+  flagged “needs first self-rating”, with a no-data explanation; cards
+  without an importance rating sort last. Ties break by importance,
+  journal quietness, then Deck order. List scrolls internally in the
+  viewport-fit shell. All strings localized in the five languages;
+  service-worker cache `rpg-deck-v2-8`.

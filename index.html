@@ -26,6 +26,7 @@
   <nav class="tabs" role="tablist" aria-label="Main">
     <button role="tab" data-view="today" data-tip="tip.today" aria-selected="true" data-i18n="nav.today">Today</button>
     <button role="tab" data-view="roles" data-tip="tip.roles" aria-selected="false" data-i18n="nav.roles">Roles</button>
+    <button role="tab" data-view="attention" data-tip="tip.attention" aria-selected="false" data-i18n="nav.attention">Attention</button>
     <button role="tab" data-view="deck" data-tip="tip.deck" aria-selected="false" data-i18n="nav.deck">Deck</button>
     <button role="tab" data-view="print" data-tip="tip.print" aria-selected="false" data-i18n="nav.print">Print</button>
     <button role="tab" data-view="settings" data-tip="tip.settings" aria-selected="false" data-i18n="nav.settings">Settings</button>
@@ -86,7 +87,7 @@
           </div>
         </div>
       </article>
-      <div id="completion-feedback" class="completion-feedback" aria-hidden="true" hidden><span>✓</span></div>
+      <div id="rating-feedback" class="rating-feedback" aria-hidden="true" hidden><span>★</span></div>
       <form id="inline-editor" class="panel inline-editor" hidden>
         <div class="row between wrap">
           <h3 data-i18n="today.editing">Editing this card</h3>
@@ -131,16 +132,22 @@
         <button id="btn-prev" data-tip="tip.prev" data-i18n="today.prev">← Prev</button>
         <button id="btn-flip" data-tip="tip.flip" data-i18n="today.flip">Flip</button>
         <button id="btn-edit-card" data-tip="tip.edit" data-i18n="today.edit">✎ Edit</button>
-        <button id="btn-done" class="primary" data-tip="tip.done" data-i18n="today.done">Done today ✓</button>
+        <button id="btn-skip" data-tip="tip.skip" data-i18n="today.skip">Skip for now</button>
         <button id="btn-next" data-tip="tip.next" data-i18n="today.next">Next →</button>
       </div>
-      <p class="muted small center" data-i18n="today.keys">Keyboard: ← → move · Space flip · D done</p>
-      <div id="today-journal" class="panel"></div>
-      <div id="today-complete" class="panel today-complete" hidden>
-        <h3 id="today-complete-title" tabindex="-1" data-i18n="today.completeTitle">All done for today ✓</h3>
-        <p id="today-complete-body" class="muted"></p>
+      <p class="muted small center today-keys" data-i18n="today.keys">Keyboard: ← → move · Space flip · 0–9 self-rate · S save · E edit</p>
+      <section id="today-self" class="panel today-self" aria-labelledby="today-self-title"></section>
+      <details id="today-journal-details" class="panel today-journal-details">
+        <summary data-i18n="journal.title">Journal</summary>
+        <div id="today-journal"></div>
+      </details>
+      <div id="today-summary" class="panel today-summary" hidden>
+        <h3 id="today-summary-title" tabindex="-1" data-i18n="today.summaryTitle">Today’s self-ratings</h3>
+        <p id="today-summary-body" class="muted"></p>
+        <p id="today-summary-average" class="summary-average"></p>
+        <div id="today-summary-distribution" class="summary-distribution" aria-label="Distribution"></div>
         <div class="row wrap">
-          <button id="btn-review-complete" class="primary" data-i18n="today.review">Review cards</button>
+          <button id="btn-review-summary" class="primary" data-i18n="today.review">Review cards</button>
           <button id="btn-restart-today" data-i18n="today.restartDay">Restart today</button>
         </div>
       </div>
@@ -164,6 +171,10 @@
       </label>
       <p id="roles-summary" class="muted" aria-live="polite"></p>
     </div>
+    <div class="roles-mode row" role="group" aria-label="Roles view">
+      <button id="btn-roles-hierarchy" aria-pressed="true" data-i18n="hierarchy.title">Hierarchy</button>
+      <button id="btn-roles-all" aria-pressed="false" data-i18n="hierarchy.allRoles">All roles by rating</button>
+    </div>
     <div class="hierarchy-tools">
       <label class="grow"><span data-i18n="hierarchy.search">Search roles, purposes, games</span>
         <input id="hierarchy-search" type="search" data-tip="tip.hierarchySearch"></label>
@@ -174,10 +185,37 @@
     </div>
     <div id="role-chips" class="role-chips" role="group" aria-label="Roles"></div>
     <div id="role-detail"></div>
-    <h3 data-i18n="hierarchy.allRoles">All roles by rating</h3>
+    <h3 id="roles-list-title" data-i18n="hierarchy.allRoles">All roles by rating</h3>
     <ol id="roles-list" class="roles-list"></ol>
     <p id="roles-empty" class="panel" hidden data-i18n="roles.empty">No Role cards yet.</p>
     <p class="muted small" data-i18n="roles.hint"></p>
+  </section>
+
+  <section id="view-attention" class="view" hidden>
+    <div class="row between wrap attention-head">
+      <div>
+        <h2 data-i18n="attention.title">Needs attention</h2>
+        <p class="muted attention-body" data-i18n="attention.body"></p>
+      </div>
+      <button id="btn-attention-formula" data-tip="tip.attentionFormula" aria-expanded="false"
+        aria-controls="attention-formula" data-i18n="attention.formulaButton">How is this sorted?</button>
+    </div>
+    <div id="attention-formula" class="panel attention-formula" hidden>
+      <p data-i18n="attention.formula"></p>
+      <p class="muted" data-i18n="attention.formulaNote"></p>
+    </div>
+    <div class="attention-toolbar">
+      <div class="attention-filters" role="group" aria-label="Attention filter">
+        <button data-attention-filter="all" aria-pressed="true" data-i18n="attention.filterAll">All</button>
+        <button data-attention-filter="role" aria-pressed="false" data-i18n="attention.filterRoles">Roles</button>
+        <button data-attention-filter="purpose" aria-pressed="false" data-i18n="attention.filterPurposes">Purposes</button>
+        <button data-attention-filter="game" aria-pressed="false" data-i18n="attention.filterGames">Games</button>
+      </div>
+      <p id="attention-summary" class="muted" aria-live="polite"></p>
+    </div>
+    <p id="attention-nodata" class="panel attention-nodata" hidden data-i18n="attention.noSelfData"></p>
+    <ol id="attention-list" class="attention-list"></ol>
+    <p id="attention-empty" class="panel" hidden data-i18n="attention.empty"></p>
   </section>
 
   <section id="view-deck" class="view" hidden>
@@ -242,8 +280,8 @@
     <div class="panel stack">
       <h3 data-i18n="settings.todayBehavior">Today</h3>
       <label class="check"><input type="checkbox" id="setting-auto-advance" checked>
-        <span data-i18n="settings.autoAdvance">Automatically go to the next unfinished card</span></label>
-      <p class="muted" data-i18n="settings.autoAdvanceBody">When you mark a card done, the app briefly confirms it, then moves to the next unfinished card (wrapping around and skipping finished ones). Turn this off to stay on the card.</p>
+        <span data-i18n="settings.autoAdvance">Automatically go to the next unrated card</span></label>
+      <p class="muted" data-i18n="settings.autoAdvanceBody">After you save a self-rating and optional journal, the app briefly confirms it, then moves to the next unrated card. Turn this off to stay on the card.</p>
     </div>
     <div class="panel stack">
       <h3 data-i18n="translate.settings">Card translation</h3>
@@ -289,7 +327,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 2.6</p>
+    <p class="muted small" data-i18n="app.version">Version 2.8.0</p>
   </section>
 </main>
 
