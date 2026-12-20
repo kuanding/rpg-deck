@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.3.1 — local-first open-ended index-card sessions.
+/* RPG Deck v3.3.2 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.3.1';
+const APP_VERSION = '3.3.2';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -33,7 +33,8 @@ let currentIndex = 0;
 let flipped = false;
 let editing = null;       // inline editor session {cardId, snapshot, draft, timer}
 let guide = null;         // guided tour session {steps, index, returnFocus}
-let pendingAdvance = null; // {timer, cardId} while self-rating feedback shows
+let pendingAdvance = null; // {timer, cardId, targetId, queueDone} during feedback
+let sessionResumePending = true; // first active ensure after load/import
 let reviewingSummary = false; // user chose Review on the session summary
 let selfDrafts = new Map(); // cardId -> unsaved Today self-rating/journal draft
 let rolesMode = 'hierarchy'; // hierarchy | all (compact, no page scroll)
@@ -466,6 +467,7 @@ function startSession(order = sessionOrderMode(), scope = sessionScopeMode()) {
     seenIds: [], ratedIds: [], skippedIds: [], journalEntryIds: [],
   };
   currentIndex = 0; flipped = false; reviewingSummary = false;
+  sessionResumePending = false;
   return state.session;
 }
 function ensureSession() {
@@ -489,12 +491,28 @@ function ensureSession() {
     const currentId = session.queueIds[session.index || 0];
     const desired = buildSessionQueue(session.order, session.scope);
     const desiredSet = new Set(desired);
-    const kept = session.queueIds.filter((id) => id === currentId || desiredSet.has(id));
-    for (const id of desired) if (!kept.includes(id)) kept.push(id);
-    if (kept.length) {
-      session.queueIds = kept;
-      session.index = Math.max(0, kept.indexOf(currentId));
+    const memo = new Map();
+    const isCooling = (id) => {
+      const card = cardById(id);
+      return !!card && attentionInfo(card, new Date(), memo).cooling;
+    };
+    const firstWaitingId = desired.find((id) => !isCooling(id));
+    if (sessionResumePending && currentId && isCooling(currentId) && firstWaitingId) {
+      // Load/resume must not strand the user on a card already updated
+      // within the 2-day cooldown while waiting cards exist. This is
+      // one-shot: explicitly opening a cooling card later still works
+      // because jumpToCardInSession clears sessionResumePending.
+      session.queueIds = desired;
+      session.index = Math.max(0, desired.indexOf(firstWaitingId));
+    } else {
+      const kept = session.queueIds.filter((id) => id === currentId || desiredSet.has(id));
+      for (const id of desired) if (!kept.includes(id)) kept.push(id);
+      if (kept.length) {
+        session.queueIds = kept;
+        session.index = Math.max(0, kept.indexOf(currentId));
+      }
     }
+    sessionResumePending = false;
   }
   if (!session.queueIds.length && state.cards.length && !session.endedAt && !session.exhaustedAt) {
     // Queue emptied by deletions/scope: rebuild from current settings so
@@ -558,6 +576,7 @@ function jumpToCardInSession(card, flip = false) {
     session.queueIds.splice(idx, 0, card.id);
   }
   currentIndex = idx; flipped = flip; reviewingSummary = false;
+  sessionResumePending = false; // explicit open wins over resume rotation
   markSessionSeen(card); touchSession();
   return true;
 }
@@ -770,8 +789,7 @@ function renderSelfPanel(card) {
           placeholder="${esc(t('today.selfJournalPlaceholder'))}">${esc(draft.text)}</textarea></label>
     </details>
     <div class="row wrap self-actions">
-      <button type="button" id="btn-save-self" class="primary" data-tip="tip.saveSelf"
-        ${(draft.rating == null && !String(draft.text || '').trim()) || pendingAdvance ? 'disabled' : ''}>${esc(t(record ? 'today.updateSelf' : 'today.saveSelf'))}</button>
+      <button type="button" id="btn-save-self" class="primary" data-tip="tip.saveSelf">${esc(t(record ? 'today.updateSelf' : 'today.saveSelf'))}</button>
       ${record ? `<button type="button" id="btn-clear-self">${esc(t('today.clearSelf'))}</button>` : ''}
     </div>`;
 }
@@ -832,7 +850,7 @@ function renderToday() {
   $('today-empty').textContent = state.cards.length
     ? t('session.emptyScope') : t('today.empty');
   $('today-stage').hidden = cards.length === 0 || ended;
-  $('btn-end-session').disabled = !session || ended || !!pendingAdvance;
+  $('btn-end-session').disabled = !session || ended;
   if (!cards.length || ended) {
     const stats = sessionStats();
     $('today-progress').textContent = session ? sessionProgressText(stats) : '';
@@ -849,11 +867,11 @@ function renderToday() {
   $('progress-track').hidden = true;
   renderCardFace(card);
   setFlipped(flipped);
-  $('btn-prev').disabled = cards.length <= 1 || !!pendingAdvance;
-  $('btn-next').disabled = cards.length <= 1 || !!pendingAdvance;
-  $('btn-skip').disabled = !!pendingAdvance;
-  $('btn-flip').disabled = !!pendingAdvance;
-  $('btn-edit-card').disabled = !!editing || !!pendingAdvance;
+  $('btn-prev').disabled = cards.length <= 1;
+  $('btn-next').disabled = cards.length <= 1;
+  $('btn-skip').disabled = cards.length <= 1;
+  $('btn-flip').disabled = false;
+  $('btn-edit-card').disabled = !!editing;
   renderSelfPanel(card);
   renderTodaySummary(cards);
   const journalSig = card.id + ':' + (card.journal || []).length + ':' +
@@ -880,7 +898,7 @@ function setFlipped(v) {
   }
 }
 function move(delta) {
-  if (pendingAdvance) return;
+  if (pendingAdvance) cancelPendingAdvance();
   const cards = sessionCards();
   if (cards.length <= 1) return;
   const next = (currentIndex + delta + cards.length) % cards.length;
@@ -930,6 +948,34 @@ function cancelPendingAdvance() {
   pendingAdvance = null;
   $('rating-feedback').hidden = true;
   $('flip-card').classList.remove('just-rated');
+}
+function finishPendingAdvance() {
+  if (!pendingAdvance) return false;
+  const pending = pendingAdvance;
+  clearTimeout(pending.timer);
+  pendingAdvance = null;
+  $('rating-feedback').hidden = true;
+  $('flip-card').classList.remove('just-rated');
+  const session = state?.session;
+  try {
+    if (session && pending.targetId) {
+      session.queueIds = session.queueIds.filter((id) => id !== pending.cardId);
+      if (!session.queueIds.includes(pending.targetId)) {
+        session.queueIds.push(pending.targetId);
+      }
+      currentIndex = Math.max(0, session.queueIds.indexOf(pending.targetId));
+      flipped = false; touchSession(); save();
+    } else if (session && pending.queueDone) {
+      session.queueIds = session.queueIds.filter((id) => id !== pending.cardId);
+      session.exhaustedAt = new Date().toISOString(); touchSession(); save();
+    }
+  } finally {
+    renderToday();
+    if (pending.queueDone && !$('today-summary').hidden) {
+      $('today-summary-title').focus();
+    }
+  }
+  return true;
 }
 function selfSnapshot(card) {
   const entry = todayJournalEntry(card);
@@ -984,7 +1030,9 @@ function flushInlineEditorForToday() {
    saves the optional journal text and advances. A pre-tap snapshot is
    kept on the draft so Undo after Save still restores the prior state. */
 async function persistDraftRating(card, rating) {
-  if (!card || rating == null || pendingAdvance) return;
+  if (!card || rating == null) return false;
+  if (pendingAdvance?.cardId === card.id) cancelPendingAdvance();
+  const wasSameRating = selfRatingRecord(card.id)?.rating === rating;
   const draft = selfDraft(card);
   if (!draft.snapshot) draft.snapshot = selfSnapshot(card);
   draft.rating = rating;
@@ -1001,11 +1049,12 @@ async function persistDraftRating(card, rating) {
     session.skippedIds = session.skippedIds.filter((id) => id !== card.id);
     touchSession();
   }
-  await save();
+  save(); // storage latency must never block rotation
   renderDeck(); renderRoles(); renderAttention();
+  return wasSameRating;
 }
-function scheduleRatingAdvance(card) {
-  if (!autoAdvance() || editing) return;
+function scheduleRatingAdvance(card, force = false) {
+  if ((!autoAdvance() && !force) || editing) return;
   const draft = selfDraft(card);
   clearTimeout(draft.advanceTimer);
   // Brief pause so the selected rating is visible and the user can tap
@@ -1017,11 +1066,11 @@ function scheduleRatingAdvance(card) {
   }, 900);
 }
 async function saveSelfRating() {
-  if (pendingAdvance) return;
+  if (pendingAdvance) { finishPendingAdvance(); return; }
   const card = flushInlineEditorForToday();
   if (!card) return;
   const draft = selfDraft(card);
-  if (draft.rating == null && !String(draft.text || '').trim()) { toast(t('today.chooseSelf')); return; }
+  clearTimeout(draft.advanceTimer);
   const snapshot = draft.snapshot || selfSnapshot(card);
   const day = checkin();
   const now = new Date().toISOString();
@@ -1040,7 +1089,7 @@ async function saveSelfRating() {
     entry.kind = 'daily-self-rating'; entry.dateKey = todayKey();
     entry.selfRating = draft.rating ?? null;
     entry.updatedAt = now;
-  } else if (entry) {
+  } else if (entry && draft.rating != null) {
     card.journal = (card.journal || []).filter((x) => x.id !== entry.id);
     entry = null;
   }
@@ -1066,41 +1115,30 @@ async function saveSelfRating() {
   draft.dirty = false; draft.snapshot = null;
   reviewingSummary = false;
   card.updatedAt = now;
-  await save();
+  save(); // do not let IndexedDB latency strand the user on this card
   const cards = sessionCards();
-  const fallbackTarget = autoAdvance() ? nextUnratedIndex(cards, currentIndex, true) : -2;
-  const targetCard = fallbackTarget >= 0 ? cards[fallbackTarget] : null;
-  const queueDone = autoAdvance() && !targetCard;
-  pendingAdvance = { cardId: card.id, timer: null };
+  // Save & next is explicit: it always advances, even with no change
+  // and even when tap-to-auto-advance is turned off.
+  let fallbackTarget = nextUnratedIndex(cards, currentIndex, true);
+  if (fallbackTarget < 0 && cards.length > 1) {
+    fallbackTarget = (currentIndex + 1) % cards.length;
+  }
+  const targetCard = fallbackTarget >= 0 && cards[fallbackTarget]?.id !== card.id
+    ? cards[fallbackTarget] : null;
+  const queueDone = !targetCard && cards.length <= 1;
+  pendingAdvance = { cardId: card.id, targetId: targetCard?.id || '',
+    queueDone, timer: null };
   $('today-self').dataset.sig = '';
   renderToday(); renderDeck(); renderRoles(); renderAttention();
   $('flip-card').classList.add('just-rated');
   $('rating-feedback').hidden = false;
-  toast(queueDone ? t('session.savedQueueDone')
-      : fallbackTarget >= 0 ? t('today.savedNext') : t('today.savedStay'),
+  toast(queueDone ? t('session.savedQueueDone') : t('today.savedNext'),
     { label: t('today.undo'), run: () => undoSelfRating(snapshot) });
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  pendingAdvance.timer = setTimeout(() => {
-    pendingAdvance = null;
-    $('rating-feedback').hidden = true;
-    $('flip-card').classList.remove('just-rated');
-    if (session && targetCard) {
-      // Rated/updated card cools down and leaves the queue; land on the
-      // next waiting card (or soonest cooling card when none wait).
-      session.queueIds = session.queueIds.filter((id) => id !== card.id);
-      if (!session.queueIds.includes(targetCard.id)) session.queueIds.push(targetCard.id);
-      currentIndex = Math.max(0, session.queueIds.indexOf(targetCard.id));
-      flipped = false; touchSession(); save();
-    } else if (queueDone && session) {
-      session.queueIds = session.queueIds.filter((id) => id !== card.id);
-      session.exhaustedAt = new Date().toISOString(); touchSession(); save();
-    }
-    renderToday();
-    if (queueDone && !$('today-summary').hidden) $('today-summary-title').focus();
-  }, reduced ? 300 : 650);
+  pendingAdvance.timer = setTimeout(finishPendingAdvance, reduced ? 300 : 650);
 }
 async function clearSelfRating() {
-  if (pendingAdvance) return;
+  if (pendingAdvance) cancelPendingAdvance();
   const card = currentSessionCard();
   if (!card || !selfRatingRecord(card.id)) return;
   const snapshot = selfSnapshot(card);
@@ -1120,7 +1158,7 @@ async function clearSelfRating() {
   toast(t('today.undone'), { label: t('today.undo'), run: () => undoSelfRating(snapshot) });
 }
 async function skipToday() {
-  if (pendingAdvance) return;
+  if (pendingAdvance) { finishPendingAdvance(); return; }
   const card = flushInlineEditorForToday();
   if (!card) return;
   const day = checkin();
@@ -1131,7 +1169,7 @@ async function skipToday() {
     if (!session.skippedIds.includes(card.id)) session.skippedIds.push(card.id);
     touchSession();
   }
-  await save();
+  save();
   const cards = sessionCards();
   let target = nextUnratedIndex(cards, currentIndex, true);
   let onlySkipped = false;
@@ -1140,12 +1178,12 @@ async function skipToday() {
     onlySkipped = target >= 0;
   }
   if (target >= 0 && target !== currentIndex) {
-    currentIndex = target; flipped = false; touchSession(); await save();
+    currentIndex = target; flipped = false; touchSession(); save();
   } else if (cards.length > 1) {
     currentIndex = (currentIndex + 1) % cards.length;
-    flipped = false; touchSession(); await save();
+    flipped = false; touchSession(); save();
   } else if (target === -1 && session) {
-    session.exhaustedAt = new Date().toISOString(); touchSession(); await save();
+    session.exhaustedAt = new Date().toISOString(); touchSession(); save();
   }
   renderToday();
   toast(t(onlySkipped ? 'today.skippedLast' : 'today.skipped'));
@@ -1172,7 +1210,7 @@ async function restartToday() {
   toast(t('today.restarted'));
 }
 async function endSession() {
-  if (pendingAdvance) return;
+  if (pendingAdvance) cancelPendingAdvance();
   if (editing) closeInlineEditor(true);
   const session = ensureSession();
   if (!session) return;
@@ -1193,6 +1231,7 @@ async function resumeSession() {
   }
   session.endedAt = ''; session.exhaustedAt = '';
   reviewingSummary = false;
+  sessionResumePending = true;
   const cards = sessionCards();
   const next = nextUnratedIndex(cards, currentIndex, true);
   if (next >= 0) currentIndex = next;
@@ -1226,7 +1265,7 @@ function focusEditField(field) {
   input.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function openInlineEditor(focusField = 'title') {
-  if (pendingAdvance) return;
+  if (pendingAdvance) cancelPendingAdvance();
   const card = currentSessionCard();
   if (!card) return;
   if (editing) { focusEditField(focusField); return; }
@@ -2568,7 +2607,7 @@ async function importBackup(file, mode) {
     state.session = normalizeSession(data.session, state.cards);
   }
   state.onboarded = true;
-  cancelPendingAdvance(); reviewingSummary = false;
+  cancelPendingAdvance(); reviewingSummary = false; sessionResumePending = true;
   currentIndex = state.session?.index || 0; flipped = false; editing = null; selfDrafts.clear();
   await save();
   // Over-limit imports are kept whole and flagged, never trimmed.
@@ -2781,10 +2820,10 @@ function wire() {
     const card = currentSessionCard();
     if (ratingBtn && card) {
       const rating = Number(ratingBtn.dataset.selfRating);
-      persistDraftRating(card, rating).then(() => {
+      persistDraftRating(card, rating).then((wasSameRating) => {
         $('today-self').dataset.sig = ''; renderToday();
         document.querySelector(`[data-self-rating="${rating}"]`)?.focus();
-        scheduleRatingAdvance(card);
+        scheduleRatingAdvance(card, wasSameRating);
       });
       return;
     }
@@ -2853,9 +2892,9 @@ function wire() {
     else if (/^[0-9]$/.test(e.key) && !editing) {
       const card = currentSessionCard();
       if (card) {
-        persistDraftRating(card, Number(e.key)).then(() => {
+        persistDraftRating(card, Number(e.key)).then((wasSameRating) => {
           $('today-self').dataset.sig = ''; renderToday();
-          scheduleRatingAdvance(card);
+          scheduleRatingAdvance(card, wasSameRating);
         });
       }
     } else if (e.key.toLowerCase() === 's') saveSelfRating(); // flushes editor first

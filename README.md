@@ -39,8 +39,9 @@ browser**. No account, no server, no analytics, no build step.
   self-rate **“How did I live this today?”** (0–9) with an optional
   journal, **Skip** freely, **End session** any time for a summary, then
   **Resume**, **Go through again**, start a **new session**, or review.
-  Saving auto-advances to the next unrated card with Undo (toggle in
-  Settings → Today). **Click any text** on the card (or ✎ Edit / `E`)
+  **Save & next always advances** to the next waiting card with Undo,
+  even with no change; tapping a rating number also advances after a
+  brief pause (toggle that tap behaviour in Settings → Today). **Click any text** on the card (or ✎ Edit / `E`)
   to edit inline with live preview and autosave; clicking empty space
   flips. A guided tour explains this; replay it from Settings → Help.
 - **Viewport-fit, left/right UI** — on tablet/desktop the card sits on
@@ -218,7 +219,8 @@ MIT — do what you like with it.
   daily cards completed") with **Review cards** (flip back through the
   deck) and **Restart today** (clear today's done marks, with confirm).
 - Settings → Today → **Automatically go to the next unfinished card**
-  toggles auto-advance (on by default; the choice is stored locally and
+  toggles tap-a-rating auto-advance (on by default; Save & next always
+  advances regardless; the choice is stored locally and
   included in backups). With it off, marking done stays on the card.
 - Editing is respected: auto-advance never fires from editing itself.
   Pressing Done deliberately while the inline editor is open flushes
@@ -531,3 +533,23 @@ MIT — do what you like with it.
   above its journal; clicking a Purpose lists its Games (max 2) above
   the Purpose journal, with breadcrumb/back navigation. Removed the
   duplicate Edit role button.
+
+## Version 3.3.2 changes
+
+- Fixed Today still not advancing when the resumed current card was
+  already rated today and cooling down (e.g. a Role rated 6,
+  33 waiting / 7 cooling): on load/import/resume, if the current card
+  is cooling and waiting cards exist, Today now opens on the first
+  waiting card instead of keeping the cooling card. Explicitly opening
+  a cooling card from Roles/Attention/Deck still works.
+- **Save & next is never disabled** and always advances — with a rating,
+  with journal text only, or with no change at all. Tapping the same
+  rating again also advances. Next/Prev/Skip stay enabled during the
+  brief rating-feedback pause and interrupt it instead of dead-ending.
+- Storage writes no longer block rotation: rating/save/skip update the
+  UI and advance without waiting for IndexedDB to finish.
+- Regression test `tests/rotation-regression.mjs` reproduces the
+  screenshot state (pre-rated cooling current card, 33 waiting /
+  7 cooling) and asserts resume target, enabled controls, Next/Prev,
+  Save & next, same-rating tap, Skip, and Next-during-feedback.
+- Service-worker cache `rpg-deck-v3-3-2` (forced update).
