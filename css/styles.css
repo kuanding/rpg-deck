@@ -465,7 +465,7 @@ body.guide-open .app-header{z-index:71}
   #rpg-cards-panel[hidden]{display:none}
   #deck-list{min-height:0;overflow:auto;padding-right:2px}
   #view-settings{overflow:auto;padding-right:2px}
-  #view-print{overflow:auto}
+  
 }
 @media (min-height:620px) and (min-width:900px){
   #view-settings{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
@@ -744,7 +744,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 }
 @media (min-height:620px) and (min-width:1150px){
   #rpg-cards-panel .deck-list{grid-template-columns:1fr 1fr}
-  #view-print .form-grid{grid-template-columns:repeat(3,1fr);align-items:end}
+  #settings-print .form-grid{grid-template-columns:repeat(3,1fr);align-items:end}
 }
 @media (min-width:700px) and (max-width:899px){
   .roles-layout{grid-template-columns:minmax(230px,300px) minmax(0,1fr)}
@@ -827,3 +827,82 @@ button:disabled{opacity:.45;cursor:not-allowed}
 @media (min-height:620px) and (min-width:1150px){
   .type-card-list{grid-template-columns:1fr 1fr;align-content:start}
 }
+
+
+/* v3.12: link pickers show every option — no hidden inner scroll.
+   The old .link-list capped at 240px, so only 5 of 8 Roles were
+   visible and the rest hid in an unmarked inner scroll area. Now the
+   list itself never truncates: compact rows, two columns on desktop,
+   and the dialog / inline editor scrolls as a whole with a visible
+   scrollbar and sticky actions. Applies to Role, Purpose and Game
+   link lists alike. */
+.link-editor{min-width:0;padding:10px 12px 12px}
+.link-editor legend{padding:0 6px;font-weight:700}
+.link-editor p{margin:4px 0 8px}
+.link-list{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:2px 14px;
+  max-height:none;overflow:visible;
+}
+.link-option{
+  min-height:40px;padding:4px 6px;border-radius:8px;gap:8px;
+  align-items:center;min-width:0;cursor:pointer;
+}
+.link-option:hover{background:var(--surface-2)}
+.link-option input{flex:0 0 auto;width:22px;height:22px;margin:0}
+.link-option span{min-width:0;line-height:1.3;overflow-wrap:anywhere}
+@media (min-width:640px){
+  .link-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #card-dialog{width:min(680px,calc(100vw - 24px))}
+}
+@media (max-width:639px){
+  /* One clear column; taller touch rows. The whole dialog scrolls —
+     the list is never cut off inside its own box. */
+  .link-option{min-height:44px}
+  #card-dialog{width:calc(100vw - 16px);padding:16px}
+}
+/* Visible scrollbars on the surfaces that now carry the scrolling. */
+#card-dialog,.inline-editor{
+  scrollbar-gutter:stable;scrollbar-width:thin;
+  scrollbar-color:var(--muted) transparent;
+}
+#card-dialog::-webkit-scrollbar,.inline-editor::-webkit-scrollbar{width:10px}
+#card-dialog::-webkit-scrollbar-thumb,.inline-editor::-webkit-scrollbar-thumb{
+  background:var(--muted);border-radius:99px;border:2px solid var(--surface);
+}
+#card-dialog::-webkit-scrollbar-track,.inline-editor::-webkit-scrollbar-track{background:transparent}
+/* Save/Cancel stay reachable while the full option list scrolls by. */
+#card-dialog .editor-actions,.inline-editor .editor-actions{
+  position:sticky;bottom:0;z-index:2;background:var(--surface);
+  padding:12px 0 4px;border-top:1px solid var(--border);
+}
+@media print{.link-editor{display:none !important}}
+
+/* v3.12: Print lives in Settings, not its own tab. */
+#settings-print .form-grid{gap:12px}
+#settings-print h3{margin-bottom:4px}
+#settings-print .print-body{margin:0 0 12px}
+@media (max-width:699px){#settings-print .form-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* v3.12: Role / Purpose / Game are individual top tabs. */
+@media (min-height:620px){
+  body:has(#view-role:not([hidden])) .brand,
+  body:has(#view-role:not([hidden])) .tabs,
+  body:has(#view-role:not([hidden])) main,
+  body:has(#view-purpose:not([hidden])) .brand,
+  body:has(#view-purpose:not([hidden])) .tabs,
+  body:has(#view-purpose:not([hidden])) main,
+  body:has(#view-game:not([hidden])) .brand,
+  body:has(#view-game:not([hidden])) .tabs,
+  body:has(#view-game:not([hidden])) main{max-width:1440px}
+  #view-role,#view-purpose,#view-game{
+    display:grid;grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0}
+  #view-role[hidden],#view-purpose[hidden],#view-game[hidden]{display:none}
+  #rpg-purpose-panel,#rpg-game-panel{min-height:0;overflow:auto;padding-right:2px}
+}
+@media (max-width:699px){
+  .tabs button{font-size:.86rem;padding-inline:2px}
+  #view-purpose .roles-head,#view-game .roles-head{
+    grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title add"}
+}
+@media print{.rpg-add-actions{display:none !important}}

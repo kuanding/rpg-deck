@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.10.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.12.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.10.0';
+const APP_VERSION = '3.12.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -39,7 +39,7 @@ let reviewingSummary = false; // user chose Review on the session summary
 let explicitOpenCardId = ''; // one card opened directly from the RPG tab
 let reviewCooling = false; // explicit opt-in only: cycle cooling Games
 let selfDrafts = new Map(); // cardId -> unsaved Today self-rating/journal draft
-let rpgMode = 'role'; // role | purpose | game card views inside RPG tab
+let rpgMode = 'role'; // last Role/Purpose/Game top tab (legacy RPG destination)
 const RPG_MODES = ['role', 'purpose', 'game'];
 let selectedRoleId = null;     // hierarchy navigation: chosen Role
 let selectedPurposeId = null;  // hierarchy navigation: drilled-in Purpose
@@ -390,7 +390,7 @@ function normalizeState(raw) {
   if (ATTENTION_FILTERS.includes(raw.settings?.attentionFilter)) {
     s.settings.attentionFilter = raw.settings.attentionFilter;
   }
-  // v3.10: RPG sub-tabs are Role / Purpose / Game card views.
+  // v3.12: Role / Purpose / Game are individual top tabs.
   // Legacy Structure/Cards open Role; legacy Attention opens the
   // card type its filter was showing (Games by default).
   s.settings.rpgMode = migrateRpgMode(raw.settings?.rpgMode,
@@ -756,20 +756,41 @@ function commitCardText(card, fields) {
 
 /* ---------- views ---------- */
 function showView(name) {
-  // Legacy RPG destinations open the matching card-type view.
-  const legacyPanel = { roles: 'role', role: 'role', purpose: 'purpose', game: 'game', attention: 'game', deck: 'role', cards: 'role', structure: 'role' }[name];
-  if (legacyPanel) { name = 'rpg'; setRpgMode(legacyPanel, false); }
-  for (const v of ['onboarding', 'today', 'rpg', 'print', 'settings']) {
+  // Legacy Print destination opens Settings at the Print section.
+  const focusPrint = name === 'print';
+  if (focusPrint) name = 'settings';
+  // Legacy RPG destinations open the matching Role/Purpose/Game tab.
+  // Bare 'rpg' returns to whichever of the three was last open.
+  if (name === 'rpg') name = RPG_MODES.includes(rpgMode) ? rpgMode : 'role';
+  else if (name === 'attention') {
+    name = RPG_MODES.includes(state?.settings?.attentionFilter)
+      ? state.settings.attentionFilter : 'game';
+  } else if (['roles', 'deck', 'cards', 'structure', 'hierarchy', 'all'].includes(name)) {
+    name = 'role';
+  }
+  if (RPG_MODES.includes(name)) setRpgMode(name);
+  for (const v of ['onboarding', 'today', 'role', 'purpose', 'game', 'settings']) {
     $('view-' + v).hidden = v !== name;
   }
   document.querySelectorAll('.tabs [data-view]').forEach((b) => {
     b.setAttribute('aria-selected', String(b.dataset.view === name));
   });
   if (name === 'today') renderToday();
-  if (name === 'rpg') renderRpg();
-  if (name === 'print') renderPrintSummary();
-  if (name === 'settings') renderStorageInfo();
+  if (RPG_MODES.includes(name)) renderRpg();
+  if (name === 'settings') { renderStorageInfo(); renderPrintSummary(); }
+  if (focusPrint) $('settings-print')?.scrollIntoView({ block: 'start' });
   if (name === 'today') maybeAutoGuide();
+}
+function gotoCard(card) {
+  if (!card) return;
+  const kind = categoryKind(card);
+  if (!RPG_MODES.includes(kind)) return;
+  if (kind === 'role') { selectedRoleId = card.id; selectedPurposeId = null; selectedGameId = null; }
+  if (kind === 'purpose') selectedPurposeId = card.id;
+  if (kind === 'game') selectedGameId = card.id;
+  showView(kind);
+  document.querySelector(`[data-card-row="${CSS.escape(card.id)}"]`)
+    ?.scrollIntoView({ block: 'center' });
 }
 function setRpgMode(mode, persist = true) {
   if (!RPG_MODES.includes(mode)) mode = 'role';
@@ -2134,7 +2155,7 @@ function renderHierarchy(roles) {
   const rf = displayText(role).fields;
   let html = `<div class="panel hierarchy-detail">
     <nav class="breadcrumb" aria-label="breadcrumb">
-      <button data-hier-act="crumb-roles">${esc(t('nav.rpg'))}</button> ›
+      <button data-hier-act="crumb-roles">${esc(t('nav.role'))}</button> ›
       <button data-hier-act="crumb-role" data-id="${esc(role.id)}">${esc(rf.title)}</button>
       ${purpose ? ` › <span aria-current="page">${esc(displayText(purpose).fields.title)}</span>` : ''}
     </nav>
@@ -2184,7 +2205,7 @@ function renderHierarchy(roles) {
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
         ${rolesForPurpose(purpose).map((r) =>
-          `<button class="role-chip small" data-hier-act="select-role" data-id="${esc(r.id)}">${esc(displayText(r).fields.title)}</button>`).join(' ') || esc(t('hierarchy.none'))}</p>
+          `<button class="role-chip small" data-hier-act="goto-role" data-id="${esc(r.id)}">${esc(displayText(r).fields.title)}</button>`).join(' ') || esc(t('hierarchy.none'))}</p>
       <div class="row wrap">
         <button data-hier-act="edit" data-id="${esc(purpose.id)}">${esc(t('deck.editBtn'))}</button>
         <button data-hier-act="detach-purpose" data-id="${esc(purpose.id)}">${esc(t('hierarchy.detachFromRole'))}</button>
@@ -2246,20 +2267,6 @@ function renderRpg() {
   if (!state) return;
   $('roles-sort').value = roleSortMode();
   if (!RPG_MODES.includes(rpgMode)) rpgMode = migrateRpgMode(state.settings.rpgMode, state.settings.attentionFilter);
-  document.querySelectorAll('[data-rpg-mode]').forEach((btn) => {
-    btn.setAttribute('aria-pressed', String(btn.dataset.rpgMode === rpgMode));
-  });
-  // Sub-tabs view Role, Purpose, or Game cards. Role keeps the
-  // left list + hierarchy detail; Purpose/Game list that card type.
-  $('roles-left').hidden = rpgMode !== 'role';
-  $('role-detail').hidden = rpgMode !== 'role';
-  $('rpg-purpose-panel').hidden = rpgMode !== 'purpose';
-  $('rpg-game-panel').hidden = rpgMode !== 'game';
-  $('rpg-layout').classList.toggle('single-column', rpgMode !== 'role');
-  $('roles-sort-wrap').hidden = rpgMode !== 'role';
-  $('btn-add-role').hidden = rpgMode !== 'role';
-  $('btn-add-purpose').hidden = rpgMode !== 'purpose';
-  $('btn-add-game').hidden = rpgMode !== 'game';
   const roles = roleCards();
   $('roles-empty').hidden = roles.length > 0;
   // At the limit (8/8) is "full", not over limit; only > MAX_ROLES is
@@ -2271,23 +2278,15 @@ function renderRpg() {
     over: rolesOver ? ' · ' + t('limits.overLimit')
       : roles.length === MAX_ROLES ? ' · ' + t('limits.full') : '' });
   summaryEl.classList.toggle('over-limit', rolesOver);
-  if (rpgMode === 'purpose' || rpgMode === 'game') {
-    const kindCards = state.cards.filter((c) => categoryKind(c) === rpgMode);
-    summaryEl.textContent = t('rpg.typeSummary', {
-      live: kindCards.filter((c) => !c.archived).length,
-      archived: kindCards.filter((c) => c.archived).length,
-      waiting: rotationInfo().waiting, cooling: rotationInfo().cooling });
-    summaryEl.classList.remove('over-limit');
-  }
   const addRoleBtn = $('btn-add-role');
   addRoleBtn.disabled = roles.length >= MAX_ROLES;
   addRoleBtn.title = roles.length >= MAX_ROLES ? limitMessage('roleFull') : t('tip.addRole');
   renderHierarchy(roles);
   renderArchivedRoles();
-  if (rpgMode === 'purpose') renderPurposeCards();
-  if (rpgMode === 'game') renderGameCards();
+  renderPurposeCards();
+  renderGameCards();
 }
-const renderRoles = renderRpg; // legacy internal calls render the RPG tab
+const renderRoles = renderRpg; // legacy internal calls render Role/Purpose/Game
 function openRole(card) {
   if (!card) return;
   if (editing) closeInlineEditor(true);
@@ -2566,6 +2565,13 @@ function linkOptions(mode, card, preset) {
       .sort((a, b) => compareRoles(a, b, 'attention'))
       .map((x) => ({ id: x.id, card: x, checked: checked.has(x.id) }));
   }
+  if (mode === 'purpose-games') {
+    return liveCards().filter(isGameCard)
+      .sort((a, b) => compareRoles(a, b, 'attention'))
+      .map((x) => ({ id: x.id, card: x,
+        checked: card ? x.links.purposeIds.includes(card.id)
+          : (preset?.linkGameIds || []).includes(x.id) }));
+  }
   if (mode === 'role-purposes') {
     return liveCards().filter(isPurposeCard)
       .sort((a, b) => compareRoles(a, b, 'attention'))
@@ -2580,10 +2586,22 @@ function renderLinkEditor(prefix, card, category, preset) {
   const mode = linkModeFor(category, card);
   wrap.hidden = !mode;
   wrap.dataset.mode = mode || '';
+  // Purpose cards edit links from both sides: Roles above, Games below.
+  const gameWrap = $(prefix + '-game-links-wrap');
+  if (gameWrap) {
+    gameWrap.hidden = mode !== 'roles';
+    gameWrap.dataset.mode = mode === 'roles' ? 'purpose-games' : '';
+    if (mode === 'roles') renderLinkList(prefix + '-game', 'purpose-games', card, preset);
+    else $(prefix + '-game-links').innerHTML = '';
+  }
   if (!mode) { $(prefix + '-links').innerHTML = ''; return; }
+  renderLinkList(prefix, mode, card, preset);
+}
+function renderLinkList(prefix, mode, card, preset) {
   $(prefix + '-links-legend').textContent = mode === 'roles'
     ? t('hierarchy.attachRoles')
     : mode === 'purposes' ? t('hierarchy.attachPurposes')
+    : mode === 'purpose-games' ? t('hierarchy.attachGamesToPurpose')
     : t('hierarchy.attachPurposesToRole');
   const options = linkOptions(mode, card, preset)
     .filter((o) => o.id !== card?.id);
@@ -2593,6 +2611,9 @@ function renderLinkEditor(prefix, card, category, preset) {
     note.textContent = mode === 'role-purposes'
       ? t('limits.purposes', { count: checkedCount, max: MAX_PURPOSES_PER_ROLE }) +
         (checkedCount >= MAX_PURPOSES_PER_ROLE ? ' — ' + limitMessage('purposeFull') : '')
+      : mode === 'purpose-games'
+        ? t('limits.games', { count: checkedCount, max: MAX_GAMES_PER_PURPOSE }) +
+          (checkedCount >= MAX_GAMES_PER_PURPOSE ? ' — ' + limitMessage('gameFull') : '')
       : mode === 'roles' ? t('limits.roles', { count: roleCount(), max: MAX_ROLES })
       : '';
   }
@@ -2612,6 +2633,10 @@ function renderLinkEditor(prefix, card, category, preset) {
       meta = t('limits.games', {
         count: gameCountForPurpose(o.id), max: MAX_GAMES_PER_PURPOSE });
       disabled = !o.checked && checkedCount >= MAX_PURPOSES_PER_ROLE;
+    } else if (mode === 'purpose-games') {
+      meta = t('limits.purposes', {
+        count: (o.card.links.purposeIds || []).length, max: MAX_PURPOSES_PER_ROLE });
+      disabled = !o.checked && checkedCount >= MAX_GAMES_PER_PURPOSE;
     }
     return `<label class="check link-option"><input type="checkbox" value="${esc(o.id)}"${
       o.checked ? ' checked' : ''}${disabled ? ' disabled' : ''}> <span>${esc(displayText(o.card).fields.title)}${
@@ -2631,6 +2656,13 @@ function validateLinkSelection(card, selection) {
       return limitMessage('purposeFull');
     }
     return null;
+  }
+  if (Array.isArray(selection.gameIds)) {
+    const current = card ? gameCountForPurpose(card.id) : 0;
+    if (selection.gameIds.length > MAX_GAMES_PER_PURPOSE &&
+        selection.gameIds.length > current) {
+      return limitMessage('gameFull');
+    }
   }
   if (selection.mode === 'roles') {
     for (const roleId of ids) {
@@ -2654,8 +2686,12 @@ function validateLinkSelection(card, selection) {
 function readLinkEditor(prefix) {
   const wrap = $(prefix + '-links-wrap');
   if (wrap.hidden) return null;
+  const gameWrap = $(prefix + '-game-links-wrap');
   return { mode: wrap.dataset.mode,
-    ids: [...$(prefix + '-links').querySelectorAll('input:checked')].map((i) => i.value) };
+    ids: [...$(prefix + '-links').querySelectorAll('input:checked')].map((i) => i.value),
+    gameIds: gameWrap && !gameWrap.hidden
+      ? [...$(prefix + '-game-links').querySelectorAll('input:checked')].map((i) => i.value)
+      : null };
 }
 function applyLinkSelection(card, selection) {
   if (!card || !selection) return;
@@ -2669,6 +2705,16 @@ function applyLinkSelection(card, selection) {
       else set.delete(card.id);
       purpose.links.roleIds = [...set];
       if (had !== set.has(card.id)) touchCard(purpose);
+    }
+  }
+  if (Array.isArray(selection.gameIds)) {
+    for (const game of state.cards.filter(isGameCard)) {
+      const set = new Set(game.links.purposeIds);
+      const had = set.has(card.id);
+      if (selection.gameIds.includes(game.id)) set.add(card.id);
+      else set.delete(card.id);
+      game.links.purposeIds = [...set];
+      if (had !== set.has(card.id)) touchCard(game);
     }
   }
   pruneLinks(state.cards);
@@ -2769,7 +2815,7 @@ function printCards() {
 }
 function renderPrintSummary() {
   if (!state) return;
-  const layout = LAYOUTS[$('print-layout').value];
+  const layout = LAYOUTS[$('print-layout').value] || LAYOUTS.wallet;
   const n = printCards().length;
   const sheets = n === 0 ? 0 : Math.ceil(n / layout.perPage);
   $('print-summary').textContent = t('print.summary', { cards: n, sheets });
@@ -2925,7 +2971,7 @@ async function startWith(cards) {
   cancelPendingAdvance(); reviewingSummary = false;
   currentIndex = 0; flipped = false; editing = null; selfDrafts.clear();
   await save();
-  showView(cards.length ? 'today' : 'rpg');
+  showView(cards.length ? 'today' : 'role');
  
 }
 
@@ -2989,10 +3035,10 @@ function guideSteps() {
     { target: '#btn-flip', title: 'guide.flip.title', body: 'guide.flip.body' },
     { target: '.today-actions', title: 'guide.move.title', body: 'guide.move.body' },
     { target: '.session-controls', title: 'guide.session.title', body: 'guide.session.body' },
-    { target: '[data-view="rpg"]', title: 'guide.rpg.title', body: 'guide.rpg.body' },
+    { target: '[data-view="role"]', title: 'guide.rpg.title', body: 'guide.rpg.body' },
     { target: '#today-self', title: 'guide.journal.title', body: 'guide.journal.body' },
     { target: '[data-view="settings"]', title: 'guide.language.title', body: 'guide.language.body' },
-    { target: '[data-view="print"]', title: 'guide.print.title', body: 'guide.print.body' },
+    { target: '[data-view="settings"]', title: 'guide.print.title', body: 'guide.print.body' },
   ].filter((step) => {
     const el = document.querySelector(step.target);
     return el && el.getClientRects().length > 0;
@@ -3010,7 +3056,7 @@ function maybeAutoGuide() {
 function startGuide(force) {
   if (guide) return;
   if (!state.cards.length) {
-    if (force) { toast(t('guide.needCard')); showView('rpg'); }
+    if (force) { toast(t('guide.needCard')); showView('role'); }
     return;
   }
   if ($('view-today').hidden) showView('today');
@@ -3218,15 +3264,7 @@ function wire() {
     const card = cardById(btn.dataset.id);
     if (!card) return;
     const act = btn.dataset.typeAct;
-    if (act === 'goto') {
-      const kind = btn.dataset.kind;
-      if (kind === 'role') { selectedRoleId = card.id; selectedPurposeId = null; selectedGameId = null; }
-      if (kind === 'purpose') selectedPurposeId = card.id;
-      if (kind === 'game') selectedGameId = card.id;
-      setRpgMode(kind); renderRpg();
-      document.querySelector(`[data-card-row="${CSS.escape(card.id)}"]`)
-        ?.scrollIntoView({ block: 'center' });
-    } else if (act === 'open') openCardInTodayOrEditor(card);
+    if (act === 'goto') gotoCard(card); else if (act === 'open') openCardInTodayOrEditor(card);
     else if (act === 'edit') openEditor(card);
     else if (act === 'journal') {
       attentionJournalId = attentionJournalId === card.id ? null : card.id;
@@ -3257,9 +3295,6 @@ function wire() {
     state.settings.roleSort = e.target.value;
     await save(); renderRoles();
   });
-  document.querySelectorAll('[data-rpg-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => { setRpgMode(btn.dataset.rpgMode); renderRpg(); });
-  });
   $('btn-role-prev').addEventListener('click', () => stepRole(-1));
   $('btn-role-next').addEventListener('click', () => stepRole(1));
   $('role-chips').addEventListener('click', (e) => {
@@ -3278,12 +3313,8 @@ function wire() {
       selectedPurposeId = btn.dataset.id; selectedGameId = null; renderRoles();
     } else if (act === 'back-purposes') {
       selectedPurposeId = null; selectedGameId = null; renderRoles();
-    } else if (act === 'view-card' && card) {
-      const kind = categoryKind(card);
-      if (kind === 'purpose') selectedPurposeId = card.id;
-      if (kind === 'game') selectedGameId = card.id;
-      setRpgMode(kind); renderRpg();
-    } else if (act === 'open' || act === 'open-game') openCardInTodayOrEditor(card);
+    } else if (act === 'view-card' && card) gotoCard(card);
+    else if (act === 'goto-role' && card) gotoCard(card); else if (act === 'open' || act === 'open-game') openCardInTodayOrEditor(card);
     else if (act === 'edit') openEditor(card);
     else if (act === 'journal') {
       if (isGameCard(card)) { selectedGameId = card.id; renderRoles(); }
@@ -3312,19 +3343,25 @@ function wire() {
     const card = cardById($('f-id').value);
     renderLinkEditor('f', card, e.target.value);
   });
-  // Role -> Purposes cap: as boxes are ticked, disable the rest at 4.
+  // Caps while ticking: Role -> Purposes at 4, Purpose -> Games at 2.
   for (const prefix of ['f', 'ie']) {
-    $(prefix + '-links').addEventListener('change', () => {
-      const wrap = $(prefix + '-links-wrap');
-      if (wrap.dataset.mode !== 'role-purposes') return;
-      const boxes = [...$(prefix + '-links').querySelectorAll('input[type="checkbox"]')];
-      const checked = boxes.filter((b) => b.checked).length;
-      boxes.forEach((b) => { b.disabled = !b.checked && checked >= MAX_PURPOSES_PER_ROLE; });
-      const note = $(prefix + '-links-note');
-      if (note) note.textContent = t('limits.purposes',
-        { count: checked, max: MAX_PURPOSES_PER_ROLE }) +
-        (checked >= MAX_PURPOSES_PER_ROLE ? ' — ' + limitMessage('purposeFull') : '');
-    });
+    for (const suffix of ['', '-game']) {
+      $(prefix + suffix + '-links').addEventListener('change', () => {
+        const wrap = $(prefix + suffix + '-links-wrap');
+        const cap = wrap.dataset.mode === 'role-purposes'
+          ? { max: MAX_PURPOSES_PER_ROLE, label: 'limits.purposes', full: 'purposeFull' }
+          : wrap.dataset.mode === 'purpose-games'
+            ? { max: MAX_GAMES_PER_PURPOSE, label: 'limits.games', full: 'gameFull' }
+            : null;
+        if (!cap) return;
+        const boxes = [...$(prefix + suffix + '-links').querySelectorAll('input[type="checkbox"]')];
+        const checked = boxes.filter((b) => b.checked).length;
+        boxes.forEach((b) => { b.disabled = !b.checked && checked >= cap.max; });
+        const note = $(prefix + suffix + '-links-note');
+        if (note) note.textContent = t(cap.label, { count: checked, max: cap.max }) +
+          (checked >= cap.max ? ' — ' + limitMessage(cap.full) : '');
+      });
+    }
   }
   /* Journal: add / edit / delete / search, wherever the form appears. */
   document.addEventListener('submit', async (e) => {

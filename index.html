@@ -25,8 +25,9 @@
   </div>
   <nav class="tabs" role="tablist" aria-label="Main">
     <button role="tab" data-view="today" data-tip="tip.today" aria-selected="true" data-i18n="nav.today">Today</button>
-    <button role="tab" data-view="rpg" data-tip="tip.rpg" aria-selected="false" data-i18n="nav.rpg">RPG</button>
-    <button role="tab" data-view="print" data-tip="tip.print" aria-selected="false" data-i18n="nav.print">Print</button>
+    <button role="tab" data-view="role" data-tip="tip.role" aria-selected="false" data-i18n="nav.role">Role</button>
+    <button role="tab" data-view="purpose" data-tip="tip.purpose" aria-selected="false" data-i18n="nav.purpose">Purpose</button>
+    <button role="tab" data-view="game" data-tip="tip.game" aria-selected="false" data-i18n="nav.game">Game</button>
     <button role="tab" data-view="settings" data-tip="tip.settings" aria-selected="false" data-i18n="nav.settings">Settings</button>
   </nav>
 </header>
@@ -119,7 +120,13 @@
           <p id="ie-links-note" class="muted small" aria-live="polite"></p>
           <div id="ie-links" class="link-list"></div>
         </fieldset>
-        <div class="row between wrap">
+        <fieldset id="ie-game-links-wrap" class="link-editor" hidden>
+          <legend id="ie-game-links-legend"></legend>
+          <p class="muted small" data-i18n="hierarchy.linkHint"></p>
+          <p id="ie-game-links-note" class="muted small" aria-live="polite"></p>
+          <div id="ie-game-links" class="link-list"></div>
+        </fieldset>
+        <div class="row between wrap editor-actions">
           <button type="button" id="btn-inline-cancel" data-i18n="common.cancel">Cancel</button>
           <button type="submit" class="primary" data-i18n="today.editDone">Done editing</button>
         </div>
@@ -157,10 +164,10 @@
     </div>
   </section>
 
-  <section id="view-rpg" class="view" hidden>
+  <section id="view-role" class="view" hidden>
     <div class="roles-head">
       <div class="roles-titleblock">
-        <h2 data-i18n="rpg.title">RPG</h2>
+        <h2 data-i18n="rpg.roleCards">Role cards</h2>
         <p id="roles-summary" class="muted" aria-live="polite"></p>
       </div>
       <label class="roles-sort-wrap" id="roles-sort-wrap"><span data-i18n="roles.sort">Sort roles</span>
@@ -173,14 +180,7 @@
       </label>
       <div class="row wrap rpg-add-actions">
         <button id="btn-add-role" class="primary" data-tip="tip.addRole" data-i18n="roles.add">+ Add role</button>
-        <button id="btn-add-purpose" data-i18n="hierarchy.addPurpose" hidden>+ Add purpose</button>
-        <button id="btn-add-game" data-i18n="hierarchy.addGame" hidden>+ Add game</button>
       </div>
-    </div>
-    <div class="rpg-mode row" role="tablist" aria-label="RPG card views">
-      <button data-rpg-mode="role" role="tab" aria-pressed="true" data-i18n="rpg.modeRole">Role</button>
-      <button data-rpg-mode="purpose" role="tab" aria-pressed="false" data-i18n="rpg.modePurpose">Purpose</button>
-      <button data-rpg-mode="game" role="tab" aria-pressed="false" data-i18n="rpg.modeGame">Game</button>
     </div>
     <div class="roles-layout" id="rpg-layout">
       <aside class="roles-left" id="roles-left">
@@ -195,53 +195,38 @@
       </aside>
       <div class="roles-right">
         <div id="role-detail"></div>
-        <div id="rpg-purpose-panel" class="rpg-panel" hidden>
-          <h3 data-i18n="rpg.purposeCards">Purpose cards</h3>
-          <p class="muted" data-i18n="rpg.purposeBody"></p>
-          <p id="purpose-summary" class="muted" aria-live="polite"></p>
-          <ol id="purpose-list" class="attention-list type-card-list"></ol>
-          <p id="purpose-empty" class="panel" hidden data-i18n="rpg.noPurposes">No Purpose cards yet.</p>
-        </div>
-        <div id="rpg-game-panel" class="rpg-panel" hidden>
-          <h3 data-i18n="rpg.gameCards">Game cards</h3>
-          <p class="muted" data-i18n="rpg.gameBody"></p>
-          <p id="game-summary" class="muted" aria-live="polite"></p>
-          <ol id="game-list" class="attention-list type-card-list"></ol>
-          <p id="game-empty" class="panel" hidden data-i18n="rpg.noGames">No Game cards yet.</p>
-        </div>
       </div>
     </div>
   </section>
 
-
-
-  <section id="view-print" class="view" hidden>
-    <h2 data-i18n="print.title">Print your deck on A4</h2>
-    <p class="muted" data-i18n="print.body">Print at 100% (actual size), cut along the dashed lines, and carry the cards in your wallet or notebook. For double-sided printing choose “flip on long edge”.</p>
-    <div class="panel form-grid">
-      <label><span data-i18n="print.layout">Layout</span>
-        <select id="print-layout">
-          <option value="wallet" data-i18n="print.wallet">Wallet cards 85 × 55 mm (8 per page)</option>
-          <option value="notebook" data-i18n="print.notebook">Notebook inserts 92 × 135 mm (4 per page)</option>
-          <option value="a6" data-i18n="print.a6">Large cards 98 × 141 mm (4 per page)</option>
-        </select>
-      </label>
-      <label><span data-i18n="print.scope">Cards</span>
-        <select id="print-scope">
-          <option value="all" data-i18n="print.all">All live cards</option>
-          <option value="game" data-i18n="session.scopeGames">Games only</option>
-        </select>
-      </label>
-      <label><span data-i18n="print.sides">Sides</span>
-        <select id="print-sides">
-          <option value="both" data-i18n="print.both">Front + back (double-sided)</option>
-          <option value="front" data-i18n="print.frontOnly">Front only</option>
-        </select>
-      </label>
-      <p id="print-summary" class="muted" aria-live="polite"></p>
-      <button id="btn-print" class="primary" data-tip="tip.printButton" data-i18n="print.button">Print / Save as PDF</button>
+  <section id="view-purpose" class="view" hidden>
+    <div class="roles-head">
+      <div class="roles-titleblock"><h2 data-i18n="rpg.purposeCards">Purpose cards</h2></div>
+      <div class="row wrap rpg-add-actions"><button id="btn-add-purpose" class="primary" data-i18n="hierarchy.addPurpose">+ Add purpose</button></div>
+    </div>
+    <div id="rpg-purpose-panel" class="rpg-panel">
+      <p class="muted" data-i18n="rpg.purposeBody"></p>
+      <p id="purpose-summary" class="muted" aria-live="polite"></p>
+      <ol id="purpose-list" class="attention-list type-card-list"></ol>
+      <p id="purpose-empty" class="panel" hidden data-i18n="rpg.noPurposes">No Purpose cards yet.</p>
     </div>
   </section>
+
+  <section id="view-game" class="view" hidden>
+    <div class="roles-head">
+      <div class="roles-titleblock"><h2 data-i18n="rpg.gameCards">Game cards</h2></div>
+      <div class="row wrap rpg-add-actions"><button id="btn-add-game" class="primary" data-i18n="hierarchy.addGame">+ Add game</button></div>
+    </div>
+    <div id="rpg-game-panel" class="rpg-panel">
+      <p class="muted" data-i18n="rpg.gameBody"></p>
+      <p id="game-summary" class="muted" aria-live="polite"></p>
+      <ol id="game-list" class="attention-list type-card-list"></ol>
+      <p id="game-empty" class="panel" hidden data-i18n="rpg.noGames">No Game cards yet.</p>
+    </div>
+  </section>
+
+
+
 
   <section id="view-settings" class="view" hidden>
     <h2 data-i18n="settings.title">Settings</h2>
@@ -269,6 +254,33 @@
       <label class="check"><input type="checkbox" id="setting-auto-advance" checked>
         <span data-i18n="settings.autoAdvance">Automatically advance after tapping a rating</span></label>
       <p class="muted" data-i18n="settings.autoAdvanceBody">After you tap a self-rating number, the app briefly confirms it, then moves to the next waiting card. Save & next always advances; turn this off to stay after tapping a number until you press Save & next.</p>
+    </div>
+    <div class="panel" id="settings-print">
+    <h3 data-i18n="print.title">Print your deck on A4</h3>
+    <p class="muted print-body" data-i18n="print.body">Print at 100% (actual size), cut along the dashed lines, and carry the cards in your wallet or notebook. For double-sided printing choose “flip on long edge”.</p>
+    <div class="form-grid">
+      <label><span data-i18n="print.layout">Layout</span>
+        <select id="print-layout">
+          <option value="wallet" data-i18n="print.wallet">Wallet cards 85 × 55 mm (8 per page)</option>
+          <option value="notebook" data-i18n="print.notebook">Notebook inserts 92 × 135 mm (4 per page)</option>
+          <option value="a6" data-i18n="print.a6">Large cards 98 × 141 mm (4 per page)</option>
+        </select>
+      </label>
+      <label><span data-i18n="print.scope">Cards</span>
+        <select id="print-scope">
+          <option value="all" data-i18n="print.all">All live cards</option>
+          <option value="game" data-i18n="session.scopeGames">Games only</option>
+        </select>
+      </label>
+      <label><span data-i18n="print.sides">Sides</span>
+        <select id="print-sides">
+          <option value="both" data-i18n="print.both">Front + back (double-sided)</option>
+          <option value="front" data-i18n="print.frontOnly">Front only</option>
+        </select>
+      </label>
+      <p id="print-summary" class="muted" aria-live="polite"></p>
+      <button id="btn-print" class="primary" data-tip="tip.printButton" data-i18n="print.button">Print / Save as PDF</button>
+    </div>
     </div>
     <div class="panel stack">
       <h3 data-i18n="settings.data">Your data</h3>
@@ -298,7 +310,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.10.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.12.0</p>
   </section>
 </main>
 
@@ -327,7 +339,13 @@
       <p id="f-links-note" class="muted small" aria-live="polite"></p>
       <div id="f-links" class="link-list"></div>
     </fieldset>
-    <div class="row between">
+    <fieldset id="f-game-links-wrap" class="link-editor" hidden>
+      <legend id="f-game-links-legend"></legend>
+      <p class="muted small" data-i18n="hierarchy.linkHint"></p>
+      <p id="f-game-links-note" class="muted small" aria-live="polite"></p>
+      <div id="f-game-links" class="link-list"></div>
+    </fieldset>
+    <div class="row between editor-actions">
       <button type="button" id="btn-delete-card" class="danger" data-i18n="deck.delete">Delete</button>
       <div class="row">
         <button type="button" id="btn-cancel-card" data-i18n="common.cancel">Cancel</button>

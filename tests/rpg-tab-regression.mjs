@@ -1,4 +1,4 @@
-// Regression: RPG tab has Role/Purpose/Game card views (v3.10.0).
+// Regression: Role/Purpose/Game are top tabs (v3.12.0).
 // Tabs Today/RPG/Print/Settings; sub-tabs Role/Purpose/Game;
 // legacy view/settings names migrate; archived/unattached preserved.
 // Run: node tests/rpg-tab-regression.mjs
@@ -43,17 +43,17 @@ const driver=`
   selectedRoleId='r1'; selectedPurposeId='p1';
   const filtered=normalizeState({cards,onboarded:true,settings:{rpgMode:'attention',attentionFilter:'purpose',gamesDefaultV34:true}});
   if (filtered.settings.rpgMode!=='purpose') throw new Error('attention filter migration');
-  // Role view: hierarchy, why matters, journal, last-update meta.
-  setRpgMode('role',false); renderRpg();
-  if (document.getElementById('role-detail').hidden) throw new Error('role view hidden');
-  if (!document.getElementById('rpg-purpose-panel').hidden) throw new Error('purpose panel visible');
+  // Role tab: hierarchy, why matters, journal, last-update meta.
+  showView('role');
+  if (document.getElementById('view-role').hidden) throw new Error('role view hidden');
+  if (!document.getElementById('view-purpose').hidden) throw new Error('purpose view visible');
   const detail=document.getElementById('role-detail').innerHTML;
   if (!detail.includes('difference') || !detail.includes('Game One') || !detail.includes('reflection'))
     throw new Error('role detail incomplete');
   if (!document.getElementById('role-chips').innerHTML.includes('Role One'))
     throw new Error('left roles missing');
   // Purpose view: why matters, linked Role/Game chips, journal.
-  setRpgMode('purpose',false); renderRpg();
+  showView('purpose');
   const purposes=document.getElementById('purpose-list').innerHTML;
   if (!purposes.includes('difference') || !purposes.includes('data-kind="role"') ||
       !purposes.includes('data-kind="game"') || !purposes.includes('reflection'))
@@ -61,7 +61,7 @@ const driver=`
   // Game view via legacy attention: self-rate, linked Purpose,
   // archived restore + unattached badge.
   showView('attention');
-  if (rpgMode!=='game' || document.getElementById('view-rpg').hidden)
+  if (rpgMode!=='game' || document.getElementById('view-game').hidden)
     throw new Error('legacy attention did not open Game cards');
   const games=document.getElementById('game-list').innerHTML;
   if (!games.includes('data-attention-self-rate') || !games.includes('data-kind="purpose"') ||
@@ -69,19 +69,32 @@ const driver=`
       !games.includes('Archived') || !games.includes('Waiting'))
     throw new Error('game view incomplete');
   showView('deck');
-  if (rpgMode!=='role') throw new Error('legacy deck did not open Role cards');
+  if (rpgMode!=='role' || document.getElementById('view-role').hidden) throw new Error('legacy deck did not open Role tab');
   showView('roles');
-  if (rpgMode!=='role') throw new Error('legacy roles did not open Role cards');
+  if (rpgMode!=='role') throw new Error('legacy roles did not open Role tab');
+  showView('game'); showView('rpg');
+  if (document.getElementById('view-game').hidden) throw new Error('legacy rpg did not return to last tab');
+  // Bidirectional chips: Purpose -> Role/Game, Game -> Purpose.
+  gotoCard(state.cards.find(c=>c.id==='p1'));
+  if (document.getElementById('view-purpose').hidden) throw new Error('goto purpose');
+  gotoCard(state.cards.find(c=>c.id==='g1'));
+  if (document.getElementById('view-game').hidden) throw new Error('goto game');
+  gotoCard(state.cards.find(c=>c.id==='r1'));
+  if (document.getElementById('view-role').hidden) throw new Error('goto role');
+  // Legacy Print destination opens Settings (Print section lives there).
+  showView('print');
+  if (document.getElementById('view-settings').hidden)
+    throw new Error('legacy print did not open Settings');
   console.log('rpg-tab regression: PASS');
 })().catch(e=>{console.error(e);process.exit(1);});
 `;
 vm.runInContext(source+driver, context, {filename:'app.js'});
 const tabs=[...html.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]);
-if (tabs.join(',')!=='today,rpg,print,settings') { console.error('tabs '+tabs); process.exit(1); }
-for (const gone of ['view-roles','view-attention','view-deck','data-view="roles"','data-view="attention"','data-view="deck"']) {
+if (tabs.join(',')!=='today,role,purpose,game,settings') { console.error('tabs '+tabs); process.exit(1); }
+for (const gone of ['view-roles','view-attention','view-deck','view-print','view-rpg','data-view="rpg"','data-rpg-mode','data-view="roles"','data-view="attention"','data-view="deck"','data-view="print"']) {
   if (html.includes(gone) || source.includes(gone)) { console.error('still contains '+gone); process.exit(1); }
 }
-for (const need of ['data-rpg-mode="role"','data-rpg-mode="purpose"','data-rpg-mode="game"','id="rpg-purpose-panel"','id="rpg-game-panel"']) {
+for (const need of ['id="view-role"','id="view-purpose"','id="view-game"','id="rpg-purpose-panel"','id="rpg-game-panel"','id="settings-print"','id="print-layout"','id="print-scope"','id="print-sides"','id="btn-print"','id="f-game-links"','id="ie-game-links"']) {
   if (!html.includes(need)) { console.error('missing '+need); process.exit(1); }
 }
 let firstKeys=null;
@@ -89,8 +102,11 @@ for (const code of ['en','zh-TW','ja','ko','th']) {
   const d=JSON.parse(fs.readFileSync(root+`locales/${code}.json`,'utf8'));
   const keys=Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys=keys; else if (keys!==firstKeys) { console.error(code+' locale parity'); process.exit(1); }
-  for (const k of ['nav.rpg','rpg.modeRole','rpg.modePurpose','rpg.modeGame','guide.rpg.title','attention.waiting','deck.restore','deck.unattached'])
+  for (const k of ['nav.role','nav.purpose','nav.game','guide.rpg.title','attention.waiting','deck.restore','deck.unattached','hierarchy.attachGamesToPurpose'])
     if (!(k in d)) { console.error(code+' missing '+k); process.exit(1); }
-  for (const k of ['nav.roles','nav.attention','nav.deck','guide.roles.title','guide.attention.title','rpg.modeStructure','rpg.modeAttention','rpg.modeCards'])
+  for (const k of ['nav.roles','nav.attention','nav.deck','nav.rpg','tip.rpg','rpg.modeRole','guide.roles.title','guide.attention.title','rpg.modeStructure','rpg.modeAttention','rpg.modeCards'])
     if (k in d) { console.error(code+' still has '+k); process.exit(1); }
 }
+
+const settingsAt=html.indexOf('id="view-settings"'), printAt=html.indexOf('id="settings-print"');
+if (!(settingsAt>-1 && printAt>settingsAt)) { console.error('print section not in Settings'); process.exit(1); }

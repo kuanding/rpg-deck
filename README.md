@@ -713,3 +713,30 @@ MIT — do what you like with it.
   `tests/rpg-tab-regression.mjs` covers the three card views, legacy
   migration, linked chips, why/journal, Game self-rating and
   archived/unattached visibility; all regressions pass.
+
+
+## Version 3.12.0 changes
+
+- **Link pickers show every option.** The Role/Purpose/Game link
+  lists in the card dialog and inline editor no longer cap at 240px
+  with a hidden inner scroll (which showed only 5 of 8 Roles).
+  Options are compact rows, two columns on desktop and one clear
+  column on mobile; the dialog/editor scrolls as a whole with a
+  visible scrollbar and sticky Save/Cancel actions.
+- Service-worker cache `rpg-deck-v3-10-1`.
+  `tests/link-list-regression.mjs` covers all 8 Roles and all
+  Purpose options rendering, plus the no-truncation CSS.
+
+- **Print moved into Settings.** The Print section in Settings keeps the same A4
+  layouts (wallet / notebook / large), scope and sides options;
+  legacy `print` destinations open Settings at that section, and
+  the guided tour points there.
+
+- **Role / Purpose / Game are individual top tabs.** Final tab
+  structure: **Today / Role / Purpose / Game / Settings** (Print is
+  a Settings section). Linked Role ↔ Purpose ↔ Game chips jump to
+  that card in its own tab; links edit from either side — Role
+  chooses Purposes, Purpose chooses Roles and Games, Game chooses
+  Purposes — many-to-many within the 8 / 4 / 2 limits. Legacy
+  `rpg` / `roles` / `attention` / `deck` destinations migrate to
+  the matching tab.
