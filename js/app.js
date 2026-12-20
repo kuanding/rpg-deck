@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.4.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.4.1 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.4.0';
+const APP_VERSION = '3.4.1';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -36,6 +36,8 @@ let guide = null;         // guided tour session {steps, index, returnFocus}
 let pendingAdvance = null; // {timer, cardId, targetId, queueDone} during feedback
 let sessionResumePending = true; // first active ensure after load/import
 let reviewingSummary = false; // user chose Review on the session summary
+let explicitOpenCardId = ''; // one card opened directly from hierarchy/Attention/Deck
+let reviewCooling = false; // explicit opt-in only: cycle cooling Games
 let selfDrafts = new Map(); // cardId -> unsaved Today self-rating/journal draft
 let rolesMode = 'hierarchy'; // hierarchy | all (compact, no page scroll)
 let selectedRoleId = null;     // hierarchy navigation: chosen Role
@@ -342,6 +344,7 @@ function normalizeSession(raw, cards = []) {
     queueIds,
     index: Number.isFinite(raw.index)
       ? Math.min(queueIds.length - 1, Math.max(0, Math.round(raw.index))) : 0,
+    reviewCooling: raw.reviewCooling === true,
     seenIds: clean(raw.seenIds), ratedIds: clean(raw.ratedIds),
     skippedIds: clean(raw.skippedIds), journalEntryIds: cleanIdList(raw.journalEntryIds),
   };
@@ -461,29 +464,34 @@ function buildSessionQueue(order = sessionOrderMode(), scope = sessionScopeMode(
   } else {
     ordered = cards; // deck/manual order
   }
-  // 2-day rotation: cards updated (direct self-rating or journal) within
-  // the last 2 calendar days cool down. The default Needs Attention
-  // queue contains only waiting cards (unless every card is cooling,
-  // then soonest-eligible first, so the deck is never empty). Explicit
-  // orders/scopes are a review: waiting cards first, cooling at the end.
+  // 2-day rotation: Games updated within the last 2 calendar days rest.
+  // Normal queues contain waiting cards only, in every order/scope. When
+  // no Games wait, Today shows its done/cooling state instead of cycling
+  // cards already rated today; cooling Games return only after the user
+  // explicitly chooses Review cooling cards (or opens one directly).
   const infos = new Map(ordered.map((c) => [c.id, attentionInfo(c)]));
-  const waiting = ordered.filter((c) => !infos.get(c.id).cooling);
-  const cooling = ordered.filter((c) => infos.get(c.id).cooling)
-    .sort((a, b) => infos.get(a.id).nextEligibleKey
-      .localeCompare(infos.get(b.id).nextEligibleKey));
-  const rotated = order === 'attention'
-    ? (waiting.length ? waiting : cooling)
-    : [...waiting, ...cooling];
-  return rotated.map((c) => c.id);
+  return ordered.filter((c) => !infos.get(c.id).cooling).map((c) => c.id);
+}
+function coolingGameCards(scope = sessionScopeMode()) {
+  const memo = new Map();
+  return sessionScopeCards(scope)
+    .filter((card) => isGameCard(card))
+    .map((card) => attentionInfo(card, new Date(), memo))
+    .filter((info) => info.cooling)
+    .sort((a, b) => a.nextEligibleKey.localeCompare(b.nextEligibleKey) ||
+      a.card.order - b.card.order)
+    .map((info) => info.card);
 }
 function startSession(order = sessionOrderMode(), scope = sessionScopeMode()) {
   const now = new Date().toISOString();
   state.session = {
     id: uid(), startedAt: now, updatedAt: now, endedAt: '', exhaustedAt: '',
-    order, scope, queueIds: buildSessionQueue(order, scope), index: 0,
+    order, scope, reviewCooling: false,
+    queueIds: buildSessionQueue(order, scope), index: 0,
     seenIds: [], ratedIds: [], skippedIds: [], journalEntryIds: [],
   };
   currentIndex = 0; flipped = false; reviewingSummary = false;
+  explicitOpenCardId = ''; reviewCooling = false;
   sessionResumePending = false;
   return state.session;
 }
@@ -499,43 +507,36 @@ function ensureSession() {
   session.seenIds = session.seenIds.filter((id) => ids.has(id));
   session.ratedIds = session.ratedIds.filter((id) => ids.has(id));
   session.skippedIds = session.skippedIds.filter((id) => ids.has(id));
+  reviewCooling = session.reviewCooling === true;
   if (!session.endedAt && !session.exhaustedAt && state.cards.length) {
-    // A resumed queue must never strand the user on one card: prune
-    // cooling cards (except the current one) from the default queue,
-    // then replenish with every waiting card in scope that is missing
-    // (e.g. queues saved by older versions, imports, newly eligible
-    // cards). Explicit orders keep cooling cards at the end for review.
+    // Normal rotation never auto-presents a cooling Game. Replenish all
+    // waiting cards in scope; preserve one explicitly opened card, and
+    // preserve the cooling queue only in explicit review mode. If no
+    // Games wait (Games scope), the queue is legitimately empty and
+    // Today renders the done/cooling summary.
     const currentId = session.queueIds[session.index || 0];
-    const desired = buildSessionQueue(session.order, session.scope);
-    const desiredSet = new Set(desired);
     const memo = new Map();
     const isCooling = (id) => {
       const card = cardById(id);
       return !!card && attentionInfo(card, new Date(), memo).cooling;
     };
-    const firstWaitingId = desired.find((id) => !isCooling(id));
-    if (sessionResumePending && currentId && isCooling(currentId) && firstWaitingId) {
-      // Load/resume must not strand the user on a card already updated
-      // within the 2-day cooldown while waiting cards exist. This is
-      // one-shot: explicitly opening a cooling card later still works
-      // because jumpToCardInSession clears sessionResumePending.
+    if (reviewCooling) {
+      const desired = coolingGameCards(session.scope).map((c) => c.id);
       session.queueIds = desired;
-      session.index = Math.max(0, desired.indexOf(firstWaitingId));
+      session.index = Math.max(0, desired.indexOf(currentId));
     } else {
-      const kept = session.queueIds.filter((id) => id === currentId || desiredSet.has(id));
+      const desired = buildSessionQueue(session.order, session.scope);
+      const desiredSet = new Set(desired);
+      const explicitId = explicitOpenCardId && ids.has(explicitOpenCardId)
+        ? explicitOpenCardId : '';
+      const kept = session.queueIds.filter((id) =>
+        id === explicitId || desiredSet.has(id));
       for (const id of desired) if (!kept.includes(id)) kept.push(id);
-      if (kept.length) {
-        session.queueIds = kept;
-        session.index = Math.max(0, kept.indexOf(currentId));
-      }
+      session.queueIds = kept;
+      const anchor = explicitId || (desiredSet.has(currentId) ? currentId : desired[0]);
+      session.index = Math.max(0, kept.indexOf(anchor));
     }
     sessionResumePending = false;
-  }
-  if (!session.queueIds.length && state.cards.length && !session.endedAt && !session.exhaustedAt) {
-    // Queue emptied by deletions/scope: rebuild from current settings so
-    // Today is never stuck, unless the user deliberately ended.
-    session.queueIds = buildSessionQueue(session.order, session.scope);
-    session.index = 0;
   }
   session.index = Math.min(Math.max(session.index || 0, 0),
     Math.max(0, session.queueIds.length - 1));
@@ -585,6 +586,8 @@ function jumpToCardInSession(card, flip = false) {
   let session = ensureSession();
   if (!session) session = startSession();
   session.endedAt = ''; session.exhaustedAt = '';
+  session.reviewCooling = false; reviewCooling = false;
+  explicitOpenCardId = card.id;
   let idx = session.queueIds.indexOf(card.id);
   if (idx < 0) {
     // Opening a card from Roles/Attention always works, whatever the
@@ -860,16 +863,63 @@ function renderSelfPanel(card) {
       ${record ? `<button type="button" id="btn-clear-self">${esc(t('today.clearSelf'))}</button>` : ''}
     </div>`;
 }
+function rotationInfo() {
+  // Rotation counts are Games only, whatever the session scope: cooling
+  // applies to Games, so counting Roles/Purposes as "waiting" would make
+  // e.g. "0 waiting · 20 cooling" impossible to interpret.
+  const memo = new Map();
+  const games = liveCards().filter((card) => isGameCard(card));
+  let waiting = 0;
+  const coolingInfos = [];
+  for (const card of games) {
+    const info = attentionInfo(card, new Date(), memo);
+    if (info.cooling) coolingInfos.push(info); else waiting++;
+  }
+  coolingInfos.sort((a, b) => a.nextEligibleKey.localeCompare(b.nextEligibleKey));
+  const nextReturnKey = coolingInfos[0]?.nextEligibleKey || '';
+  return { total: games.length, waiting, cooling: coolingInfos.length,
+    nextReturnKey,
+    nextReturnCount: nextReturnKey
+      ? coolingInfos.filter((i) => i.nextEligibleKey === nextReturnKey).length : 0 };
+}
+function rotationCounts() {
+  const { waiting, cooling } = rotationInfo();
+  return { waiting, cooling };
+}
+function isDoneCoolingState() {
+  const session = state?.session;
+  if (!session || reviewCooling || explicitOpenCardId) return false;
+  if (!['game', 'daily'].includes(session.scope)) return false;
+  const info = rotationInfo();
+  return info.total > 0 && info.waiting === 0 && info.cooling > 0;
+}
+function formatDateKey(key) {
+  if (!key) return '';
+  return new Intl.DateTimeFormat(localeCode,
+    { weekday: 'short', month: 'long', day: 'numeric' })
+    .format(new Date(key + 'T12:00:00'));
+}
 function renderTodaySummary(cards) {
   const session = ensureSession();
   const stats = sessionStats();
+  const doneCooling = isDoneCoolingState();
   const show = !!session && !reviewingSummary && !pendingAdvance &&
-    (!!session.endedAt || !!session.exhaustedAt);
+    (doneCooling || !!session.endedAt || !!session.exhaustedAt);
   $('today-summary').hidden = !show;
   if (!show) return;
-  $('today-summary-title').textContent = t(session.endedAt
-    ? 'session.endedTitle' : 'session.exhaustedTitle');
-  $('today-summary-body').textContent = t('session.summaryBody', {
+  const info = rotationInfo();
+  $('today-summary-title').textContent = doneCooling && !session.endedAt
+    ? t('session.doneTitle')
+    : t(session.endedAt ? 'session.endedTitle' : 'session.exhaustedTitle');
+  $('today-summary-body').textContent = doneCooling
+    ? t('session.doneBody', { cooling: info.cooling })
+    : t('session.summaryBody', { seen: stats.seen, rated: stats.rated,
+        skipped: stats.skipped, journals: stats.journals });
+  $('today-summary-next').hidden = !(doneCooling && info.nextReturnKey);
+  $('today-summary-next').textContent = doneCooling && info.nextReturnKey
+    ? t('session.doneNextReturn', { count: info.nextReturnCount,
+        date: formatDateKey(info.nextReturnKey), cooling: info.cooling }) : '';
+  $('today-summary-stats').textContent = t('session.summaryBody', {
     seen: stats.seen, rated: stats.rated, skipped: stats.skipped,
     journals: stats.journals });
   $('today-summary-average').textContent = stats.average == null
@@ -886,24 +936,23 @@ function renderTodaySummary(cards) {
     `<span class="muted small">${esc(t('today.summaryDistribution'))}</span>` +
     counts.map((count, value) =>
       `<span class="dist-item" title="${value}: ${count}"><span class="dist-bar" style="height:${Math.max(4, count / max * 34)}px"></span><small>${value}</small><strong>${count}</strong></span>`).join('');
+  // Done/cooling: no Resume/Go-again/New-session loop back into cards
+  // rated today. Reviewing cooling Games is an explicit opt-in, and
+  // End session remains available until the user actually ends.
+  $('btn-review-cooling').hidden = !(doneCooling && info.cooling > 0);
+  $('btn-end-session-summary').hidden = !!session.endedAt;
+  $('btn-continue-session').hidden = doneCooling;
+  $('btn-new-session').hidden = doneCooling;
+  $('btn-review-summary').hidden = doneCooling;
   $('btn-continue-session').textContent = t(session.endedAt
     ? 'session.resume' : 'session.goAgain');
-}
-
-function rotationCounts(cards = sessionScopeCards()) {
-  const memo = new Map();
-  let waiting = 0, cooling = 0;
-  for (const card of cards) {
-    if (attentionInfo(card, new Date(), memo).cooling) cooling++;
-    else waiting++;
-  }
-  return { waiting, cooling };
 }
 function sessionProgressText(stats) {
   const counts = rotationCounts();
   return t('session.progress', { rated: stats.rated, skipped: stats.skipped,
     journals: stats.journals }) + ' · ' +
-    t('session.rotationCounts', counts);
+    t('session.rotationCounts', counts) +
+    (reviewCooling ? ' · ' + t('session.reviewCoolingMode') : '');
 }
 function renderToday() {
   $('today-date').textContent = new Intl.DateTimeFormat(localeCode,
@@ -912,12 +961,12 @@ function renderToday() {
   const cards = sessionCards();
   $('session-order').value = sessionOrderMode();
   $('session-scope').value = sessionScopeMode();
-  const ended = !!(session?.endedAt || session?.exhaustedAt) && !reviewingSummary;
+  const ended = (!!(session?.endedAt || session?.exhaustedAt) || isDoneCoolingState()) && !reviewingSummary;
   $('today-empty').hidden = cards.length > 0 || ended;
   $('today-empty').textContent = state.cards.length
     ? t('session.emptyScope') : t('today.empty');
   $('today-stage').hidden = cards.length === 0 || ended;
-  $('btn-end-session').disabled = !session || ended;
+  $('btn-end-session').disabled = !session || !!session.endedAt;
   if (!cards.length || ended) {
     const stats = sessionStats();
     $('today-progress').textContent = session ? sessionProgressText(stats) : '';
@@ -967,9 +1016,23 @@ function setFlipped(v) {
 function move(delta) {
   if (pendingAdvance) cancelPendingAdvance();
   const cards = sessionCards();
-  if (cards.length <= 1) return;
-  const next = (currentIndex + delta + cards.length) % cards.length;
+  if (cards.length <= 1 || isDoneCoolingState()) return;
+  const memo = new Map();
+  let next = -1;
+  for (let step = 1; step <= cards.length; step++) {
+    const idx = (currentIndex + delta * step % cards.length + cards.length) % cards.length;
+    if (reviewCooling || !attentionInfo(cards[idx], new Date(), memo).cooling) {
+      next = idx; break;
+    }
+  }
+  if (next < 0 || next === currentIndex) {
+    // No waiting card to move to: stop at done, never cycle cooling.
+    explicitOpenCardId = '';
+    if (state.session) { state.session.queueIds = []; state.session.index = 0; }
+    currentIndex = 0; flipped = false; save(); renderToday(); return;
+  }
   if (editing) closeInlineEditor(true);
+  explicitOpenCardId = '';
   currentIndex = next; flipped = false; touchSession(); save(); renderToday();
 }
 /* Next card in this session not yet self-rated in the session, wrapping
@@ -986,6 +1049,13 @@ function nextUnratedIndex(cards, fromIndex, avoidSkipped = true) {
   for (let step = 1; step <= cards.length; step++) {
     ordered.push((fromIndex + step) % cards.length);
   }
+  if (reviewCooling) {
+    const candidates = ordered.filter((idx) => idx !== fromIndex &&
+      info(cards[idx]).cooling);
+    candidates.sort((a, b) => info(cards[a]).nextEligibleKey
+      .localeCompare(info(cards[b]).nextEligibleKey));
+    return candidates[0] ?? -1;
+  }
   const phases = [
     // 1) waiting, not rated this session/today, not skipped
     (idx) => !info(cards[idx]).cooling && !sessionRated.has(cards[idx].id) &&
@@ -993,18 +1063,13 @@ function nextUnratedIndex(cards, fromIndex, avoidSkipped = true) {
     // 2) waiting skipped cards come back after the others
     (idx) => !info(cards[idx]).cooling && !sessionRated.has(cards[idx].id) &&
       !day.selfRatings[cards[idx].id],
-    // 3) any other waiting card (e.g. journal-only update handled by cooling)
+    // 3) any other waiting card. Cooling cards are never an automatic
+    // fallback: waiting exhausted means the done/cooling state.
     (idx) => !info(cards[idx]).cooling && idx !== fromIndex,
-    // 4) waiting exhausted: cooling cards, soonest eligible first
-    (idx) => idx !== fromIndex,
   ];
   for (const phase of phases) {
     const candidates = ordered.filter(phase);
     if (!candidates.length) continue;
-    if (phase === phases[3]) {
-      candidates.sort((a, b) => info(cards[a]).nextEligibleKey
-        .localeCompare(info(cards[b]).nextEligibleKey));
-    }
     return candidates[0];
   }
   return -1;
@@ -1030,10 +1095,12 @@ function finishPendingAdvance() {
       if (!session.queueIds.includes(pending.targetId)) {
         session.queueIds.push(pending.targetId);
       }
+      explicitOpenCardId = '';
       currentIndex = Math.max(0, session.queueIds.indexOf(pending.targetId));
       flipped = false; touchSession(); save();
     } else if (session && pending.queueDone) {
       session.queueIds = session.queueIds.filter((id) => id !== pending.cardId);
+      explicitOpenCardId = '';
       session.exhaustedAt = new Date().toISOString(); touchSession(); save();
     }
   } finally {
@@ -1190,13 +1257,12 @@ async function saveSelfRating() {
   const cards = sessionCards();
   // Save & next is explicit: it always advances, even with no change
   // and even when tap-to-auto-advance is turned off.
-  let fallbackTarget = nextUnratedIndex(cards, currentIndex, true);
-  if (fallbackTarget < 0 && cards.length > 1) {
-    fallbackTarget = (currentIndex + 1) % cards.length;
-  }
+  const fallbackTarget = nextUnratedIndex(cards, currentIndex, true);
   const targetCard = fallbackTarget >= 0 && cards[fallbackTarget]?.id !== card.id
     ? cards[fallbackTarget] : null;
-  const queueDone = !targetCard && cards.length <= 1;
+  // No waiting target = done. Do not fall back to a cooling card rated
+  // today; explicit Review cooling is the only way back into them.
+  const queueDone = !targetCard;
   pendingAdvance = { cardId: card.id, targetId: targetCard?.id || '',
     queueDone, timer: null };
   $('today-self').dataset.sig = '';
@@ -1219,7 +1285,7 @@ async function clearSelfRating() {
   const session = ensureSession();
   if (session) {
     session.ratedIds = session.ratedIds.filter((id) => id !== card.id);
-    session.exhaustedAt = ''; touchSession();
+    session.exhaustedAt = ''; explicitOpenCardId = card.id; touchSession();
   }
   selfDrafts.delete(card.id);
   reviewingSummary = false;
@@ -1249,11 +1315,10 @@ async function skipToday() {
     onlySkipped = target >= 0;
   }
   if (target >= 0 && target !== currentIndex) {
+    explicitOpenCardId = '';
     currentIndex = target; flipped = false; touchSession(); save();
-  } else if (cards.length > 1) {
-    currentIndex = (currentIndex + 1) % cards.length;
-    flipped = false; touchSession(); save();
-  } else if (target === -1 && session) {
+  } else if (session) {
+    explicitOpenCardId = '';
     session.exhaustedAt = new Date().toISOString(); touchSession(); save();
   }
   renderToday();
@@ -1285,17 +1350,34 @@ async function endSession() {
   if (editing) closeInlineEditor(true);
   const session = ensureSession();
   if (!session) return;
+  session.reviewCooling = false; reviewCooling = false; explicitOpenCardId = '';
   session.endedAt = new Date().toISOString(); touchSession();
   reviewingSummary = false;
   await save(); renderToday();
   $('today-summary-title').focus();
 }
+async function reviewCoolingCards() {
+  if (pendingAdvance) cancelPendingAdvance();
+  if (editing) closeInlineEditor(true);
+  let session = ensureSession();
+  if (!session) session = startSession();
+  const cooling = coolingGameCards(session.scope);
+  if (!cooling.length) { renderToday(); return; }
+  session.endedAt = ''; session.exhaustedAt = '';
+  session.reviewCooling = true; reviewCooling = true;
+  explicitOpenCardId = ''; reviewingSummary = false;
+  session.queueIds = cooling.map((c) => c.id);
+  currentIndex = 0; session.index = 0; flipped = false;
+  touchSession(); save(); renderToday();
+  $('flip-card').focus();
+}
 async function resumeSession() {
   const session = ensureSession();
   if (!session) return;
+  if (isDoneCoolingState()) { renderToday(); return; }
   if (session.exhaustedAt && !session.endedAt) {
-    // Queue finished: go through again in a fresh session (same order/scope;
-    // random reshuffles). Today's self-ratings stay and can be updated.
+    // Queue finished but Games wait again (e.g. a new day): fresh queue.
+    // If none wait, isDoneCoolingState above keeps the done summary.
     startSession(session.order, session.scope);
     await save(); renderToday(); toast(t('session.started'));
     return;
@@ -2251,10 +2333,10 @@ function renderAttention() {
     btn.setAttribute('aria-pressed', String(btn.dataset.attentionFilter === filter));
   });
   const items = attentionItems(filter);
-  const cooling = items.filter((i) => i.cooling).length;
+  const rotation = rotationInfo();
   $('attention-summary').textContent = items.length
     ? t('attention.summary', { count: items.length,
-        waiting: items.length - cooling, cooling }) : '';
+        waiting: rotation.waiting, cooling: rotation.cooling }) : '';
   // No recent self-rating anywhere in this filter: explain provisional order.
   $('attention-nodata').hidden = !(items.length && items.every((i) => i.provisionalSelf));
   $('attention-empty').hidden = items.length > 0;
@@ -2923,6 +3005,8 @@ function wire() {
   });
   $('btn-restart-today').addEventListener('click', restartToday);
   $('btn-end-session').addEventListener('click', endSession);
+  $('btn-end-session-summary').addEventListener('click', endSession);
+  $('btn-review-cooling').addEventListener('click', reviewCoolingCards);
   $('btn-continue-session').addEventListener('click', resumeSession);
   $('btn-new-session').addEventListener('click', newSession);
   $('session-order').addEventListener('change', changeSessionSetting);

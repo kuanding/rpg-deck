@@ -147,9 +147,13 @@
     <div id="today-summary" class="panel today-summary" hidden>
         <h3 id="today-summary-title" tabindex="-1" data-i18n="today.summaryTitle">Today’s self-ratings</h3>
         <p id="today-summary-body" class="muted"></p>
+        <p id="today-summary-next" class="summary-average" hidden></p>
+        <p id="today-summary-stats" class="muted small"></p>
         <p id="today-summary-average" class="summary-average"></p>
         <div id="today-summary-distribution" class="summary-distribution" aria-label="Distribution"></div>
         <div class="row wrap">
+          <button id="btn-review-cooling" class="primary" data-i18n="session.reviewCooling" hidden>Review cooling cards</button>
+          <button id="btn-end-session-summary" data-i18n="session.end">End session</button>
           <button id="btn-continue-session" class="primary" data-i18n="session.resume">Resume session</button>
           <button id="btn-new-session" data-i18n="session.newSession">Start new session</button>
           <button id="btn-review-summary" data-i18n="today.review">Review cards</button>

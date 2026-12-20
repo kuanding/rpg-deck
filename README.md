@@ -31,9 +31,12 @@ browser**. No account, no server, no analytics, no build step.
   scope Games / All / Roles / Purposes / Daily only for review.
   **2-day rotation applies to Games:** every Game gets a turn — waiting
   Games come first, and a Game directly updated by self-rating or
-  journal rests for 2 calendar days, then returns (the default queue
-  holds only waiting Games; explicit orders/scopes put cooling Games
-  at the end, and opening any card directly always works). Purpose/Role
+  journal rests for 2 calendar days, then returns (normal queues hold
+  only waiting Games in every order/scope; when no Games wait, Today
+  shows a done/cooling summary with the next return date/count and
+  session stats instead of repeating cards rated today. **Review
+  cooling cards** is an explicit opt-in, and opening any card directly
+  from Roles/Attention/Deck always works for editing). Purpose/Role
   cards are not in the default rating queue and never cool down; opening
   one shows its **derived score** (mean-of-means from its Games) plus an
   optional **reflection journal** instead of rating buttons. Legacy
@@ -42,8 +45,10 @@ browser**. No account, no server, no analytics, no build step.
   (tap / Space to flip, swipe or ← → to move), self-rate
   **“How did I live this today?”** (0–9) with an optional journal,
   **Skip** freely, **End session** any time for a summary, then
-  **Resume**, **Go through again**, start a **new session**, or review.
-  **Save & next always advances** to the next waiting card with Undo,
+  **Resume** or start a **new session** when Games wait; in the
+  done/cooling state, **Review cooling cards** or **End session**.
+  **Save & next advances** to the next waiting Game with Undo, or stops
+  at the done summary when none wait,
   even with no change; tapping a rating number also advances after a
   brief pause (toggle that tap behaviour in Settings → Today). **Click any text** on the card (or ✎ Edit / `E`)
   to edit inline with live preview and autosave; clicking empty space
@@ -581,3 +586,26 @@ MIT — do what you like with it.
   `rpg-deck-v3-4-0`. Regression tests:
   `tests/games-default-regression.mjs` and updated
   `tests/rotation-regression.mjs`.
+
+## Version 3.4.1 changes
+
+- **Done/cooling state instead of repeating rated-today Games**: when
+  no Games are waiting (e.g. 16 rated today, 0 waiting, 20 Games
+  cooling), Today no longer auto-presents a cooling Game. It shows
+  "All Games are resting", the next return date and how many Games
+  return then, session summary/average/distribution, **Review cooling
+  cards** (explicit opt-in only) and **End session**. Resume /
+  Go-through-again / New-session loop buttons are hidden in this state.
+- Auto-advance, Save & next, Next/Prev and Skip stop at the done state
+  and never cycle cooling Games unless review mode was explicitly
+  chosen. Explicitly opening a cooling Game from Roles/Attention/Deck
+  still allows editing/rating it; saving then returns to done.
+- Rotation counts are labelled Games only ("0 Games waiting · 20 Games
+  cooling down") in Today progress and the Attention summary, so the
+  cooling count is unambiguous whatever the session scope/filter.
+- New strings localized in en / zh-TW / ja / ko / th; service-worker
+  cache `rpg-deck-v3-4-1`. Regression test
+  `tests/done-cooling-regression.mjs` reproduces the screenshot state
+  (16 rated today, 4 updated yesterday, waiting 0 / cooling 20) and
+  asserts done summary, next-return date/count, Next/Skip not cycling,
+  explicit review opt-in, explicit open/edit, and End session.
