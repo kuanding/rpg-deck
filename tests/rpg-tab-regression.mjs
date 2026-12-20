@@ -1,5 +1,5 @@
-// Regression: Roles/Attention/Deck merged into one RPG tab (v3.9.0).
-// Tabs Today/RPG/Print/Settings; RPG panels Structure/Attention/Cards;
+// Regression: RPG tab has Role/Purpose/Game card views (v3.10.0).
+// Tabs Today/RPG/Print/Settings; sub-tabs Role/Purpose/Game;
 // legacy view/settings names migrate; archived/unattached preserved.
 // Run: node tests/rpg-tab-regression.mjs
 import fs from 'node:fs';
@@ -33,37 +33,45 @@ const driver=`
   const cards=[mk('r1','Role One','Role'),mk('p1','Purpose One','Purpose',{roleIds:['r1']},false,'difference'),
     mk('g1','Game One','Game',{purposeIds:['p1']}),mk('loose','Loose Game','Game'),
     mk('arch','Archived Game','Game',{},true)];
-  // Legacy panel names in settings migrate; schema 12.
-  for (const [legacy,want] of [['roles','structure'],['attention','attention'],['deck','cards'],['all','cards']]) {
+  // Legacy panel names in settings migrate; schema 13.
+  for (const [legacy,want] of [['roles','role'],['structure','role'],['attention','game'],['deck','role'],['cards','role'],['all','role'],['purpose','purpose'],['game','game']]) {
     const s=normalizeState({cards,onboarded:true,settings:{rpgMode:legacy,gamesDefaultV34:true}});
-    if (s.schemaVersion!==12 || s.settings.rpgMode!==want)
+    if (s.schemaVersion!==13 || s.settings.rpgMode!==want)
       throw new Error('migration '+legacy+' -> '+s.settings.rpgMode);
   }
   state=normalizeState({cards,onboarded:true,settings:{gamesDefaultV34:true}});
   selectedRoleId='r1'; selectedPurposeId='p1';
-  // Structure: hierarchy, why matters, journal, last-update meta.
-  setRpgMode('structure',false); renderRpg();
-  if (document.getElementById('role-detail').hidden) throw new Error('structure hidden');
-  if (!document.getElementById('rpg-attention-panel').hidden) throw new Error('attention panel visible');
+  const filtered=normalizeState({cards,onboarded:true,settings:{rpgMode:'attention',attentionFilter:'purpose',gamesDefaultV34:true}});
+  if (filtered.settings.rpgMode!=='purpose') throw new Error('attention filter migration');
+  // Role view: hierarchy, why matters, journal, last-update meta.
+  setRpgMode('role',false); renderRpg();
+  if (document.getElementById('role-detail').hidden) throw new Error('role view hidden');
+  if (!document.getElementById('rpg-purpose-panel').hidden) throw new Error('purpose panel visible');
   const detail=document.getElementById('role-detail').innerHTML;
   if (!detail.includes('difference') || !detail.includes('Game One') || !detail.includes('reflection'))
-    throw new Error('structure detail incomplete');
+    throw new Error('role detail incomplete');
   if (!document.getElementById('role-chips').innerHTML.includes('Role One'))
     throw new Error('left roles missing');
-  // Attention panel: oldest-first list + self-rate row preserved.
-  showView('attention'); // legacy destination
-  if (rpgMode!=='attention' || document.getElementById('view-rpg').hidden)
-    throw new Error('legacy attention did not open RPG attention');
-  if (!document.getElementById('attention-list').innerHTML.includes('data-attention-self-rate'))
-    throw new Error('attention self-rate missing');
-  // Cards panel: archived restore + unattached badge preserved.
-  showView('deck'); // legacy destination
-  if (rpgMode!=='cards') throw new Error('legacy deck did not open RPG cards');
-  const deck=document.getElementById('deck-list').innerHTML;
-  if (!deck.includes('data-act="restore"') || !deck.includes('Unattached') || !deck.includes('Archived'))
-    throw new Error('cards archived/unattached incomplete');
+  // Purpose view: why matters, linked Role/Game chips, journal.
+  setRpgMode('purpose',false); renderRpg();
+  const purposes=document.getElementById('purpose-list').innerHTML;
+  if (!purposes.includes('difference') || !purposes.includes('data-kind="role"') ||
+      !purposes.includes('data-kind="game"') || !purposes.includes('reflection'))
+    throw new Error('purpose view incomplete');
+  // Game view via legacy attention: self-rate, linked Purpose,
+  // archived restore + unattached badge.
+  showView('attention');
+  if (rpgMode!=='game' || document.getElementById('view-rpg').hidden)
+    throw new Error('legacy attention did not open Game cards');
+  const games=document.getElementById('game-list').innerHTML;
+  if (!games.includes('data-attention-self-rate') || !games.includes('data-kind="purpose"') ||
+      !games.includes('data-type-act="restore"') || !games.includes('Unattached') ||
+      !games.includes('Archived') || !games.includes('Waiting'))
+    throw new Error('game view incomplete');
+  showView('deck');
+  if (rpgMode!=='role') throw new Error('legacy deck did not open Role cards');
   showView('roles');
-  if (rpgMode!=='structure') throw new Error('legacy roles did not open structure');
+  if (rpgMode!=='role') throw new Error('legacy roles did not open Role cards');
   console.log('rpg-tab regression: PASS');
 })().catch(e=>{console.error(e);process.exit(1);});
 `;
@@ -73,7 +81,7 @@ if (tabs.join(',')!=='today,rpg,print,settings') { console.error('tabs '+tabs); 
 for (const gone of ['view-roles','view-attention','view-deck','data-view="roles"','data-view="attention"','data-view="deck"']) {
   if (html.includes(gone) || source.includes(gone)) { console.error('still contains '+gone); process.exit(1); }
 }
-for (const need of ['data-rpg-mode="structure"','data-rpg-mode="attention"','data-rpg-mode="cards"','id="rpg-attention-panel"','id="rpg-cards-panel"']) {
+for (const need of ['data-rpg-mode="role"','data-rpg-mode="purpose"','data-rpg-mode="game"','id="rpg-purpose-panel"','id="rpg-game-panel"']) {
   if (!html.includes(need)) { console.error('missing '+need); process.exit(1); }
 }
 let firstKeys=null;
@@ -81,8 +89,8 @@ for (const code of ['en','zh-TW','ja','ko','th']) {
   const d=JSON.parse(fs.readFileSync(root+`locales/${code}.json`,'utf8'));
   const keys=Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys=keys; else if (keys!==firstKeys) { console.error(code+' locale parity'); process.exit(1); }
-  for (const k of ['nav.rpg','rpg.modeStructure','rpg.modeAttention','rpg.modeCards','guide.rpg.title','attention.waiting','deck.restore','deck.unattached'])
+  for (const k of ['nav.rpg','rpg.modeRole','rpg.modePurpose','rpg.modeGame','guide.rpg.title','attention.waiting','deck.restore','deck.unattached'])
     if (!(k in d)) { console.error(code+' missing '+k); process.exit(1); }
-  for (const k of ['nav.roles','nav.attention','nav.deck','guide.roles.title','guide.attention.title'])
+  for (const k of ['nav.roles','nav.attention','nav.deck','guide.roles.title','guide.attention.title','rpg.modeStructure','rpg.modeAttention','rpg.modeCards'])
     if (k in d) { console.error(code+' still has '+k); process.exit(1); }
 }

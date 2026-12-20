@@ -56,7 +56,7 @@ vm.createContext(context);
 const driver = `
 ;(async () => {
   locale = ${JSON.stringify(en)}; localeCode = 'en'; allLocales = { en: locale };
-  // Old backup without whyMatters migrates to empty string, schema 12.
+  // Old backup without whyMatters migrates to empty string, schema 13.
   state = normalizeState({ schemaVersion: 8, onboarded: true, cards: [
     { id:'p', order:0, active:true, sourceLocale:'en',
       texts:{en:{title:'Purpose',category:'Purpose',front:'front',back:'',obstacle:'',ifThen:''}},
@@ -65,7 +65,7 @@ const driver = `
       texts:{en:{title:'Game',category:'Game',front:'',back:'',obstacle:'',ifThen:''}},
       links:{roleIds:[],purposeIds:['p']}, journal:[] },
   ], checkins:{}, settings:{gamesDefaultV34:true} });
-  if (state.schemaVersion !== 12) throw new Error('schema');
+  if (state.schemaVersion !== 13) throw new Error('schema');
   if (cardById('p').whyMatters !== '') throw new Error('old migration');
   // Dedicated field commits, syncs legacy mirror, survives export-shaped JSON.
   commitCardText(cardById('p'), { ...displayText(cardById('p')).fields,
@@ -80,9 +80,9 @@ const driver = `
     throw new Error('today purpose face');
   renderCardFace(cardById('g'));
   if (!$('card-why-wrap').hidden) throw new Error('game should hide why');
-  // Deck, hierarchy row/detail and print front include escaped text + label.
+  // Purpose view, hierarchy row/detail and print front include escaped text + label.
   renderDeck();
-  if (!$('deck-list').innerHTML.includes('讓家人更安心 &lt;not html&gt;')) throw new Error('deck');
+  if (!$('purpose-list').innerHTML.includes('讓家人更安心 &lt;not html&gt;')) throw new Error('purpose view');
   const row = hierarchyRow(cardById('p'), 'select-purpose');
   if (!row.includes('Why this matters') || !row.includes('&lt;not html&gt;')) throw new Error('hierarchy row');
   const print = printCardHtml(cardById('p'), 'front');

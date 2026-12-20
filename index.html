@@ -163,7 +163,7 @@
         <h2 data-i18n="rpg.title">RPG</h2>
         <p id="roles-summary" class="muted" aria-live="polite"></p>
       </div>
-      <label class="roles-sort-wrap"><span data-i18n="roles.sort">Sort roles</span>
+      <label class="roles-sort-wrap" id="roles-sort-wrap"><span data-i18n="roles.sort">Sort roles</span>
         <select id="roles-sort">
           <option value="attention" data-i18n="roles.sortAttention">Needs attention</option>
           <option value="self-asc" data-i18n="roles.sortSelfAsc">Self-rating: low → high</option>
@@ -173,16 +173,17 @@
       </label>
       <div class="row wrap rpg-add-actions">
         <button id="btn-add-role" class="primary" data-tip="tip.addRole" data-i18n="roles.add">+ Add role</button>
-        <button id="btn-add-card" data-tip="tip.addCard" data-i18n="deck.add">+ Add card</button>
+        <button id="btn-add-purpose" data-i18n="hierarchy.addPurpose" hidden>+ Add purpose</button>
+        <button id="btn-add-game" data-i18n="hierarchy.addGame" hidden>+ Add game</button>
       </div>
     </div>
-    <div class="roles-layout">
-      <aside class="roles-left">
-        <div class="roles-mode rpg-mode row" role="group" aria-label="RPG view">
-          <button data-rpg-mode="structure" aria-pressed="true" data-i18n="rpg.modeStructure">Structure</button>
-          <button data-rpg-mode="attention" aria-pressed="false" data-i18n="rpg.modeAttention">Attention</button>
-          <button data-rpg-mode="cards" aria-pressed="false" data-i18n="rpg.modeCards">Cards</button>
-        </div>
+    <div class="rpg-mode row" role="tablist" aria-label="RPG card views">
+      <button data-rpg-mode="role" role="tab" aria-pressed="true" data-i18n="rpg.modeRole">Role</button>
+      <button data-rpg-mode="purpose" role="tab" aria-pressed="false" data-i18n="rpg.modePurpose">Purpose</button>
+      <button data-rpg-mode="game" role="tab" aria-pressed="false" data-i18n="rpg.modeGame">Game</button>
+    </div>
+    <div class="roles-layout" id="rpg-layout">
+      <aside class="roles-left" id="roles-left">
         <div class="hierarchy-tools row">
           <button id="btn-role-prev" data-tip="tip.rolePrev" data-i18n="hierarchy.prevRole">← Role</button>
           <button id="btn-role-next" data-tip="tip.roleNext" data-i18n="hierarchy.nextRole">Role →</button>
@@ -190,42 +191,23 @@
         <div id="role-chips" class="role-chips" role="group" aria-label="Roles"></div>
         <p id="roles-empty" class="panel" hidden data-i18n="roles.empty">No Role cards yet.</p>
         <p class="muted small roles-hint" data-i18n="roles.hint"></p>
+        <div id="archived-roles"></div>
       </aside>
       <div class="roles-right">
         <div id="role-detail"></div>
-        <div id="rpg-attention-panel" class="rpg-panel" hidden>
-    <div class="row between wrap attention-head">
-      <div>
-        <h3 data-i18n="attention.title">Needs attention</h3>
-        <p class="muted attention-body" data-i18n="attention.body"></p>
-      </div>
-      <button id="btn-attention-formula" data-tip="tip.attentionFormula" aria-expanded="false"
-        aria-controls="attention-formula" data-i18n="attention.formulaButton">How is this sorted?</button>
-    </div>
-    <div id="attention-formula" class="panel attention-formula" hidden>
-      <p data-i18n="attention.formula"></p>
-      <p class="muted" data-i18n="attention.formulaNote"></p>
-    </div>
-    <div class="attention-toolbar">
-      <div class="attention-filters" role="group" aria-label="Attention filter">
-        <button data-attention-filter="all" aria-pressed="false" data-i18n="attention.filterAll">All</button>
-        <button data-attention-filter="role" aria-pressed="false" data-i18n="attention.filterRoles">Roles</button>
-        <button data-attention-filter="purpose" aria-pressed="false" data-i18n="attention.filterPurposes">Purposes</button>
-        <button data-attention-filter="game" aria-pressed="true" data-i18n="attention.filterGames">Games</button>
-      </div>
-      <p id="attention-summary" class="muted" aria-live="polite"></p>
-    </div>
-    <p id="attention-nodata" class="panel attention-nodata" hidden data-i18n="attention.noSelfData"></p>
-    <ol id="attention-list" class="attention-list"></ol>
-    <p id="attention-empty" class="panel" hidden data-i18n="attention.empty"></p>
+        <div id="rpg-purpose-panel" class="rpg-panel" hidden>
+          <h3 data-i18n="rpg.purposeCards">Purpose cards</h3>
+          <p class="muted" data-i18n="rpg.purposeBody"></p>
+          <p id="purpose-summary" class="muted" aria-live="polite"></p>
+          <ol id="purpose-list" class="attention-list type-card-list"></ol>
+          <p id="purpose-empty" class="panel" hidden data-i18n="rpg.noPurposes">No Purpose cards yet.</p>
         </div>
-        <div id="rpg-cards-panel" class="rpg-panel" hidden>
-    <div class="row between wrap">
-      <h3 data-i18n="deck.title">Your cards</h3>
-    </div>
-    <p class="muted" data-i18n="deck.body">Cards read in Role → Purpose → Game hierarchy, archived last; there is no manual moving. All live Games rotate; archived cards stay out until restored.</p>
-    <ol id="deck-list" class="deck-list"></ol>
-    <p id="deck-empty" class="panel" hidden data-i18n="deck.empty">No cards yet.</p>
+        <div id="rpg-game-panel" class="rpg-panel" hidden>
+          <h3 data-i18n="rpg.gameCards">Game cards</h3>
+          <p class="muted" data-i18n="rpg.gameBody"></p>
+          <p id="game-summary" class="muted" aria-live="polite"></p>
+          <ol id="game-list" class="attention-list type-card-list"></ol>
+          <p id="game-empty" class="panel" hidden data-i18n="rpg.noGames">No Game cards yet.</p>
         </div>
       </div>
     </div>
@@ -316,7 +298,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.9.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.10.0</p>
   </section>
 </main>
 

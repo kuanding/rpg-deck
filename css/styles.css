@@ -813,3 +813,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
   .deck-actions button{flex:1}
 }
 @media print{.rpg-mode,.rpg-add-actions{display:none !important}}
+
+/* v3.10: RPG sub-tabs view Role / Purpose / Game cards */
+.rpg-mode{margin:0 0 10px}
+.roles-layout.single-column{grid-template-columns:minmax(0,1fr)}
+.type-links{margin:8px 0;line-height:2}
+.type-links .role-chip{margin:0 4px 4px 0}
+.type-card-list{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+#archived-roles h4{margin:14px 0 8px}
+@media (min-height:620px){
+  #view-rpg{grid-template-rows:auto auto minmax(0,1fr)}
+}
+@media (min-height:620px) and (min-width:1150px){
+  .type-card-list{grid-template-columns:1fr 1fr;align-content:start}
+}

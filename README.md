@@ -62,61 +62,33 @@ browser**. No account, no server, no analytics, no build step.
   heights; long lists scroll inside their panels, the card editor is a
   drawer, and short viewports / large text / zoom fall back to normal
   page scrolling instead of clipping.
-- **RPG tab — Roles / Structure** — every Role card in one list with its Purposes counter
-  (n/4), derived self-rating and attention score, **sorted by Needs
-  Attention** by default. Sort instead by self-rating low → high,
-  journal quietest first, or name (remembered, in backups). Any role
-  opens in Today.
-- **RPG Structure panel** — full-width left/right on tablet/desktop: the left
-  column holds the Structure / Attention / Cards panel toggle, ← Role / Role → and the role list; the
-  right column shows the selected role, its purposes/games and journal
-  (purposes/games sit side by side on wide screens). The header is one
-  line — title + Roles n/8 count, sort, Add role (no search box: there
-  are at most 8 roles). Mobile stacks compactly with the detail
-  scrolling below the role chips. Toggle
-  between **Roles** (chips or ← Role / Role →),
-  see the **Purposes attached to the selected role** (max 4), then tap a
-  purpose to see its **Games** (max 2), with breadcrumb + back
-  navigation, counters at each level, and over-limit flags.
-  Links are explicit and many-to-many within the limits: tick/untick in
-  the card editor or inline editor (full parents are disabled), or use
-  Attach on the unattached lists. Older backups migrate automatically;
-  links survive export/import, including merge imports.
+- **RPG tab — Role / Purpose / Game card views** — three sub-tabs view
+  the three card types. **Role** lists every Role (max 8) on the left
+  with Purposes counter (n/4), derived score and last update; the right
+  side shows the selected Role, its Purposes (max 4), then a Purpose's
+  Games (max 2), with breadcrumb/back, counters, over-limit flags,
+  journal/reflection, and archived Roles/other cards below the list.
+  Sort Roles by last-update attention (default), self-rating low → high,
+  journal quietest first, or name.
+- **Purpose view** — every Purpose card, oldest update first, with
+  “Why this matters / difference I want to make”, derived score,
+  last update, linked Role and Game chips (click to switch to that
+  card's view), journal, edit, archive/restore, unattached and archived
+  badges. Add Purpose from the header; links are many-to-many within
+  the 4-per-Role and 2-per-Purpose limits.
+- **Game view** — every Game card, oldest update first, with self
+  score, last update, **waiting/cooling** state (updated Games rest 2
+  calendar days), linked Purpose chips, direct 0–9 self-rating in the
+  row, journal, edit, archive/restore, unattached and archived badges.
+  Updating a Game moves it to the bottom immediately. The ordering
+  score only breaks last-update ties: (9 − recent self-rating average)
+  + journal-staleness bonus; Purpose/Role scores derive mean-of-means
+  from Games.
 - **Journal** — every Role, Purpose and Game card keeps its own dated
-  journal (date + text only). Quick-add below today's card, in the
-  RPG Structure drill-down, Attention rows and the card editor; multiple
-  entries, edit / delete, count badges, latest-entry preview, search.
-  Journal text is shown exactly as written, in every UI language.
-- **RPG Attention panel** — sorted by **last update date/time ascending**
-  (never-updated first, then oldest), **no labels, tags or pins to
-  maintain**, **Games by default** (All / Roles / Purposes filters
-  remain). Self-rating, journal, or editing a card stamps its update
-  time and moves it to the **bottom immediately**; each row shows the
-  update date and time. The attention score only breaks ties:
-  score = **(9 − average self-rating over the last 30 days, up
-  to the 7 most recent) + journal bonus**, where journal bonus =
-  min(days since latest journal / 30, 2), never journaled = 2.
-  Purpose/Role self-rating is **derived mean-of-means from Games only**
-  (legacy direct parent ratings preserved, unused), and their journal
-  recency counts descendants, so Role/Purpose and Games are
-  never pinned provisional just because self-rating is collected on
-  Games. With no recent self-rating the score is
-  provisional — midpoint assumption **4.5 + journal bonus**, flagged
-  “needs first self-rating” — so a genuinely neglected no-data card
-  outranks a scored card near 0 (lived well, journaled today), while a
-  known low self-rating still outranks the unknown. Any Game can be
-  **self-rated 0–9 directly in its Attention row**. Every row shows the
-  transparent breakdown.
-- **RPG Cards panel** — create, edit, delete and archive cards, listed in
-  **Role → Purpose → Game hierarchy** (each Role followed by its
-  Purposes and their Games, then unattached cards), **archived last**,
-  with **Edit only** — no move up/down arrows and no manual ordering:
-  title,
-  category, a Purpose-only “Why this matters / difference I want to
-  make” field, front prompt, back (evidence / next step), obstacle and
-  an if–then plan. All live Games rotate; archived cards are hidden
-  from sessions/hierarchy/Attention/print and do not count toward
-  limits, but stay in RPG Cards and can be restored.
+  journal (date + text only), with quick-add in Today, the Role
+  drill-down, Purpose/Game rows and the card editor; multiple entries,
+  edit/delete, count badges, latest preview and search. Journal text
+  is shown exactly as written in every UI language.
 - **Print** — A4 wallet cards 85 × 55 mm (8/page), notebook inserts
   92 × 135 mm (4/page), or large cards 98 × 141 mm (4/page),
   all live cards or Games only, front-only or double-sided (backs
@@ -718,3 +690,26 @@ MIT — do what you like with it.
   `tests/rpg-tab-regression.mjs` covers the four tabs, three panels,
   legacy migration, hierarchy/why/journal, Attention self-rating, and
   archived/unattached Cards.
+
+## Version 3.10.0 changes
+
+- **Corrected RPG sub-tabs: Role / Purpose / Game card views.** The
+  Structure / Attention / Cards modes are replaced by three views of
+  the card types themselves. Role keeps the left list + hierarchy
+  detail; Purpose lists all Purpose cards with Why this matters,
+  derived score, last update, linked Role/Game chips, journal and
+  archive/restore; Game lists all Game cards oldest-update-first with
+  waiting/cooling, linked Purpose chips, direct self-rating, journal
+  and archive/restore. Unattached and archived cards stay visible in
+  their type view; archived Roles and other-category cards sit under
+  the Role list. Add Role/Purpose/Game is contextual per view, within
+  the 8 / 4 / 2 limits.
+- Today rating queue and last-update sorting are unchanged. Legacy
+  Structure/Cards settings open Role; legacy Attention opens the card
+  type its filter was showing (Games by default). Schema 13;
+  `settings.rpgMode` is `role` / `purpose` / `game` in backups.
+- Guide, strings and tooltips updated in en / zh-TW / ja / ko / th
+  (328 keys each); service-worker cache `rpg-deck-v3-10-0`.
+  `tests/rpg-tab-regression.mjs` covers the three card views, legacy
+  migration, linked chips, why/journal, Game self-rating and
+  archived/unattached visibility; all regressions pass.

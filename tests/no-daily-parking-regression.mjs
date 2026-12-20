@@ -39,11 +39,11 @@ const driver=`
   ];
   // Legacy field preserved exactly.
   if (cards[0].active!==false || cards[1].active!==true) throw new Error('legacy active not preserved');
-  // Legacy Daily-only settings + session migrate to Games; schema 12.
+  // Legacy Daily-only settings + session migrate to Games; schema 13.
   const legacy=normalizeState({cards, onboarded:true,
     settings:{sessionScope:'daily',gamesDefaultV34:true},
     session:{order:'attention',scope:'daily',queueIds:['g-off','g-on'],index:0}});
-  if (legacy.schemaVersion!==12) throw new Error('schema '+legacy.schemaVersion);
+  if (legacy.schemaVersion!==13) throw new Error('schema '+legacy.schemaVersion);
   if (legacy.settings.sessionScope!=='game') throw new Error('settings scope '+legacy.settings.sessionScope);
   if (legacy.session?.scope!=='game') throw new Error('session scope '+legacy.session?.scope);
   if (SESSION_SCOPES.includes('daily')) throw new Error('daily scope still offered');
@@ -62,14 +62,14 @@ const driver=`
   document.getElementById('print-scope').value='game';
   printIds=printCards().map(c=>c.id).sort().join(',');
   if (printIds!=='g-off,g-on') throw new Error('print games '+printIds);
-  // No daily/parking badges in Deck / Roles / Attention rendering.
+  // No daily/parking badges in Purpose / Role / Game rendering.
   renderDeck(); renderRoles(); renderAttention();
-  const rendered=document.getElementById('deck-list').innerHTML
+  const rendered=document.getElementById('purpose-list').innerHTML
     + document.getElementById('role-detail').innerHTML
-    + document.getElementById('attention-list').innerHTML;
+    + document.getElementById('game-list').innerHTML;
   if (/parking|>daily<|>parking</i.test(rendered)) throw new Error('daily/parking badge rendered');
-  if (!document.getElementById('deck-list').innerHTML.includes('Archived'))
-    throw new Error('archived badge missing in Deck');
+  if (!document.getElementById('game-list').innerHTML.includes('Archived'))
+    throw new Error('archived badge missing in Game view');
   console.log('no-daily-parking regression: PASS');
 })().catch(e=>{console.error(e);process.exit(1);});
 `;
@@ -88,4 +88,4 @@ for (const code of ['en','zh-TW','ja','ko','th']) {
     console.error(code + ' template still carries active'); process.exit(1);
   }
 }
-if (!source.includes('schemaVersion: 12')) { console.error('export schema not 12'); process.exit(1); }
+if (!source.includes('schemaVersion: 13')) { console.error('export schema not 13'); process.exit(1); }

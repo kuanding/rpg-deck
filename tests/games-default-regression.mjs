@@ -76,7 +76,7 @@ const driver = `
     session:{id:'s',order:'attention',scope:'all',queueIds:['r','p','g1','g2'],index:0,seenIds:[],ratedIds:[],skippedIds:[],journalEntryIds:[]}});
   if(state.settings.sessionScope!=='game'||state.session.scope!=='game') throw new Error('migration scope');
   if(state.session.queueIds.join(',')!=='g1,g2') throw new Error('migration queue '+state.session.queueIds);
-  if(state.schemaVersion!==12) throw new Error('schema');
+  if(state.schemaVersion!==13) throw new Error('schema');
   // Explicit All after marker is preserved.
   const explicit=normalizeState({cards:rawCards,checkins,onboarded:true,
     settings:{sessionScope:'all',gamesDefaultV34:true}});
