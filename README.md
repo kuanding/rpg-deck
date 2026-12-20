@@ -36,11 +36,15 @@ browser**. No account, no server, no analytics, no build step.
   Settings → Today). **Click any text** on the card (or ✎ Edit / `E`)
   to edit inline with live preview and autosave; clicking empty space
   flips. A guided tour explains this; replay it from Settings → Help.
-- **Viewport-fit UI** — on ordinary phone/tablet/desktop heights the page
-  itself does not scroll: card + self-rating/journal controls on one
-  screen, journal history in a collapsible sheet, card editor as a
-  drawer, long lists scroll only inside their panels. Short viewports,
-  large text and zoom fall back to normal page scrolling.
+- **Viewport-fit, left/right UI** — on tablet/desktop the card sits on
+  the **left** and self-rating, actions and journal form a **right-hand
+  column**; on mobile the card fills the space above a **one-line action
+  bar** (Prev / Flip / Edit / Skip / Next), a **one-line 0–9 self-rating
+  row**, and collapsible journal sections, so nothing primary is buried
+  in a tall bottom stack. The page itself does not scroll on ordinary
+  heights; long lists scroll inside their panels, the card editor is a
+  drawer, and short viewports / large text / zoom fall back to normal
+  page scrolling instead of clipping.
 - **Roles** — every Role card in one list with its Purposes counter
   (n/4), recent self-rating and attention score, **sorted by Needs
   Attention** by default. Sort instead by self-rating low → high,
@@ -417,3 +421,19 @@ MIT — do what you like with it.
 - Roles sort options are now Needs Attention / self-rating low→high /
   journal quietest / name / manual. Guide, tooltips and all strings
   updated in the five languages; service-worker cache `rpg-deck-v3-0-0`.
+
+
+## Version 3.1.0 changes
+
+- **Left/right Today layout**: tablet/desktop show the card on the left
+  with self-rating, the action bar and journal history in a right-hand
+  column (journal opens inline in that column, not as a bottom sheet).
+- **One-line mobile bars**: session controls (order / scope / End), the
+  Prev / Flip / Edit / Skip / Next action bar, the 0–9 self-rating row
+  and Save/Clear are each a single thumb-reachable line; the optional
+  journal text area is collapsible (open by default on wider screens or
+  when today's entry already has text). Attention-row self-rating and
+  action rows get the same one-line treatment.
+- No data-model change (schema stays 7); limits 8/4/2, no importance
+  rating, and UI-only translation are unchanged. Service-worker cache
+  `rpg-deck-v3-1-0`.

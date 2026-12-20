@@ -572,3 +572,114 @@ body.guide-open .app-header{z-index:71}
 button:disabled{opacity:.45;cursor:not-allowed}
 .link-option input:disabled + span{opacity:.5}
 @media (forced-colors:active){.badge.over-limit{border:1px solid CanvasText}}
+
+/* ---------- v3.1: left/right layout, one-line mobile bars ----------
+   Desktop/tablet: card on the left; self-rating, actions and journal
+   stacked in a right-hand column. Mobile: card fills the space, then
+   one-line action bar, one-line 0-9 rating row, collapsible journal.
+   Nothing primary is buried in a tall bottom stack. */
+.self-journal-details summary{
+  min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;
+}
+.self-journal-details .self-journal-label{margin-top:2px}
+.today-actions{flex-wrap:nowrap}
+.today-actions button{
+  flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.self-actions{flex-wrap:nowrap}
+.self-actions button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+@media (min-height:620px){
+  /* Mobile / narrow: compact one-line bars under a flexible card. */
+  .today-head{gap:4px}
+  .today-head h2{font-size:1.05rem}
+  #today-progress{font-size:.85rem;margin:0}
+  .session-controls{flex-wrap:nowrap;gap:6px}
+  .session-controls label{flex:1 1 0;min-width:0}
+  .session-controls label>span{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);
+  }
+  .session-controls select{min-height:44px;padding:6px 8px}
+  .session-controls button{flex:0 0 auto;min-height:44px;padding:6px 12px;white-space:nowrap}
+  #today-stage{grid-template-rows:minmax(0,1fr) auto auto auto;gap:6px}
+  .today-actions{width:100%;margin:0}
+  .today-actions button{min-height:48px;padding:6px 2px;font-size:.86rem}
+  .today-self{width:100%;margin:0;padding:8px 12px 10px}
+  .self-head{align-items:center}
+  .self-head h3{font-size:1rem}
+  .self-state{display:none}
+  .self-scale{display:none}
+  .self-rating-row{gap:4px;margin-top:6px}
+  .self-rating-btn{min-height:48px;padding:4px 0}
+  .self-journal-details summary{min-height:44px}
+  .self-journal-label textarea{height:52px;min-height:44px}
+  .self-actions{margin-top:6px}
+  .self-actions button{min-height:48px}
+  .today-journal-details{width:100%;margin:0}
+  .today-journal-details summary{min-height:44px}
+}
+@media (min-height:620px) and (min-width:700px){
+  /* Tablet/desktop: left card, right controls column. */
+  main,.brand,.tabs{max-width:1040px}
+  .today-head{grid-template-columns:minmax(170px,.8fr) minmax(0,1.4fr)}
+  .session-controls label>span{
+    position:static;width:auto;height:auto;overflow:visible;clip:auto;
+  }
+  #today-stage{
+    grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);
+    grid-template-rows:auto auto minmax(0,1fr);
+    grid-template-areas:"card self" "card actions" "card journal";
+    column-gap:14px;align-items:start;
+  }
+  .today-main{grid-area:card;height:100%}
+  .today-self{grid-area:self;width:100%;max-height:none;overflow:visible}
+  .today-actions{grid-area:actions;width:100%}
+  .today-actions button{font-size:.82rem}
+  .today-journal-details{
+    grid-area:journal;width:100%;align-self:start;max-height:100%;overflow:auto;
+  }
+  .today-journal-details[open] #today-journal{
+    position:static;max-height:36dvh;overflow:auto;
+    border:0;box-shadow:none;padding:0;
+  }
+  .self-head p{display:block}
+  .self-scale{display:flex}
+  .self-journal-label textarea{height:76px}
+}
+@media (min-height:620px) and (min-width:900px){
+  #today-stage{grid-template-columns:minmax(0,1.25fr) minmax(340px,.75fr)}
+}
+@media (max-height:619px){
+  /* Short viewport fallback: page may scroll, bars stay one line. */
+  .today-actions button{min-height:48px;padding:6px 2px;font-size:.86rem}
+  .today-keys{display:none}
+  .session-controls{flex-wrap:nowrap}
+  .session-controls label{flex:1 1 0;min-width:0}
+  .session-controls button{flex:0 0 auto;white-space:nowrap}
+}
+@media (max-width:420px){
+  .today-actions button{font-size:.78rem}
+  .self-rating-btn{padding:4px 0}
+  .session-controls button{padding:6px 8px}
+}
+@media print{.self-journal-details{display:none !important}}
+
+/* v3.1: same one-line treatment for other bottom/action panels */
+.attention-self-rate{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.attention-rate-btn{min-width:0;min-height:44px}
+.attention-actions{flex-wrap:nowrap;width:100%}
+.attention-actions button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hierarchy-row-actions{flex-wrap:nowrap}
+.hierarchy-row-actions button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.today-summary .row{flex-wrap:nowrap}
+.today-summary .row button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
+@media (max-width:560px){
+  .today-summary .row{flex-wrap:wrap}
+  .today-summary .row button{flex:1 1 45%}
+}
+
+/* v3.1 fix: mobile head is one column — date line, then controls line */
+@media (min-height:620px) and (max-width:699px){
+  .today-head{grid-template-columns:1fr}
+  .today-head>div:first-child{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+}

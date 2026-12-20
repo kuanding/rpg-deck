@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.0.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.1.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.1.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -734,9 +734,12 @@ function renderSelfPanel(card) {
     <div class="self-rating-row" role="group" aria-label="${esc(t('today.selfRatingLabel'))}"
       data-tip="tip.selfRating">${ratingButtons}</div>
     <div class="self-scale muted small"><span>${esc(t('today.selfLow'))}</span><span>${esc(t('today.selfHigh'))}</span></div>
-    <label class="self-journal-label"><span>${esc(t('today.selfJournalLabel'))}</span>
-      <textarea id="self-journal-text" rows="2" maxlength="2000"
-        placeholder="${esc(t('today.selfJournalPlaceholder'))}">${esc(draft.text)}</textarea></label>
+    <details class="self-journal-details"${draft.text || window.matchMedia('(min-width:700px)').matches ? ' open' : ''}>
+      <summary>${esc(t('today.selfJournalLabel'))}</summary>
+      <label class="self-journal-label"><span class="sr-only">${esc(t('today.selfJournalLabel'))}</span>
+        <textarea id="self-journal-text" rows="2" maxlength="2000"
+          placeholder="${esc(t('today.selfJournalPlaceholder'))}">${esc(draft.text)}</textarea></label>
+    </details>
     <div class="row wrap self-actions">
       <button type="button" id="btn-save-self" class="primary" data-tip="tip.saveSelf"
         ${draft.rating == null || pendingAdvance ? 'disabled' : ''}>${esc(t(record ? 'today.updateSelf' : 'today.saveSelf'))}</button>
