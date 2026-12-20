@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://api.mymemory.translated.net; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
 <meta name="description" content="A local-first daily index-card deck for your Role, Purpose and Games. Your data stays in your browser.">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5f0">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181c">
@@ -30,6 +30,14 @@
     <button role="tab" data-view="settings" aria-selected="false" data-i18n="nav.settings">Settings</button>
   </nav>
 </header>
+
+<div id="translate-banner" class="translate-banner" role="status" aria-live="polite" hidden>
+  <p id="translate-banner-text"></p>
+  <div class="row wrap">
+    <button id="btn-translate-now" class="primary" data-i18n="translate.now">Translate cards now</button>
+    <button id="btn-translate-dismiss" data-i18n="translate.dismiss">Dismiss</button>
+  </div>
+</div>
 
 <main id="main">
   <section id="view-onboarding" class="view" hidden>
@@ -60,6 +68,7 @@
       <p data-i18n="today.empty">No cards in today's deck yet. Add cards in the Deck tab and mark them for daily flipping.</p>
     </div>
     <div id="today-stage">
+     <div class="today-main" id="today-main">
       <article id="flip-card" class="flip-card" tabindex="0" role="button">
         <div class="flip-inner">
           <div class="card-face card-front">
@@ -76,8 +85,44 @@
           </div>
         </div>
       </article>
+      <form id="inline-editor" class="panel inline-editor" hidden>
+        <div class="row between wrap">
+          <h3 data-i18n="today.editing">Editing this card</h3>
+          <span id="inline-save-state" class="muted small" aria-live="polite"></span>
+        </div>
+        <p id="inline-lang-note" class="muted small"></p>
+        <label><span data-i18n="card.title">Title</span><input id="ie-title" maxlength="120"></label>
+        <div class="form-grid two">
+          <label><span data-i18n="card.category">Category</span><input id="ie-category" maxlength="40"></label>
+          <label><span data-i18n="card.rating">Rating (0–9)</span><input id="ie-rating" type="number" min="0" max="9" step="1"></label>
+        </div>
+        <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="ie-front" rows="3" maxlength="600"></textarea></label>
+        <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="ie-back" rows="3" maxlength="600"></textarea></label>
+        <div class="form-grid two">
+          <label><span data-i18n="card.obstacle">Obstacle</span><input id="ie-obstacle" maxlength="200"></label>
+          <label><span data-i18n="card.ifThen">If–then plan</span><input id="ie-ifthen" maxlength="200"></label>
+        </div>
+        <div class="form-grid two">
+          <label><span data-i18n="card.sourceLanguage">Original language</span>
+            <select id="ie-source">
+              <option value="en">English</option>
+              <option value="zh-TW">繁體中文</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="th">ไทย</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="ie-active"> <span data-i18n="card.daily">Flip daily (show in Today)</span></label>
+        </div>
+        <div class="row between wrap">
+          <button type="button" id="btn-inline-cancel" data-i18n="common.cancel">Cancel</button>
+          <button type="submit" class="primary" data-i18n="today.editDone">Done editing</button>
+        </div>
+      </form>
+     </div>
       <div class="today-actions">
         <button id="btn-prev" data-i18n="today.prev">← Prev</button>
+        <button id="btn-edit-card" data-i18n="today.edit">✎ Edit</button>
         <button id="btn-done" class="primary" data-i18n="today.done">Done today ✓</button>
         <button id="btn-next" data-i18n="today.next">Next →</button>
       </div>
@@ -145,6 +190,22 @@
       </label>
     </div>
     <div class="panel stack">
+      <h3 data-i18n="translate.settings">Card translation</h3>
+      <p class="muted" data-i18n="translate.settingsBody"></p>
+      <label><span data-i18n="translate.settings">Card translation</span>
+        <select id="setting-translate">
+          <option value="ask" data-i18n="translate.modeAsk">Ask me first</option>
+          <option value="online" data-i18n="translate.modeOnline">Allow online translation</option>
+          <option value="device" data-i18n="translate.modeDevice">On-device only</option>
+          <option value="off" data-i18n="translate.modeOff">Off (show original)</option>
+        </select>
+      </label>
+      <div class="row wrap">
+        <button id="btn-translate-settings" class="primary" data-i18n="translate.now">Translate cards now</button>
+        <button id="btn-clear-translations" data-i18n="translate.clearCache">Clear cached machine translations</button>
+      </div>
+    </div>
+    <div class="panel stack">
       <h3 data-i18n="settings.data">Your data</h3>
       <p class="muted" data-i18n="settings.dataBody">Stored only in this browser (IndexedDB). Export a JSON backup to move to another device or keep a copy.</p>
       <div class="row wrap">
@@ -164,7 +225,8 @@
       </div>
       <p id="storage-info" class="muted small"></p>
     </div>
-    <p class="muted small" data-i18n="settings.privacy">No account. No analytics. No network calls after the page loads. Your card text is never translated or uploaded.</p>
+    <p class="muted small" data-i18n="settings.privacy"></p>
+    <p class="muted small" data-i18n="app.version">Version 2.0</p>
   </section>
 </main>
 
@@ -175,6 +237,7 @@
 <dialog id="card-dialog">
   <form id="card-form" method="dialog">
     <h3 id="dialog-title" data-i18n="deck.edit">Edit card</h3>
+    <p id="dialog-lang-note" class="muted small"></p>
     <input type="hidden" id="f-id">
     <label><span data-i18n="card.title">Title</span><input id="f-title" required maxlength="120"></label>
     <div class="form-grid two">
@@ -194,6 +257,16 @@
       </div>
     </div>
   </form>
+</dialog>
+
+<dialog id="translate-dialog">
+  <h3 data-i18n="translate.title">Translate card text?</h3>
+  <p id="translate-dialog-body"></p>
+  <div class="stack">
+    <button id="btn-consent-online" class="primary" data-i18n="translate.allowOnline">Translate (allow online service)</button>
+    <button id="btn-consent-device" data-i18n="translate.deviceOnly">On-device only</button>
+    <button id="btn-consent-no" data-i18n="translate.notNow">Not now</button>
+  </div>
 </dialog>
 
 <div id="toast" role="status" aria-live="polite" hidden></div>

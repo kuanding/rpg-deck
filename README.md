@@ -10,7 +10,9 @@ browser**. No account, no server, no analytics, no build step.
 ## Features
 
 - **Today** — flip through your daily cards (tap / Space to flip, swipe or
-  ← → to move, `D` to mark done), with a daily progress bar.
+  ← → to move, `D` to mark done), with a daily progress bar. Tap **✎ Edit**
+  (or press `E`) to edit the card you are looking at, right there: changes
+  appear on the card as you type and autosave, no trip to the Deck tab.
 - **Deck** — create, edit, delete and reorder cards. Each card has a title,
   category, rating (0–9), front prompt, back (evidence / next step),
   obstacle and an if–then plan. Cards can be "daily" or parked.
@@ -20,9 +22,18 @@ browser**. No account, no server, no analytics, no build step.
   mirrored for "flip on long edge").
 - **Local data** — stored in IndexedDB on the device. Export/import a JSON
   backup to move between devices or keep a copy.
-- **5 languages** — English, 繁體中文， 日本語， 한국어, ไทย. Follows the
-  system language by default; override in Settings. Your card text is
-  never translated.
+- **5 languages, cards included** — English, 繁體中文， 日本語， 한국어, ไทย.
+  Follows the system language by default; override in Settings. **Card text
+  follows the UI language too**: each card stores a version per language,
+  the original is always preserved, and switching language translates any
+  missing versions and caches them locally. Example-deck cards use the
+  bundled translations. Your own cards are translated on-device when the
+  browser supports the Translator API (Chrome); otherwise the app asks
+  before sending card text to the free MyMemory online service — you can
+  choose "on-device only" or "off" in Settings → Card translation. Any
+  translation can be edited by hand (it then counts as yours and is never
+  auto-overwritten); editing a card marks its other-language versions as
+  possibly out of date and offers retranslation.
 - **Theme** — follows the system light/dark setting; override in Settings.
 - **Responsive + PWA** — phone, tablet and desktop; installable and works
   offline after the first load.
@@ -45,7 +56,7 @@ in their own browser.
 ### Updating
 
 Replace the changed files in the repository. If you change app code, bump
-the `CACHE` version string at the top of `sw.js` (e.g. `rpg-deck-v2`) so
+the `CACHE` version string at the top of `sw.js` (e.g. `rpg-deck-v3`) so
 returning visitors pick up the new version promptly.
 
 ## Run locally
@@ -63,7 +74,10 @@ locale files are fetched and the service worker needs http(s).)
 ## Privacy notes
 
 - The repository and website contain only code plus a generic example deck.
-  Personal decks never leave the visitor's browser.
+  Personal decks stay in the visitor's browser, with one explicit exception:
+  if (and only if) the visitor allows online card translation, card text is
+  sent to `api.mymemory.translated.net` to be translated. On-device
+  translation and bundled example translations send nothing.
 - Browsers may evict site data under storage pressure, and Safari clears
   data for sites not visited in 7 days (installing to the home screen
   avoids this). Encourage users to export a JSON backup occasionally.
@@ -86,3 +100,16 @@ icons/                  app icons
 ## License
 
 MIT — do what you like with it.
+
+## Version 2.0 changes
+
+- Inline editing in Today: edit the current card while flipping, live
+  preview on the card, autosave, Cancel restores the pre-edit version.
+- Per-language card text (`card.texts[locale]`, schema v2; v1 data and
+  backups migrate automatically, example cards recognised and seeded with
+  all five bundled translations).
+- Card translation on language switch: on-device Translator API first,
+  MyMemory online fallback only with consent (Settings → Card translation:
+  ask / allow online / on-device only / off), local cache, stale detection,
+  hand-editable translations, clear-machine-translations button.
+- Print and Deck views show the current language version.

@@ -1,6 +1,6 @@
 /* RPG Deck service worker: cache-first app shell for offline use.
    Bump CACHE when shipping changes so users get the new version. */
-const CACHE = 'rpg-deck-v1';
+const CACHE = 'rpg-deck-v2';
 const ASSETS = [
   './',
   'index.html',
@@ -34,6 +34,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  // Never intercept cross-origin requests (e.g. online card translation).
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cached) => {
       const network = fetch(event.request).then((res) => {
