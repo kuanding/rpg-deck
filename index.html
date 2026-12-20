@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
+<meta name="description" content="A local-first daily index-card deck for your Role, Purpose and Games. Your data stays in your browser.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5f0">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181c">
+<title>RPG Deck</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="js/theme-init.js"></script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <img src="icons/icon.svg" alt="" width="34" height="34">
+    <div>
+      <h1 data-i18n="app.title">RPG Deck</h1>
+      <p data-i18n="app.tagline">Role · Purpose · Game — one card at a time</p>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Main">
+    <button role="tab" data-view="today" aria-selected="true" data-i18n="nav.today">Today</button>
+    <button role="tab" data-view="deck" aria-selected="false" data-i18n="nav.deck">Deck</button>
+    <button role="tab" data-view="print" aria-selected="false" data-i18n="nav.print">Print</button>
+    <button role="tab" data-view="settings" aria-selected="false" data-i18n="nav.settings">Settings</button>
+  </nav>
+</header>
+
+<main id="main">
+  <section id="view-onboarding" class="view" hidden>
+    <div class="panel onboarding">
+      <h2 data-i18n="onboarding.title">Your deck, your device</h2>
+      <p data-i18n="onboarding.body">Flip a small deck each morning: who you want to be, why it matters, and the games you are playing. Everything you write is stored only in this browser — no account, no server, no tracking.</p>
+      <div class="stack">
+        <button id="btn-start-template" class="primary" data-i18n="onboarding.template">Start with the example deck</button>
+        <button id="btn-start-blank" data-i18n="onboarding.blank">Start blank</button>
+        <label class="file-btn">
+          <span data-i18n="onboarding.import">Import a backup (JSON)</span>
+          <input type="file" id="import-file-onboarding" accept="application/json,.json" hidden>
+        </label>
+      </div>
+      <p class="muted small" data-i18n="onboarding.note">Tip: export a backup now and then. Clearing site data or switching devices will not carry your deck over by itself.</p>
+    </div>
+  </section>
+
+  <section id="view-today" class="view">
+    <div class="today-head">
+      <div>
+        <h2 id="today-date"></h2>
+        <p id="today-progress" class="muted" aria-live="polite"></p>
+      </div>
+      <div class="progress-track" aria-hidden="true"><div id="progress-bar"></div></div>
+    </div>
+    <div id="today-empty" class="panel" hidden>
+      <p data-i18n="today.empty">No cards in today's deck yet. Add cards in the Deck tab and mark them for daily flipping.</p>
+    </div>
+    <div id="today-stage">
+      <article id="flip-card" class="flip-card" tabindex="0" role="button">
+        <div class="flip-inner">
+          <div class="card-face card-front">
+            <p class="card-kicker"><span id="card-category"></span><span id="card-rating" class="rating"></span></p>
+            <h3 id="card-title"></h3>
+            <p id="card-front-text" class="card-text"></p>
+            <p class="flip-hint" data-i18n="today.flipHint">Tap the card to flip</p>
+          </div>
+          <div class="card-face card-back">
+            <p class="card-kicker" data-i18n="card.back">Back</p>
+            <p id="card-back-text" class="card-text"></p>
+            <p id="card-obstacle-wrap" class="card-extra"><strong data-i18n="card.obstacle">Obstacle</strong><br><span id="card-obstacle"></span></p>
+            <p id="card-ifthen-wrap" class="card-extra"><strong data-i18n="card.ifThen">If–then</strong><br><span id="card-ifthen"></span></p>
+          </div>
+        </div>
+      </article>
+      <div class="today-actions">
+        <button id="btn-prev" data-i18n="today.prev">← Prev</button>
+        <button id="btn-done" class="primary" data-i18n="today.done">Done today ✓</button>
+        <button id="btn-next" data-i18n="today.next">Next →</button>
+      </div>
+      <p class="muted small center" data-i18n="today.keys">Keyboard: ← → move · Space flip · D done</p>
+    </div>
+  </section>
+
+  <section id="view-deck" class="view" hidden>
+    <div class="row between wrap">
+      <h2 data-i18n="deck.title">Your cards</h2>
+      <button id="btn-add-card" class="primary" data-i18n="deck.add">+ Add card</button>
+    </div>
+    <p class="muted" data-i18n="deck.body">Order is the order you flip. Cards marked “daily” appear in Today; the rest wait in the parking deck.</p>
+    <ol id="deck-list" class="deck-list"></ol>
+    <p id="deck-empty" class="panel" hidden data-i18n="deck.empty">No cards yet.</p>
+  </section>
+
+  <section id="view-print" class="view" hidden>
+    <h2 data-i18n="print.title">Print your deck on A4</h2>
+    <p class="muted" data-i18n="print.body">Print at 100% (actual size), cut along the dashed lines, and carry the cards in your wallet or notebook. For double-sided printing choose “flip on long edge”.</p>
+    <div class="panel form-grid">
+      <label><span data-i18n="print.layout">Layout</span>
+        <select id="print-layout">
+          <option value="wallet" data-i18n="print.wallet">Wallet cards 85 × 55 mm (8 per page)</option>
+          <option value="notebook" data-i18n="print.notebook">Notebook inserts 92 × 135 mm (4 per page)</option>
+          <option value="a6" data-i18n="print.a6">Large cards 98 × 141 mm (4 per page)</option>
+        </select>
+      </label>
+      <label><span data-i18n="print.scope">Cards</span>
+        <select id="print-scope">
+          <option value="daily" data-i18n="print.dailyOnly">Daily cards only</option>
+          <option value="all" data-i18n="print.all">All cards</option>
+        </select>
+      </label>
+      <label><span data-i18n="print.sides">Sides</span>
+        <select id="print-sides">
+          <option value="both" data-i18n="print.both">Front + back (double-sided)</option>
+          <option value="front" data-i18n="print.frontOnly">Front only</option>
+        </select>
+      </label>
+      <p id="print-summary" class="muted" aria-live="polite"></p>
+      <button id="btn-print" class="primary" data-i18n="print.button">Print / Save as PDF</button>
+    </div>
+  </section>
+
+  <section id="view-settings" class="view" hidden>
+    <h2 data-i18n="settings.title">Settings</h2>
+    <div class="panel form-grid">
+      <label><span data-i18n="settings.theme">Theme</span>
+        <select id="setting-theme">
+          <option value="system" data-i18n="settings.system">Follow system</option>
+          <option value="light" data-i18n="settings.light">Light</option>
+          <option value="dark" data-i18n="settings.dark">Dark</option>
+        </select>
+      </label>
+      <label><span data-i18n="settings.language">Language</span>
+        <select id="setting-language">
+          <option value="system" data-i18n="settings.system">Follow system</option>
+          <option value="en">English</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="th">ไทย</option>
+        </select>
+      </label>
+    </div>
+    <div class="panel stack">
+      <h3 data-i18n="settings.data">Your data</h3>
+      <p class="muted" data-i18n="settings.dataBody">Stored only in this browser (IndexedDB). Export a JSON backup to move to another device or keep a copy.</p>
+      <div class="row wrap">
+        <button id="btn-export" class="primary" data-i18n="settings.export">Export backup (JSON)</button>
+        <label class="file-btn">
+          <span data-i18n="settings.import">Import backup</span>
+          <input type="file" id="import-file" accept="application/json,.json" hidden>
+        </label>
+        <select id="import-mode" aria-label="Import mode">
+          <option value="replace" data-i18n="settings.importReplace">Replace current deck</option>
+          <option value="merge" data-i18n="settings.importMerge">Merge into current deck</option>
+        </select>
+      </div>
+      <div class="row wrap danger-zone">
+        <button id="btn-reset-template" data-i18n="settings.resetTemplate">Restore example deck</button>
+        <button id="btn-clear" class="danger" data-i18n="settings.clear">Delete all my data</button>
+      </div>
+      <p id="storage-info" class="muted small"></p>
+    </div>
+    <p class="muted small" data-i18n="settings.privacy">No account. No analytics. No network calls after the page loads. Your card text is never translated or uploaded.</p>
+  </section>
+</main>
+
+<footer class="app-footer muted small">
+  <span data-i18n="app.footer">Local-first · works offline · print it and carry it</span>
+</footer>
+
+<dialog id="card-dialog">
+  <form id="card-form" method="dialog">
+    <h3 id="dialog-title" data-i18n="deck.edit">Edit card</h3>
+    <input type="hidden" id="f-id">
+    <label><span data-i18n="card.title">Title</span><input id="f-title" required maxlength="120"></label>
+    <div class="form-grid two">
+      <label><span data-i18n="card.category">Category</span><input id="f-category" maxlength="40" placeholder="Role / Purpose / Game"></label>
+      <label><span data-i18n="card.rating">Rating (0–9)</span><input id="f-rating" type="number" min="0" max="9" step="1"></label>
+    </div>
+    <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="f-front" rows="3" maxlength="600"></textarea></label>
+    <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="f-back" rows="3" maxlength="600"></textarea></label>
+    <label><span data-i18n="card.obstacle">Obstacle</span><input id="f-obstacle" maxlength="200"></label>
+    <label><span data-i18n="card.ifThen">If–then plan</span><input id="f-ifthen" maxlength="200" placeholder="If …, then I will …"></label>
+    <label class="check"><input type="checkbox" id="f-active"> <span data-i18n="card.daily">Flip daily (show in Today)</span></label>
+    <div class="row between">
+      <button type="button" id="btn-delete-card" class="danger" data-i18n="deck.delete">Delete</button>
+      <div class="row">
+        <button type="button" id="btn-cancel-card" data-i18n="common.cancel">Cancel</button>
+        <button type="submit" class="primary" data-i18n="common.save">Save</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="print-area" aria-hidden="true"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
