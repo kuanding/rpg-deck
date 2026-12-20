@@ -24,10 +24,11 @@
     </div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Main">
-    <button role="tab" data-view="today" aria-selected="true" data-i18n="nav.today">Today</button>
-    <button role="tab" data-view="deck" aria-selected="false" data-i18n="nav.deck">Deck</button>
-    <button role="tab" data-view="print" aria-selected="false" data-i18n="nav.print">Print</button>
-    <button role="tab" data-view="settings" aria-selected="false" data-i18n="nav.settings">Settings</button>
+    <button role="tab" data-view="today" data-tip="tip.today" aria-selected="true" data-i18n="nav.today">Today</button>
+    <button role="tab" data-view="roles" data-tip="tip.roles" aria-selected="false" data-i18n="nav.roles">Roles</button>
+    <button role="tab" data-view="deck" data-tip="tip.deck" aria-selected="false" data-i18n="nav.deck">Deck</button>
+    <button role="tab" data-view="print" data-tip="tip.print" aria-selected="false" data-i18n="nav.print">Print</button>
+    <button role="tab" data-view="settings" data-tip="tip.settings" aria-selected="false" data-i18n="nav.settings">Settings</button>
   </nav>
 </header>
 
@@ -69,22 +70,23 @@
     </div>
     <div id="today-stage">
      <div class="today-main" id="today-main">
-      <article id="flip-card" class="flip-card" tabindex="0" role="button">
+      <article id="flip-card" class="flip-card" tabindex="0">
         <div class="flip-inner">
           <div class="card-face card-front">
-            <p class="card-kicker"><span id="card-category"></span><span id="card-rating" class="rating"></span></p>
-            <h3 id="card-title"></h3>
-            <p id="card-front-text" class="card-text"></p>
+            <p class="card-kicker"><span id="card-category" class="editable-field" data-edit-field="category" data-tip="tip.editField" tabindex="0" role="button"></span><span id="card-rating" class="rating editable-field" data-edit-field="rating" data-tip="tip.editField" tabindex="0" role="button"></span></p>
+            <h3 id="card-title" class="editable-field" data-edit-field="title" data-tip="tip.editField" tabindex="0" role="button"></h3>
+            <p id="card-front-text" class="card-text editable-field" data-edit-field="front" data-tip="tip.editField" tabindex="0" role="button"></p>
             <p class="flip-hint" data-i18n="today.flipHint">Tap the card to flip</p>
           </div>
           <div class="card-face card-back">
             <p class="card-kicker" data-i18n="card.back">Back</p>
-            <p id="card-back-text" class="card-text"></p>
-            <p id="card-obstacle-wrap" class="card-extra"><strong data-i18n="card.obstacle">Obstacle</strong><br><span id="card-obstacle"></span></p>
-            <p id="card-ifthen-wrap" class="card-extra"><strong data-i18n="card.ifThen">If–then</strong><br><span id="card-ifthen"></span></p>
+            <p id="card-back-text" class="card-text editable-field" data-edit-field="back" data-tip="tip.editField" tabindex="0" role="button"></p>
+            <p id="card-obstacle-wrap" class="card-extra"><strong data-i18n="card.obstacle">Obstacle</strong><br><span id="card-obstacle" class="editable-field" data-edit-field="obstacle" data-tip="tip.editField" tabindex="0" role="button"></span></p>
+            <p id="card-ifthen-wrap" class="card-extra"><strong data-i18n="card.ifThen">If–then</strong><br><span id="card-ifthen" class="editable-field" data-edit-field="ifThen" data-tip="tip.editField" tabindex="0" role="button"></span></p>
           </div>
         </div>
       </article>
+      <div id="completion-feedback" class="completion-feedback" aria-hidden="true" hidden><span>✓</span></div>
       <form id="inline-editor" class="panel inline-editor" hidden>
         <div class="row between wrap">
           <h3 data-i18n="today.editing">Editing this card</h3>
@@ -114,6 +116,11 @@
           </label>
           <label class="check"><input type="checkbox" id="ie-active"> <span data-i18n="card.daily">Flip daily (show in Today)</span></label>
         </div>
+        <fieldset id="ie-links-wrap" class="link-editor" hidden>
+          <legend id="ie-links-legend"></legend>
+          <p class="muted small" data-i18n="hierarchy.linkHint"></p>
+          <div id="ie-links" class="link-list"></div>
+        </fieldset>
         <div class="row between wrap">
           <button type="button" id="btn-inline-cancel" data-i18n="common.cancel">Cancel</button>
           <button type="submit" class="primary" data-i18n="today.editDone">Done editing</button>
@@ -121,19 +128,62 @@
       </form>
      </div>
       <div class="today-actions">
-        <button id="btn-prev" data-i18n="today.prev">← Prev</button>
-        <button id="btn-edit-card" data-i18n="today.edit">✎ Edit</button>
-        <button id="btn-done" class="primary" data-i18n="today.done">Done today ✓</button>
-        <button id="btn-next" data-i18n="today.next">Next →</button>
+        <button id="btn-prev" data-tip="tip.prev" data-i18n="today.prev">← Prev</button>
+        <button id="btn-flip" data-tip="tip.flip" data-i18n="today.flip">Flip</button>
+        <button id="btn-edit-card" data-tip="tip.edit" data-i18n="today.edit">✎ Edit</button>
+        <button id="btn-done" class="primary" data-tip="tip.done" data-i18n="today.done">Done today ✓</button>
+        <button id="btn-next" data-tip="tip.next" data-i18n="today.next">Next →</button>
       </div>
       <p class="muted small center" data-i18n="today.keys">Keyboard: ← → move · Space flip · D done</p>
+      <div id="today-journal" class="panel"></div>
+      <div id="today-complete" class="panel today-complete" hidden>
+        <h3 id="today-complete-title" tabindex="-1" data-i18n="today.completeTitle">All done for today ✓</h3>
+        <p id="today-complete-body" class="muted"></p>
+        <div class="row wrap">
+          <button id="btn-review-complete" class="primary" data-i18n="today.review">Review cards</button>
+          <button id="btn-restart-today" data-i18n="today.restartDay">Restart today</button>
+        </div>
+      </div>
     </div>
+  </section>
+
+  <section id="view-roles" class="view" hidden>
+    <div class="row between wrap">
+      <h2 data-i18n="roles.title">Your roles</h2>
+      <button id="btn-add-role" class="primary" data-tip="tip.addRole" data-i18n="roles.add">+ Add role</button>
+    </div>
+    <p class="muted" data-i18n="roles.body">Roles are cards in the Role category.</p>
+    <div class="roles-toolbar">
+      <label><span data-i18n="roles.sort">Sort roles</span>
+        <select id="roles-sort">
+          <option value="rating-desc" data-i18n="roles.sortRatingDesc">Rating: high → low</option>
+          <option value="rating-asc" data-i18n="roles.sortRatingAsc">Rating: low → high</option>
+          <option value="name" data-i18n="roles.sortName">Name A → Z</option>
+          <option value="manual" data-i18n="roles.sortManual">Manual order (Deck order)</option>
+        </select>
+      </label>
+      <p id="roles-summary" class="muted" aria-live="polite"></p>
+    </div>
+    <div class="hierarchy-tools">
+      <label class="grow"><span data-i18n="hierarchy.search">Search roles, purposes, games</span>
+        <input id="hierarchy-search" type="search" data-tip="tip.hierarchySearch"></label>
+      <div class="row">
+        <button id="btn-role-prev" data-tip="tip.rolePrev" data-i18n="hierarchy.prevRole">← Role</button>
+        <button id="btn-role-next" data-tip="tip.roleNext" data-i18n="hierarchy.nextRole">Role →</button>
+      </div>
+    </div>
+    <div id="role-chips" class="role-chips" role="group" aria-label="Roles"></div>
+    <div id="role-detail"></div>
+    <h3 data-i18n="hierarchy.allRoles">All roles by rating</h3>
+    <ol id="roles-list" class="roles-list"></ol>
+    <p id="roles-empty" class="panel" hidden data-i18n="roles.empty">No Role cards yet.</p>
+    <p class="muted small" data-i18n="roles.hint"></p>
   </section>
 
   <section id="view-deck" class="view" hidden>
     <div class="row between wrap">
       <h2 data-i18n="deck.title">Your cards</h2>
-      <button id="btn-add-card" class="primary" data-i18n="deck.add">+ Add card</button>
+      <button id="btn-add-card" class="primary" data-tip="tip.addCard" data-i18n="deck.add">+ Add card</button>
     </div>
     <p class="muted" data-i18n="deck.body">Order is the order you flip. Cards marked “daily” appear in Today; the rest wait in the parking deck.</p>
     <ol id="deck-list" class="deck-list"></ol>
@@ -164,7 +214,7 @@
         </select>
       </label>
       <p id="print-summary" class="muted" aria-live="polite"></p>
-      <button id="btn-print" class="primary" data-i18n="print.button">Print / Save as PDF</button>
+      <button id="btn-print" class="primary" data-tip="tip.printButton" data-i18n="print.button">Print / Save as PDF</button>
     </div>
   </section>
 
@@ -179,7 +229,7 @@
         </select>
       </label>
       <label><span data-i18n="settings.language">Language</span>
-        <select id="setting-language">
+        <select id="setting-language" data-tip="tip.language">
           <option value="system" data-i18n="settings.system">Follow system</option>
           <option value="en">English</option>
           <option value="zh-TW">繁體中文</option>
@@ -188,6 +238,12 @@
           <option value="th">ไทย</option>
         </select>
       </label>
+    </div>
+    <div class="panel stack">
+      <h3 data-i18n="settings.todayBehavior">Today</h3>
+      <label class="check"><input type="checkbox" id="setting-auto-advance" checked>
+        <span data-i18n="settings.autoAdvance">Automatically go to the next unfinished card</span></label>
+      <p class="muted" data-i18n="settings.autoAdvanceBody">When you mark a card done, the app briefly confirms it, then moves to the next unfinished card (wrapping around and skipping finished ones). Turn this off to stay on the card.</p>
     </div>
     <div class="panel stack">
       <h3 data-i18n="translate.settings">Card translation</h3>
@@ -225,8 +281,15 @@
       </div>
       <p id="storage-info" class="muted small"></p>
     </div>
+    <div class="panel stack">
+      <h3 data-i18n="guide.helpTitle">Help</h3>
+      <p class="muted" data-i18n="guide.helpBody"></p>
+      <div class="row wrap">
+        <button id="btn-replay-guide" class="primary" data-i18n="guide.replay">Replay guided tour</button>
+      </div>
+    </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 2.0</p>
+    <p class="muted small" data-i18n="app.version">Version 2.5</p>
   </section>
 </main>
 
@@ -249,6 +312,11 @@
     <label><span data-i18n="card.obstacle">Obstacle</span><input id="f-obstacle" maxlength="200"></label>
     <label><span data-i18n="card.ifThen">If–then plan</span><input id="f-ifthen" maxlength="200" placeholder="If …, then I will …"></label>
     <label class="check"><input type="checkbox" id="f-active"> <span data-i18n="card.daily">Flip daily (show in Today)</span></label>
+    <fieldset id="f-links-wrap" class="link-editor" hidden>
+      <legend id="f-links-legend"></legend>
+      <p class="muted small" data-i18n="hierarchy.linkHint"></p>
+      <div id="f-links" class="link-list"></div>
+    </fieldset>
     <div class="row between">
       <button type="button" id="btn-delete-card" class="danger" data-i18n="deck.delete">Delete</button>
       <div class="row">
@@ -257,6 +325,7 @@
       </div>
     </div>
   </form>
+  <div id="dialog-journal"></div>
 </dialog>
 
 <dialog id="translate-dialog">
@@ -269,7 +338,27 @@
   </div>
 </dialog>
 
-<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="guide" class="guide" hidden>
+  <div id="guide-backdrop" class="guide-backdrop"></div>
+  <div id="guide-card" class="guide-card" role="dialog" aria-modal="false" aria-labelledby="guide-title" aria-describedby="guide-body">
+    <p id="guide-step" class="muted small"></p>
+    <h3 id="guide-title"></h3>
+    <p id="guide-body"></p>
+    <div class="guide-dots" id="guide-dots" aria-hidden="true"></div>
+    <div class="row between wrap">
+      <button id="btn-guide-skip" data-i18n="guide.skip">Skip tour</button>
+      <div class="row">
+        <button id="btn-guide-back" data-i18n="guide.back">Back</button>
+        <button id="btn-guide-next" class="primary" data-i18n="guide.next">Next</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden>
+  <span id="toast-text"></span>
+  <button id="toast-action" hidden></button>
+</div>
 <div id="print-area" aria-hidden="true"></div>
 
 <script src="js/app.js"></script>

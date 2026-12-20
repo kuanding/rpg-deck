@@ -1,17 +1,19 @@
 'use strict';
-/* RPG Deck v2 — local-first daily index cards.
+/* RPG Deck v2.5 — local-first daily index cards.
    Card text is stored per language (card.texts[locale]); the original is
    always preserved. Switching language translates card text too: on-device
    via the browser Translator API when available, otherwise via the MyMemory
    online service only with the user's explicit permission. Translations are
    cached locally and can be edited by hand. */
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.5.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
 const LS_THEME = 'rpg-deck:theme';
 const LS_LANG = 'rpg-deck:lang';
+const LS_GUIDE = 'rpg-deck:guide-seen';
+const ROLE_SORTS = ['rating-desc', 'rating-asc', 'name', 'manual'];
 
 let allLocales = {};      // code -> UI strings + template
 let locale = {};          // active UI strings
@@ -23,6 +25,17 @@ let editing = null;       // inline editor session {cardId, snapshot, draft, tim
 let translating = false;
 let translateError = false;
 let bannerDismissed = false;
+let guide = null;         // guided tour session {steps, index, returnFocus}
+let pendingAdvance = null; // {timer, cardId} while completion feedback shows
+let reviewingComplete = false; // user chose Review on the all-done summary
+let roleResortTimer = null;    // pending re-sort after a rating edit settles
+let roleResortPending = false;
+let lastRatedRoleId = null;    // highlighted briefly after a re-sort
+let selectedRoleId = null;     // hierarchy navigation: chosen Role
+let selectedPurposeId = null;  // hierarchy navigation: drilled-in Purpose
+let hierarchyQuery = '';       // search filter inside the Roles hierarchy
+let journalQuery = '';         // search filter inside a card's journal
+let journalEditingId = null;   // journal entry being edited, if any
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -45,11 +58,25 @@ function langName(code) {
   catch { return code; }
 }
 let toastTimer;
-function toast(msg) {
+function toast(msg, action) {
   const el = $('toast');
-  el.textContent = msg; el.hidden = false;
+  $('toast-text').textContent = msg;
+  const btn = $('toast-action');
+  if (action) {
+    btn.textContent = action.label;
+    btn.hidden = false;
+    btn.onclick = () => { hideToast(); action.run(); };
+  } else {
+    btn.hidden = true;
+    btn.onclick = null;
+  }
+  el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+  toastTimer = setTimeout(hideToast, action ? 6000 : 3200);
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  $('toast').hidden = true;
 }
 
 /* ---------- storage: IndexedDB with localStorage fallback ---------- */
@@ -138,7 +165,11 @@ async function applyLanguage() {
     el.textContent = t(el.dataset.i18n);
   });
   $('setting-language').value = localStorage.getItem(LS_LANG) || 'system';
-  if (state) $('setting-translate').value = translateMode();
+  if (state) {
+    $('setting-translate').value = translateMode();
+    $('setting-auto-advance').checked = autoAdvance();
+  }
+  if (guide) renderGuideStep();
 }
 
 /* ---------- theme ---------- */
@@ -192,6 +223,46 @@ function matchLegacyTemplate(fields) {
   }
   return null;
 }
+function cleanLinks(raw) {
+  const ids = (v) => [...new Set((Array.isArray(v) ? v : [])
+    .filter((x) => typeof x === 'string' && x).map((x) => x.slice(0, 120)))];
+  return { roleIds: ids(raw?.roleIds), purposeIds: ids(raw?.purposeIds) };
+}
+const JOURNAL_MOODS = ['', 'great', 'okay', 'tough'];
+function cleanJournal(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((e) => e && typeof e === 'object').slice(0, 500).map((e) => {
+    const texts = {};
+    if (e.texts && typeof e.texts === 'object') {
+      for (const code of SUPPORTED) {
+        const x = e.texts[code];
+        if (x && typeof x.text === 'string' && x.text.trim()) {
+          texts[code] = { text: x.text.slice(0, 2000),
+            origin: ['original', 'machine', 'manual'].includes(x.origin) ? x.origin : 'manual',
+            stale: x.stale === true,
+            updatedAt: String(x.updatedAt || '').slice(0, 40) || new Date().toISOString() };
+        }
+      }
+    }
+    let sourceLocale = SUPPORTED.includes(e.sourceLocale) ? e.sourceLocale : null;
+    if (!Object.keys(texts).length && typeof e.text === 'string' && e.text.trim()) {
+      sourceLocale = sourceLocale || localeCode;
+      texts[sourceLocale] = { text: e.text.slice(0, 2000), origin: 'original',
+        stale: false, updatedAt: new Date().toISOString() };
+    }
+    sourceLocale = sourceLocale || Object.keys(texts)[0] || localeCode;
+    if (!texts[sourceLocale]) return null;
+    return {
+      id: typeof e.id === 'string' && e.id ? e.id : uid(),
+      createdAt: String(e.createdAt || '').slice(0, 40) || new Date().toISOString(),
+      updatedAt: String(e.updatedAt || '').slice(0, 40) || new Date().toISOString(),
+      sourceLocale, texts,
+      mood: JOURNAL_MOODS.includes(e.mood) ? e.mood : '',
+      progress: Number.isFinite(e.progress)
+        ? Math.min(100, Math.max(0, Math.round(e.progress))) : null,
+    };
+  }).filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
 function syncLegacy(card) {
   const src = card.texts[card.sourceLocale];
   if (src) for (const f of TEXT_FIELDS) card[f] = src[f];
@@ -228,7 +299,8 @@ function normalizeCard(raw, i) {
     order: Number.isFinite(raw.order) ? raw.order : i,
     createdAt: String(raw.createdAt || '').slice(0, 40) || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    sourceLocale, templateId, texts,
+    sourceLocale, templateId, texts, links: cleanLinks(raw.links),
+    journal: cleanJournal(raw.journal),
   };
   seedTemplateTexts(card);
   if (!card.texts[card.sourceLocale].title) card.texts[card.sourceLocale].title = t('card.untitled');
@@ -236,26 +308,35 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 2, cards: [], checkins: {}, onboarded: false,
-    settings: { translateMode: 'ask' } };
+  return { schemaVersion: 3, cards: [], checkins: {}, onboarded: false,
+    settings: { translateMode: 'ask', autoAdvance: true, roleSort: 'rating-desc' } };
 }
 function normalizeState(raw) {
   const s = emptyState();
   if (!raw || typeof raw !== 'object') return s;
   s.cards = (Array.isArray(raw.cards) ? raw.cards : []).map(normalizeCard).filter(Boolean);
+  inferLinks(s.cards);
+  pruneLinks(s.cards);
   s.checkins = (raw.checkins && typeof raw.checkins === 'object') ? raw.checkins : {};
   s.onboarded = raw.onboarded === true;
   const mode = raw.settings?.translateMode;
   if (['ask', 'online', 'device', 'off'].includes(mode)) s.settings.translateMode = mode;
+  if (typeof raw.settings?.autoAdvance === 'boolean') {
+    s.settings.autoAdvance = raw.settings.autoAdvance;
+  }
+  if (ROLE_SORTS.includes(raw.settings?.roleSort)) s.settings.roleSort = raw.settings.roleSort;
   return s;
 }
 function templateCards() {
-  return (locale.template || []).map((c, i) => normalizeCard({
+  const cards = (locale.template || []).map((c, i) => normalizeCard({
     title: c.title, category: c.category, rating: c.rating ?? null,
     front: c.front, back: c.back, obstacle: c.obstacle || '', ifThen: c.ifThen || '',
     active: c.active !== false, order: i,
     sourceLocale: localeCode, templateId: 'template-' + i,
   }, i));
+  inferLinks(cards); // bundled template indices demonstrate the hierarchy
+  pruneLinks(cards);
+  return cards;
 }
 const sortedCards = () => [...state.cards].sort((a, b) => a.order - b.order);
 const dailyCards = () => sortedCards().filter((c) => c.active);
@@ -265,6 +346,9 @@ function checkin() {
   return state.checkins[k];
 }
 const translateMode = () => state?.settings?.translateMode || 'ask';
+const autoAdvance = () => state?.settings?.autoAdvance !== false; // default on
+const roleSortMode = () => ROLE_SORTS.includes(state?.settings?.roleSort)
+  ? state.settings.roleSort : 'rating-desc'; // default: rating high -> low
 
 /* Display text for a card in a language: exact entry if present, else the
    original (flagged as fallback so the UI can offer translation/editing). */
@@ -274,6 +358,15 @@ function displayText(card, code = localeCode) {
   const src = card.texts[card.sourceLocale] || cleanFields(card);
   return { fields: src, exact: false, stale: false, origin: 'original' };
 }
+function journalText(entry, code = localeCode) {
+  const exact = entry.texts[code];
+  if (exact) return { text: exact.text, exact: true, stale: exact.stale === true };
+  const src = entry.texts[entry.sourceLocale];
+  return { text: src?.text || '', exact: false, stale: false };
+}
+const journalEntries = (card) => [...(card?.journal || [])]
+  .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+function latestJournal(card) { return journalEntries(card)[0] || null; }
 function markStaleAfterEdit(card, editedLocale) {
   for (const [code, entry] of Object.entries(card.texts)) {
     if (code === editedLocale) continue;
@@ -304,14 +397,25 @@ function needsTranslation(card, code = localeCode, forceStale = false) {
   // explicit Retranslate button (forceStale) with confirmation.
   return forceStale || entry.origin !== 'manual';
 }
+function needsJournalTranslation(entry, code = localeCode, forceStale = false) {
+  if (code === entry.sourceLocale) return false;
+  const x = entry.texts[code];
+  if (!x) return true;
+  if (!x.stale) return false;
+  return forceStale || x.origin !== 'manual';
+}
 function translationCounts(code = localeCode) {
   let missing = 0, staleAuto = 0, staleManual = 0;
-  for (const card of state.cards) {
-    if (code === card.sourceLocale) continue;
-    const entry = card.texts[code];
+  const count = (entry) => {
     if (!entry) missing++;
     else if (entry.stale && entry.origin === 'manual') staleManual++;
     else if (entry.stale) staleAuto++;
+  };
+  for (const card of state.cards) {
+    if (code !== card.sourceLocale) count(card.texts[code]);
+    for (const entry of card.journal || []) {
+      if (code !== entry.sourceLocale) count(entry.texts[code]);
+    }
   }
   return { missing, staleAuto, staleManual, total: missing + staleAuto + staleManual };
 }
@@ -433,7 +537,13 @@ function updateTranslateBanner() {
 async function ensureTranslations({ interactive = false, forceStale = false } = {}) {
   if (!state || translating) return;
   const target = localeCode;
-  let queue = state.cards.filter((c) => needsTranslation(c, target, forceStale));
+  let queue = [
+    ...state.cards.filter((c) => needsTranslation(c, target, forceStale))
+      .map((card) => ({ kind: 'card', card })),
+    ...state.cards.flatMap((card) => (card.journal || [])
+      .filter((entry) => needsJournalTranslation(entry, target, forceStale))
+      .map((entry) => ({ kind: 'journal', card, entry }))),
+  ];
   if (!queue.length) { updateTranslateBanner(); return; }
   let mode = translateMode();
   if (mode === 'off' && !interactive) { updateTranslateBanner(); return; }
@@ -441,20 +551,29 @@ async function ensureTranslations({ interactive = false, forceStale = false } = 
   const total = queue.length;
   let doneCount = 0, failures = 0;
   const deviceFailed = [];
-  const runPass = async (cards, useOnline) => {
-    for (const card of cards) {
+  const runPass = async (items, useOnline) => {
+    for (const item of items) {
       setBanner(t('translate.working', { done: doneCount, total }), false);
-      const source = card.sourceLocale;
-      const fields = card.texts[source] || cleanFields(card);
+      const isJournal = item.kind === 'journal';
+      const source = isJournal ? item.entry.sourceLocale : item.card.sourceLocale;
+      const fields = isJournal
+        ? { title: item.entry.texts[source]?.text || '', category: '', front: '',
+            back: '', obstacle: '', ifThen: '' }
+        : item.card.texts[source] || cleanFields(item.card);
       try {
         let out = await translateFieldsDevice(fields, source, target);
         if (!out && useOnline) out = await translateFieldsOnline(fields, source, target);
-        if (!out) { deviceFailed.push(card); continue; }
-        commitCardText(card, target, out, 'machine');
+        if (!out) { deviceFailed.push(item); continue; }
+        if (isJournal) {
+          item.entry.texts[target] = { text: String(out.title || '').slice(0, 2000),
+            origin: 'machine', stale: false, updatedAt: new Date().toISOString() };
+        } else {
+          commitCardText(item.card, target, out, 'machine');
+        }
         doneCount++;
       } catch {
         if (useOnline) failures++;
-        else deviceFailed.push(card);
+        else deviceFailed.push(item);
       }
     }
   };
@@ -486,7 +605,7 @@ async function ensureTranslations({ interactive = false, forceStale = false } = 
     translating = false;
     translateError = failures > 0;
     await save();
-    renderToday(); renderDeck(); renderPrintSummary();
+    renderToday(); renderDeck(); renderRoles(); renderPrintSummary();
     updateTranslateBanner();
     if (!failures && doneCount) toast(t('translate.done'));
     else if (failures && interactive) toast(t('translate.failed'));
@@ -504,16 +623,18 @@ async function translateButtonClicked() {
 
 /* ---------- views ---------- */
 function showView(name) {
-  for (const v of ['onboarding', 'today', 'deck', 'print', 'settings']) {
+  for (const v of ['onboarding', 'today', 'roles', 'deck', 'print', 'settings']) {
     $('view-' + v).hidden = v !== name;
   }
   document.querySelectorAll('.tabs [data-view]').forEach((b) => {
     b.setAttribute('aria-selected', String(b.dataset.view === name));
   });
   if (name === 'today') renderToday();
+  if (name === 'roles') renderRoles();
   if (name === 'deck') renderDeck();
   if (name === 'print') renderPrintSummary();
   if (name === 'settings') renderStorageInfo();
+  if (name === 'today') maybeAutoGuide();
 }
 
 function renderCardFace(card) {
@@ -530,6 +651,13 @@ function renderCardFace(card) {
   $('card-obstacle-wrap').hidden = !fields.obstacle;
   $('card-ifthen-wrap').hidden = !fields.ifThen;
   $('flip-card').setAttribute('aria-label', fields.title + ' — ' + t('today.flipHint'));
+  $('card-front-text').dataset.placeholder = t('card.emptyFront');
+  $('card-back-text').dataset.placeholder = t('card.emptyBack');
+  const fieldLabels = { title: 'card.title', category: 'card.category', rating: 'card.rating',
+    front: 'card.front', back: 'card.backText', obstacle: 'card.obstacle', ifThen: 'card.ifThen' };
+  document.querySelectorAll('[data-edit-field]').forEach((el) => {
+    el.setAttribute('aria-label', t('card.editFieldLabel', { field: t(fieldLabels[el.dataset.editField]) }));
+  });
 }
 function renderToday() {
   $('today-date').textContent = new Intl.DateTimeFormat(localeCode,
@@ -537,7 +665,11 @@ function renderToday() {
   const cards = dailyCards();
   $('today-empty').hidden = cards.length > 0;
   $('today-stage').hidden = cards.length === 0;
-  if (!cards.length) { $('today-progress').textContent = ''; $('progress-bar').style.width = '0'; return; }
+  if (!cards.length) {
+    $('today-progress').textContent = ''; $('progress-bar').style.width = '0';
+    $('today-complete').hidden = true;
+    return;
+  }
   currentIndex = Math.min(Math.max(currentIndex, 0), cards.length - 1);
   const card = cards[currentIndex];
   const done = checkin().done.filter((id) => cards.some((c) => c.id === id));
@@ -551,9 +683,25 @@ function renderToday() {
   const btn = $('btn-done');
   btn.textContent = isDone ? t('today.doneState') : t('today.done');
   btn.classList.toggle('is-done', isDone);
-  $('btn-prev').disabled = currentIndex === 0;
-  $('btn-next').disabled = currentIndex === cards.length - 1;
-  $('btn-edit-card').disabled = !!editing;
+  $('btn-prev').disabled = currentIndex === 0 || !!pendingAdvance;
+  $('btn-next').disabled = currentIndex === cards.length - 1 || !!pendingAdvance;
+  $('btn-done').disabled = !!pendingAdvance;
+  $('btn-flip').disabled = !!pendingAdvance;
+  $('btn-edit-card').disabled = !!editing || !!pendingAdvance;
+  const allDone = done.length === cards.length;
+  if (!allDone) reviewingComplete = false;
+  $('today-complete').hidden = !(allDone && !reviewingComplete && !pendingAdvance);
+  if (allDone) {
+    $('today-complete-body').textContent =
+      t('today.completeBody', { done: done.length, total: cards.length });
+  }
+  const journalSig = card.id + ':' + (card.journal || []).length + ':' +
+    (latestJournal(card)?.updatedAt || '') + ':' + localeCode + ':' + journalQuery +
+    ':' + (journalEditingId || '');
+  if ($('today-journal').dataset.sig !== journalSig) {
+    $('today-journal').dataset.sig = journalSig;
+    $('today-journal').innerHTML = journalHtml(card);
+  }
   $('today-main').classList.toggle('editing', !!editing);
   $('inline-editor').hidden = !editing;
   if (editing) updateInlineNote(card);
@@ -569,19 +717,103 @@ function setFlipped(v) {
   }
 }
 function move(delta) {
+  if (pendingAdvance) return; // completion feedback is about to advance
   const cards = dailyCards();
   const next = currentIndex + delta;
   if (next < 0 || next >= cards.length) return;
   if (editing) closeInlineEditor(true);
   currentIndex = next; flipped = false; renderToday();
 }
+/* Next unfinished daily card after `fromIndex`, wrapping around the deck
+   and skipping cards already done. -1 when everything is done. */
+function nextIncompleteIndex(cards, fromIndex) {
+  const done = new Set(checkin().done);
+  for (let step = 1; step <= cards.length; step++) {
+    const idx = (fromIndex + step) % cards.length;
+    if (!done.has(cards[idx].id)) return idx;
+  }
+  return -1;
+}
+function cancelPendingAdvance() {
+  if (!pendingAdvance) return;
+  clearTimeout(pendingAdvance.timer);
+  pendingAdvance = null;
+  $('completion-feedback').hidden = true;
+  $('flip-card').classList.remove('just-completed');
+}
+async function undoCompletion(cardId) {
+  cancelPendingAdvance();
+  const c = checkin();
+  const i = c.done.indexOf(cardId);
+  if (i >= 0) c.done.splice(i, 1);
+  reviewingComplete = false;
+  const idx = dailyCards().findIndex((card) => card.id === cardId);
+  if (idx >= 0) { currentIndex = idx; flipped = false; }
+  await save(); renderToday();
+  toast(t('today.undone'));
+}
 async function toggleDone() {
-  const card = dailyCards()[currentIndex];
+  if (pendingAdvance) return;
+  let card = dailyCards()[currentIndex];
   if (!card) return;
+  if (editing) {
+    // Deliberate Done while editing: flush the editor first, then complete.
+    // (Auto-advance never fires from editing itself.)
+    const editingId = editing.cardId;
+    closeInlineEditor(true);
+    const cardsNow = dailyCards();
+    const idx = cardsNow.findIndex((c) => c.id === editingId);
+    if (idx < 0) { renderToday(); return; } // card was parked while editing
+    currentIndex = idx;
+    card = cardsNow[idx];
+  }
   const c = checkin();
   const i = c.done.indexOf(card.id);
-  if (i >= 0) c.done.splice(i, 1); else c.done.push(card.id);
+  if (i >= 0) {
+    // Un-marking never advances.
+    c.done.splice(i, 1);
+    reviewingComplete = false;
+    await save(); renderToday();
+    return;
+  }
+  c.done.push(card.id);
+  reviewingComplete = false;
+  await save();
+  const cards = dailyCards();
+  const target = autoAdvance() ? nextIncompleteIndex(cards, currentIndex) : -2;
+  const allDone = nextIncompleteIndex(cards, currentIndex) === -1;
+  // Brief completion feedback on the card before moving on.
+  pendingAdvance = { cardId: card.id, timer: null };
+  renderToday();
+  $('flip-card').classList.add('just-completed');
+  $('completion-feedback').hidden = false;
+  toast(allDone ? t('today.completedAll')
+      : target >= 0 ? t('today.completedNext') : t('today.completedStay'),
+    { label: t('today.undo'), run: () => undoCompletion(card.id) });
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  pendingAdvance.timer = setTimeout(() => {
+    pendingAdvance = null;
+    $('completion-feedback').hidden = true;
+    $('flip-card').classList.remove('just-completed');
+    if (target >= 0) {
+      currentIndex = target; flipped = false;
+    }
+    renderToday();
+    if (allDone && !$('today-complete').hidden) {
+      $('today-complete-title').focus();
+    }
+  }, reduced ? 350 : 750);
+}
+async function restartToday() {
+  if (!confirm(t('today.restartConfirm'))) return;
+  cancelPendingAdvance();
+  const c = checkin();
+  c.done = [];
+  c.reviewed = [];
+  reviewingComplete = false;
+  currentIndex = 0; flipped = false;
   await save(); renderToday();
+  toast(t('today.restarted'));
 }
 
 /* ---------- inline editor (Today) ---------- */
@@ -591,14 +823,28 @@ function updateInlineNote(card) {
     ? t('today.editLang', { language: langName(localeCode) })
     : t('today.editFallback', { language: langName(localeCode) });
 }
-function openInlineEditor() {
+const EDIT_INPUTS = { title: 'ie-title', category: 'ie-category', rating: 'ie-rating',
+  front: 'ie-front', back: 'ie-back', obstacle: 'ie-obstacle', ifThen: 'ie-ifthen' };
+function focusEditField(field) {
+  const input = $(EDIT_INPUTS[field] || 'ie-title');
+  if (!input) return;
+  input.focus();
+  if (input.select) input.select();
+  input.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function openInlineEditor(focusField = 'title') {
+  if (pendingAdvance) return;
   const card = dailyCards()[currentIndex];
-  if (!card || editing) return;
+  if (!card) return;
+  if (editing) { focusEditField(focusField); return; }
+  if (['back', 'obstacle', 'ifThen'].includes(focusField)) setFlipped(true);
+  else if (['title', 'category', 'rating', 'front'].includes(focusField)) setFlipped(false);
   const disp = displayText(card);
   editing = {
     cardId: card.id,
     snapshot: clone({ texts: card.texts, rating: card.rating, active: card.active,
-      sourceLocale: card.sourceLocale, templateId: card.templateId }),
+      sourceLocale: card.sourceLocale, templateId: card.templateId,
+      linksById: Object.fromEntries(state.cards.map((c) => [c.id, c.links])) }),
     draft: { ...cleanFields(disp.fields) },
     draftRating: card.rating,
     draftActive: card.active,
@@ -614,10 +860,10 @@ function openInlineEditor() {
   $('ie-ifthen').value = editing.draft.ifThen;
   $('ie-source').value = card.sourceLocale;
   $('ie-active').checked = card.active;
+  renderLinkEditor('ie', card, editing.draft.category);
   $('inline-save-state').textContent = '';
   renderToday();
-  $('ie-title').focus();
-  $('ie-title').select();
+  focusEditField(focusField);
 }
 function readInlineDraft() {
   editing.draft = {
@@ -636,6 +882,7 @@ async function autosaveInline(final = false) {
   if (!card) return;
   $('inline-save-state').textContent = t('today.saving');
   commitCardText(card, localeCode, editing.draft, 'manual');
+  applyLinkSelection(card, readLinkEditor('ie'));
   card.rating = editing.draftRating;
   // Apply daily/parking only when finishing, so unchecking it mid-edit
   // doesn't make the card vanish from under the editor.
@@ -654,7 +901,15 @@ async function autosaveInline(final = false) {
 }
 function onInlineInput() {
   if (!editing) return;
+  const prevMode = $('ie-links-wrap').dataset.mode;
+  const prevChecked = readLinkEditor('ie');
   readInlineDraft();
+  const cardNow = state.cards.find((c) => c.id === editing.cardId);
+  if (cardNow && linkModeFor(editing.draft.category, null) !== prevMode) {
+    renderLinkEditor('ie', cardNow, editing.draft.category);
+  } else if (prevChecked) {
+    // keep checkbox state as-is; autosave applies it below
+  }
   const card = dailyCards()[currentIndex];
   if (card && card.id === editing.cardId) renderCardFace(card); // live preview
   clearTimeout(editing.timer);
@@ -672,6 +927,9 @@ function closeInlineEditor(keep) {
     card.active = wasEditing.snapshot.active;
     card.sourceLocale = wasEditing.snapshot.sourceLocale;
     card.templateId = wasEditing.snapshot.templateId;
+    for (const c of state.cards) {
+      if (wasEditing.snapshot.linksById?.[c.id]) c.links = wasEditing.snapshot.linksById[c.id];
+    }
     syncLegacy(card);
     save();
   } else if (card) {
@@ -697,13 +955,14 @@ function renderDeck() {
         <div class="title">${esc(f.title)}
           <span class="badge${c.active ? '' : ' parking'}">${esc(c.active ? t('deck.daily') : t('deck.parking'))}</span>
         </div>
-        <div class="meta">${esc(f.category)}${c.rating != null ? ' · ★ ' + c.rating : ''}</div>
+        <div class="meta">${esc(f.category)}${c.rating != null ? ' · ★ ' + c.rating : ''}${journalBadge(c)}</div>
+        ${latestJournalHtml(c)}
       </div>
       <button class="icon-btn" data-act="up" data-id="${esc(c.id)}" ${i === 0 ? 'disabled' : ''}
-        aria-label="${esc(t('deck.up'))}">↑</button>
+        aria-label="${esc(t('deck.up'))}" title="${esc(t('deck.up'))}">↑</button>
       <button class="icon-btn" data-act="down" data-id="${esc(c.id)}" ${i === cards.length - 1 ? 'disabled' : ''}
-        aria-label="${esc(t('deck.down'))}">↓</button>
-      <button data-act="edit" data-id="${esc(c.id)}">${esc(t('deck.editBtn'))}</button>
+        aria-label="${esc(t('deck.down'))}" title="${esc(t('deck.down'))}">↓</button>
+      <button data-act="edit" data-id="${esc(c.id)}" title="${esc(t('tip.edit'))}">${esc(t('deck.editBtn'))}</button>
     </li>`;
   }).join('');
 }
@@ -718,12 +977,610 @@ async function reorder(id, delta) {
   await save(); renderDeck();
 }
 
+/* ---------- hierarchy: Role -> Purpose -> Game ----------
+   Explicit links live on the child card: a Purpose card carries
+   links.roleIds, a Game card carries links.purposeIds. Many-to-many is
+   allowed. Older decks (no links) are migrated by inferLinks(): bundled
+   template indices, plus safe exact-title mentions like "Role: X" /
+   "Purpose: X" in card text. Nothing is guessed from vague text. */
+const ROLE_ALIASES = new Set(['role', 'roles', '角色', '役割', '역할', 'บทบาท']);
+const PURPOSE_ALIASES = new Set(['purpose', 'purposes', '目的', '目標', '목적', 'วัตถุประสงค์', 'เป้าหมาย']);
+const GAME_ALIASES = new Set(['game', 'games', '遊戲', 'ゲーム', '게임', 'เกม']);
+function categoryKind(card) {
+  const cats = [card?.category, ...Object.values(card?.texts || {}).map((e) => e.category)]
+    .map((c) => String(c || '').trim().toLowerCase());
+  if (cats.some((c) => ROLE_ALIASES.has(c))) return 'role';
+  if (cats.some((c) => PURPOSE_ALIASES.has(c))) return 'purpose';
+  if (cats.some((c) => GAME_ALIASES.has(c))) return 'game';
+  return 'other';
+}
+const isRoleCard = (card) => categoryKind(card) === 'role';
+const isPurposeCard = (card) => categoryKind(card) === 'purpose';
+const isGameCard = (card) => categoryKind(card) === 'game';
+const cardById = (id) => state?.cards.find((c) => c.id === id) || null;
+/* Bundled example hierarchy by template index (indices never change):
+   Purpose 1 -> Role 0; Games 3-7 -> Purpose 1;
+   Purpose 10 -> Roles 8+9; Game 11 -> Purpose 10. */
+const TEMPLATE_LINKS = { 1: { roleIdx: [0] }, 3: { purposeIdx: [1] },
+  4: { purposeIdx: [1] }, 5: { purposeIdx: [1] }, 6: { purposeIdx: [1] },
+  7: { purposeIdx: [1] }, 10: { roleIdx: [8, 9] }, 11: { purposeIdx: [10] } };
+function titlesOf(card) {
+  return [...new Set([card.title,
+    ...Object.values(card.texts || {}).map((e) => e.title)]
+    .map((x) => String(x || '').trim().toLowerCase()).filter(Boolean))];
+}
+function inferLinks(cards) {
+  const byTemplate = new Map();
+  for (const c of cards) {
+    const i = templateIndexOf(c.templateId);
+    if (i >= 0 && !byTemplate.has(i)) byTemplate.set(i, c);
+  }
+  const findByTitle = (name, kind) => {
+    const wanted = name.trim().toLowerCase().replace(/[。.]$/, '');
+    if (!wanted || wanted === '—' || wanted === '-') return null;
+    const hits = cards.filter((c) => categoryKind(c) === kind &&
+      titlesOf(c).includes(wanted));
+    return hits.length === 1 ? hits[0] : null; // ambiguous titles: no guess
+  };
+  for (const card of cards) {
+    card.links = cleanLinks(card.links);
+    const kind = categoryKind(card);
+    const tpl = TEMPLATE_LINKS[templateIndexOf(card.templateId)];
+    if (tpl && kind === 'purpose' && !card.links.roleIds.length) {
+      card.links.roleIds = (tpl.roleIdx || [])
+        .map((i) => byTemplate.get(i)?.id).filter(Boolean);
+    }
+    if (tpl && kind === 'game' && !card.links.purposeIds.length) {
+      card.links.purposeIds = (tpl.purposeIdx || [])
+        .map((i) => byTemplate.get(i)?.id).filter(Boolean);
+    }
+    const texts = [card.front, card.back,
+      ...Object.values(card.texts || {}).flatMap((e) => [e.front, e.back])];
+    for (const text of texts) {
+      for (const line of String(text || '').split(/\n|;/)) {
+        const m = /^\s*(role|roles|purpose|purposes|角色|目的|目標|役割|목적)\s*[:：]\s*(.+)$/i
+          .exec(line);
+        if (!m) continue;
+        const label = m[1].toLowerCase();
+        const isRoleLabel = ['role', 'roles', '角色', '役割'].includes(label);
+        const names = m[2].split(/[,、/]/);
+        for (const name of names) {
+          if (kind === 'purpose' && isRoleLabel && !card.links.roleIds.length) {
+            const hit = findByTitle(name, 'role');
+            if (hit) card.links.roleIds.push(hit.id);
+          } else if (kind === 'game' && !isRoleLabel && !card.links.purposeIds.length) {
+            const hit = findByTitle(name, 'purpose');
+            if (hit) card.links.purposeIds.push(hit.id);
+          } else if (kind === 'role' && !isRoleLabel) {
+            const hit = findByTitle(name, 'purpose');
+            if (hit && !hit.links.roleIds.length) hit.links.roleIds.push(card.id);
+          }
+        }
+      }
+    }
+    card.links = cleanLinks(card.links);
+  }
+}
+function pruneLinks(cards) {
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  for (const card of cards) {
+    card.links = cleanLinks(card.links);
+    card.links.roleIds = card.links.roleIds.filter((id) =>
+      id !== card.id && byId.has(id) && isRoleCard(byId.get(id)));
+    card.links.purposeIds = card.links.purposeIds.filter((id) =>
+      id !== card.id && byId.has(id) && isPurposeCard(byId.get(id)));
+    // Only the child side stores a link; clear stray fields elsewhere.
+    if (!isPurposeCard(card)) card.links.roleIds = [];
+    if (!isGameCard(card)) card.links.purposeIds = [];
+  }
+}
+const purposesForRole = (roleId) => sortedCards()
+  .filter((c) => isPurposeCard(c) && c.links.roleIds.includes(roleId))
+  .sort((a, b) => compareRoles(a, b, 'rating-desc'));
+const gamesForPurpose = (purposeId) => sortedCards()
+  .filter((c) => isGameCard(c) && c.links.purposeIds.includes(purposeId))
+  .sort((a, b) => compareRoles(a, b, 'rating-desc'));
+const rolesForPurpose = (purpose) => (purpose?.links.roleIds || [])
+  .map(cardById).filter(Boolean);
+const purposesForGame = (game) => (game?.links.purposeIds || [])
+  .map(cardById).filter(Boolean);
+const unattachedPurposes = () => sortedCards()
+  .filter((c) => isPurposeCard(c) && !c.links.roleIds.length)
+  .sort((a, b) => compareRoles(a, b, 'rating-desc'));
+const unattachedGames = () => sortedCards()
+  .filter((c) => isGameCard(c) && !c.links.purposeIds.length)
+  .sort((a, b) => compareRoles(a, b, 'rating-desc'));
+async function setLink(child, field, parentId, on) {
+  const set = new Set(child.links[field]);
+  if (on) set.add(parentId); else set.delete(parentId);
+  child.links[field] = [...set];
+  child.updatedAt = new Date().toISOString();
+  pruneLinks(state.cards);
+  await save();
+}
+function matchesQuery(card) {
+  if (!hierarchyQuery) return true;
+  const f = displayText(card).fields;
+  return (f.title + ' ' + f.front).toLowerCase().includes(hierarchyQuery);
+}
+
+/* ---------- Roles view: toggle Roles, drill Purpose -> Games ---------- */
+function compareRoles(a, b, mode) {
+  const byOrder = a.order - b.order;
+  const byName = displayText(a).fields.title
+    .localeCompare(displayText(b).fields.title, localeCode);
+  if (mode === 'manual') return byOrder || byName;
+  if (mode === 'name') return byName || byOrder;
+  // Rating sorts: unrated roles always wait at the bottom (they have no
+  // score yet — that is different from a rating of 0), ties keep the
+  // manual Deck order so equal ratings never shuffle.
+  if (a.rating == null && b.rating == null) return byOrder || byName;
+  if (a.rating == null) return 1;
+  if (b.rating == null) return -1;
+  const diff = mode === 'rating-asc' ? a.rating - b.rating : b.rating - a.rating;
+  return diff || byOrder || byName;
+}
+const roleCards = () => sortedCards().filter(isRoleCard)
+  .sort((a, b) => compareRoles(a, b, roleSortMode()));
+function ratingSegmentsHtml(rating) {
+  let html = '';
+  for (let i = 1; i <= 9; i++) html += `<span class="${rating != null && i <= rating ? 'on' : ''}"></span>`;
+  return html;
+}
+/* ---------- journal UI (shared: Today, hierarchy, editor) ---------- */
+function journalDate(iso) {
+  try {
+    return new Intl.DateTimeFormat(localeCode,
+      { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      .format(new Date(iso));
+  } catch { return iso; }
+}
+function journalBadge(card) {
+  const n = (card.journal || []).length;
+  return n ? ` <span class="badge journal-badge" title="${esc(t('journal.count', { count: n }))}">✎ ${n}</span>` : '';
+}
+function latestJournalHtml(card) {
+  const latest = latestJournal(card);
+  if (!latest) return '';
+  const text = journalText(latest).text;
+  return `<p class="journal-latest"><span class="muted">${esc(t('journal.latest'))} · ${esc(journalDate(latest.createdAt))}</span><br>${esc(text.length > 140 ? text.slice(0, 140) + '…' : text)}</p>`;
+}
+function moodLabel(mood) {
+  return mood ? t('journal.mood.' + mood) : '';
+}
+function journalEntryHtml(card, entry) {
+  const disp = journalText(entry);
+  if (journalEditingId === entry.id) {
+    return `<li class="journal-entry editing">
+      <form class="journal-edit-form" data-card-id="${esc(card.id)}" data-entry-id="${esc(entry.id)}">
+        <label><span>${esc(t('journal.entryText'))}</span>
+          <textarea name="text" rows="3" maxlength="2000" required>${esc(disp.text)}</textarea></label>
+        <div class="form-grid two">
+          <label><span>${esc(t('journal.mood'))}</span>
+            <select name="mood">${JOURNAL_MOODS.map((m) =>
+              `<option value="${m}"${entry.mood === m ? ' selected' : ''}>${esc(m ? moodLabel(m) : t('journal.moodNone'))}</option>`).join('')}</select></label>
+          <label><span>${esc(t('journal.progress'))}</span>
+            <input name="progress" type="number" min="0" max="100" step="1" value="${entry.progress ?? ''}"></label>
+        </div>
+        <p class="muted small">${esc(t('journal.editLang', { language: langName(localeCode) }))}</p>
+        <div class="row">
+          <button type="button" data-journal-act="cancel-edit">${esc(t('common.cancel'))}</button>
+          <button type="submit" class="primary">${esc(t('common.save'))}</button>
+        </div>
+      </form></li>`;
+  }
+  return `<li class="journal-entry">
+    <div class="row between wrap">
+      <time datetime="${esc(entry.createdAt)}">${esc(journalDate(entry.createdAt))}</time>
+      <span class="journal-meta">${entry.mood ? esc(moodLabel(entry.mood)) + ' ' : ''}${
+        entry.progress != null ? esc(t('journal.progressValue', { progress: entry.progress })) : ''}</span>
+    </div>
+    <p class="journal-text">${esc(disp.text)}</p>
+    ${!disp.exact ? `<p class="muted small">${esc(t('journal.originalLang', { language: langName(entry.sourceLocale) }))}</p>` : ''}
+    ${disp.stale ? `<p class="muted small">${esc(t('journal.stale'))}</p>` : ''}
+    <div class="row">
+      <button data-journal-act="edit" data-card-id="${esc(card.id)}" data-entry-id="${esc(entry.id)}">${esc(t('journal.edit'))}</button>
+      <button data-journal-act="delete" data-card-id="${esc(card.id)}" data-entry-id="${esc(entry.id)}" class="danger">${esc(t('journal.delete'))}</button>
+    </div></li>`;
+}
+function journalHtml(card, { search = true } = {}) {
+  if (!card) return '';
+  const all = journalEntries(card);
+  const q = journalQuery.trim().toLowerCase();
+  const entries = q ? all.filter((e) =>
+    Object.values(e.texts).some((x) => x.text.toLowerCase().includes(q))) : all;
+  return `<section class="journal" aria-label="${esc(t('journal.title'))}">
+    <div class="row between wrap">
+      <h4>${esc(t('journal.title'))} <span class="badge journal-badge">${all.length}</span></h4>
+      ${search && all.length > 3 ? `<label class="journal-search-wrap"><span class="sr-only">${esc(t('journal.search'))}</span>
+        <input type="search" class="journal-search" data-card-id="${esc(card.id)}"
+          placeholder="${esc(t('journal.search'))}" value="${esc(journalQuery)}"></label>` : ''}
+    </div>
+    <form class="journal-form" data-card-id="${esc(card.id)}">
+      <label><span>${esc(t('journal.addLabel'))}</span>
+        <textarea name="text" rows="2" maxlength="2000" required
+          placeholder="${esc(t('journal.placeholder'))}"></textarea></label>
+      <div class="form-grid two">
+        <label><span>${esc(t('journal.mood'))}</span>
+          <select name="mood">${JOURNAL_MOODS.map((m) =>
+            `<option value="${m}">${esc(m ? moodLabel(m) : t('journal.moodNone'))}</option>`).join('')}</select></label>
+        <label><span>${esc(t('journal.progress'))}</span>
+          <input name="progress" type="number" min="0" max="100" step="1"></label>
+      </div>
+      <button type="submit" class="primary" data-tip="tip.journalAdd">${esc(t('journal.add'))}</button>
+    </form>
+    ${all.length ? (entries.length
+      ? `<ol class="journal-list">${entries.map((e) => journalEntryHtml(card, e)).join('')}</ol>`
+      : `<p class="muted">${esc(t('journal.noResults'))}</p>`)
+      : `<p class="muted">${esc(t('journal.empty'))}</p>`}
+  </section>`;
+}
+async function addJournalEntry(card, text, mood, progress) {
+  const now = new Date().toISOString();
+  card.journal = card.journal || [];
+  card.journal.unshift({
+    id: uid(), createdAt: now, updatedAt: now, sourceLocale: localeCode,
+    texts: { [localeCode]: { text: text.slice(0, 2000), origin: 'original',
+      stale: false, updatedAt: now } },
+    mood: JOURNAL_MOODS.includes(mood) ? mood : '',
+    progress: progress === '' || progress == null ? null
+      : Math.min(100, Math.max(0, Math.round(Number(progress)))),
+  });
+  card.updatedAt = now;
+  await save();
+}
+function rerenderJournalHosts() {
+  renderToday(); renderRoles(); renderDeck(); updateTranslateBanner();
+  const dlg = $('card-dialog');
+  if (dlg.open && $('f-id').value) {
+    const card = cardById($('f-id').value);
+    if (card) $('dialog-journal').innerHTML = journalHtml(card);
+  }
+}
+
+/* ---------- hierarchy rendering ---------- */
+let selectedGameId = null;
+function ratingText(card) {
+  return card.rating != null ? '★ ' + card.rating : t('roles.unrated');
+}
+function hierarchyRow(card, act, extra = '') {
+  const f = displayText(card).fields;
+  return `<li class="hierarchy-row">
+    <button class="hierarchy-main" data-hier-act="${act}" data-id="${esc(card.id)}"
+      data-tip="tip.hierarchyOpen">
+      <span class="hierarchy-title">${esc(f.title)}${journalBadge(card)}</span>
+      <span class="badge${card.active ? '' : ' parking'}">${esc(card.active ? t('deck.daily') : t('deck.parking'))}</span>
+      <span class="hierarchy-rating">${esc(ratingText(card))}</span>
+      ${extra}
+      ${f.front ? `<span class="hierarchy-front">${esc(f.front)}</span>` : ''}
+    </button>
+    ${latestJournalHtml(card)}
+    <div class="row wrap hierarchy-row-actions">
+      <button data-hier-act="edit" data-id="${esc(card.id)}">${esc(t('deck.editBtn'))}</button>
+      <button data-hier-act="journal" data-id="${esc(card.id)}">${esc(t('journal.title'))} (${(card.journal || []).length})</button>
+    </div>
+  </li>`;
+}
+function renderHierarchy(roles) {
+  const chips = $('role-chips');
+  const detail = $('role-detail');
+  if (!roles.length) { chips.innerHTML = ''; detail.innerHTML = ''; return; }
+  if (!roles.some((r) => r.id === selectedRoleId)) {
+    selectedRoleId = roles[0].id; selectedPurposeId = null; selectedGameId = null;
+  }
+  const role = cardById(selectedRoleId);
+  const visibleRoles = roles.filter(matchesQuery);
+  chips.innerHTML = visibleRoles.map((r) => {
+    const f = displayText(r).fields;
+    const count = purposesForRole(r.id).length;
+    return `<button class="role-chip${r.id === selectedRoleId ? ' selected' : ''}"
+      data-hier-act="select-role" data-id="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
+      data-tip="tip.roleSelect">${esc(f.title)} <span>${esc(ratingText(r))}</span>
+      <span class="chip-count">${esc(t('hierarchy.purposeCount', { count }))}</span>${journalBadge(r)}</button>`;
+  }).join('') || `<p class="muted">${esc(t('hierarchy.noResults'))}</p>`;
+  const purposes = purposesForRole(role.id).filter(matchesQuery);
+  const allPurposes = purposesForRole(role.id);
+  const gameCount = allPurposes.reduce((n, p) => n + gamesForPurpose(p.id).length, 0);
+  const purpose = selectedPurposeId ? cardById(selectedPurposeId) : null;
+  const rf = displayText(role).fields;
+  let html = `<div class="panel hierarchy-detail">
+    <nav class="breadcrumb" aria-label="breadcrumb">
+      <button data-hier-act="crumb-roles">${esc(t('nav.roles'))}</button> ›
+      <button data-hier-act="crumb-role" data-id="${esc(role.id)}">${esc(rf.title)}</button>
+      ${purpose ? ` › <span aria-current="page">${esc(displayText(purpose).fields.title)}</span>` : ''}
+    </nav>
+    <div class="row between wrap">
+      <h3>${esc(rf.title)}${journalBadge(role)}</h3>
+      <span class="role-score${role.rating == null ? ' unrated' : ''}">${esc(ratingText(role))}</span>
+    </div>
+    ${rf.front ? `<p>${esc(rf.front)}</p>` : ''}
+    <p class="muted">${esc(t('hierarchy.roleCounts', { purposes: allPurposes.length, games: gameCount }))}</p>
+    <div class="row wrap">
+      <button data-hier-act="open" data-id="${esc(role.id)}">${esc(role.active ? t('roles.openToday') : t('roles.editRole'))}</button>
+      <button data-hier-act="edit" data-id="${esc(role.id)}">${esc(t('roles.editRole'))}</button>
+      <button data-hier-act="add-purpose" data-id="${esc(role.id)}" class="primary">${esc(t('hierarchy.addPurpose'))}</button>
+    </div>
+    ${journalHtml(role)}`;
+  if (!purpose) {
+    html += `<h4>${esc(t('hierarchy.purposesOf', { title: rf.title }))}</h4>`;
+    html += purposes.length
+      ? `<ol class="hierarchy-list">${purposes.map((p) => hierarchyRow(p, 'select-purpose',
+          `<span class="chip-count">${esc(t('hierarchy.gameCount', { count: gamesForPurpose(p.id).length }))}</span>`)).join('')}</ol>`
+      : `<p class="muted">${esc(t('hierarchy.noPurposes'))}</p>`;
+    const un = unattachedPurposes().filter(matchesQuery);
+    if (un.length) {
+      html += `<h4>${esc(t('hierarchy.unattachedPurposes'))}</h4>
+        <ol class="hierarchy-list">${un.map((p) => `<li class="hierarchy-row">
+          <span class="hierarchy-title">${esc(displayText(p).fields.title)}${journalBadge(p)}</span>
+          <span>${esc(ratingText(p))}</span>
+          <button data-hier-act="attach-purpose" data-id="${esc(p.id)}">${esc(t('hierarchy.attach'))}</button>
+          <button data-hier-act="edit" data-id="${esc(p.id)}">${esc(t('deck.editBtn'))}</button>
+        </li>`).join('')}</ol>`;
+    }
+  } else {
+    const pf = displayText(purpose).fields;
+    const games = gamesForPurpose(purpose.id).filter(matchesQuery);
+    const allGames = gamesForPurpose(purpose.id);
+    html += `<div class="purpose-detail">
+      <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
+      <div class="row between wrap"><h4>${esc(pf.title)}${journalBadge(purpose)}</h4>
+      <span class="role-score${purpose.rating == null ? ' unrated' : ''}">${esc(ratingText(purpose))}</span></div>
+      ${pf.front ? `<p>${esc(pf.front)}</p>` : ''}
+      <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
+        ${rolesForPurpose(purpose).map((r) =>
+          `<button class="role-chip small" data-hier-act="select-role" data-id="${esc(r.id)}">${esc(displayText(r).fields.title)}</button>`).join(' ') || esc(t('hierarchy.none'))}</p>
+      <div class="row wrap">
+        <button data-hier-act="edit" data-id="${esc(purpose.id)}">${esc(t('deck.editBtn'))}</button>
+        <button data-hier-act="detach-purpose" data-id="${esc(purpose.id)}">${esc(t('hierarchy.detachFromRole'))}</button>
+        <button data-hier-act="add-game" data-id="${esc(purpose.id)}" class="primary">${esc(t('hierarchy.addGame'))}</button>
+      </div>
+      ${journalHtml(purpose)}
+      <h4>${esc(t('hierarchy.gamesOf', { title: pf.title }))} (${allGames.length})</h4>`;
+    html += games.length
+      ? `<ol class="hierarchy-list">${games.map((g) => hierarchyRow(g, 'open-game')).join('')}</ol>`
+      : `<p class="muted">${esc(t('hierarchy.noGames'))}</p>`;
+    const game = selectedGameId ? cardById(selectedGameId) : null;
+    if (game && allGames.some((g) => g.id === game.id)) {
+      html += `<div class="panel game-journal">
+        <div class="row between wrap"><h4>${esc(displayText(game).fields.title)}</h4>
+        <span>${esc(ratingText(game))}</span></div>
+        <div class="row wrap">
+          <button data-hier-act="open-game" data-id="${esc(game.id)}">${esc(game.active ? t('roles.openToday') : t('deck.editBtn'))}</button>
+          <button data-hier-act="detach-game" data-id="${esc(game.id)}">${esc(t('hierarchy.detachFromPurpose'))}</button>
+        </div>${journalHtml(game)}</div>`;
+    }
+    const un = unattachedGames().filter(matchesQuery);
+    if (un.length) {
+      html += `<h4>${esc(t('hierarchy.unattachedGames'))}</h4>
+        <ol class="hierarchy-list">${un.map((g) => `<li class="hierarchy-row">
+          <span class="hierarchy-title">${esc(displayText(g).fields.title)}${journalBadge(g)}</span>
+          <span>${esc(ratingText(g))}</span>
+          <button data-hier-act="attach-game" data-id="${esc(g.id)}">${esc(t('hierarchy.attach'))}</button>
+          <button data-hier-act="edit" data-id="${esc(g.id)}">${esc(t('deck.editBtn'))}</button>
+        </li>`).join('')}</ol>`;
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+  detail.innerHTML = html;
+}
+function selectRole(id, keepPurpose = false) {
+  selectedRoleId = id;
+  if (!keepPurpose) { selectedPurposeId = null; selectedGameId = null; }
+  renderRoles();
+}
+function stepRole(delta) {
+  const roles = roleCards();
+  if (!roles.length) return;
+  const i = roles.findIndex((r) => r.id === selectedRoleId);
+  const next = roles[(i + delta + roles.length) % roles.length];
+  selectRole(next.id);
+}
+function openCardInTodayOrEditor(card) {
+  if (!card) return;
+  if (card.active) {
+    const idx = dailyCards().findIndex((c) => c.id === card.id);
+    if (idx >= 0) {
+      if (editing) closeInlineEditor(true);
+      currentIndex = idx; flipped = true; // back/detail shows journal below
+      showView('today');
+      $('flip-card').focus();
+      return;
+    }
+  }
+  openEditor(card);
+}
+
+function renderRoles() {
+  if (!state) return;
+  $('roles-sort').value = roleSortMode();
+  const roles = roleCards();
+  $('roles-empty').hidden = roles.length > 0;
+  const rated = roles.filter((c) => c.rating != null);
+  const average = rated.length
+    ? t('roles.average', { average: (rated.reduce((sum, c) => sum + c.rating, 0) / rated.length)
+        .toLocaleString(localeCode, { maximumFractionDigits: 1 }) })
+    : '';
+  $('roles-summary').textContent = roles.length
+    ? t('roles.summary', { count: roles.length, rated: rated.length, average }) : '';
+  renderHierarchy(roles);
+  $('roles-list').innerHTML = roles.map((c, i) => {
+    const f = displayText(c).fields;
+    const ratingLabel = c.rating != null
+      ? t('roles.ratingOf', { rating: c.rating }) : t('roles.unrated');
+    return `
+    <li class="role-item${i === 0 && c.rating != null ? ' top' : ''}${c.id === lastRatedRoleId ? ' moved' : ''}"
+        data-role-id="${esc(c.id)}">
+      <div class="role-rank" aria-hidden="true">${i + 1}</div>
+      <div class="role-main">
+        <button class="role-title" data-role-act="select" data-id="${esc(c.id)}"
+          aria-pressed="${c.id === selectedRoleId}"
+          data-tip="tip.roleSelect">${esc(f.title)}${journalBadge(c)}</button>
+        <span class="badge${c.active ? '' : ' parking'}">${esc(c.active ? t('deck.daily') : t('deck.parking'))}</span>
+        ${f.front ? `<p class="role-front">${esc(f.front)}</p>` : ''}
+        <div class="role-rating">
+          <span class="role-score${c.rating == null ? ' unrated' : ''}" data-role-score>${
+            c.rating != null ? '★ ' + c.rating + ' <small>/ 9</small>' : esc(t('roles.unrated'))}</span>
+          <span class="rating-segments" data-role-segments role="img"
+            aria-label="${esc(ratingLabel)}">${ratingSegmentsHtml(c.rating)}</span>
+        </div>
+      </div>
+      <div class="role-controls">
+        <button class="icon-btn" data-role-act="down" data-id="${esc(c.id)}"
+          aria-label="${esc(t('roles.decrease'))}" title="${esc(t('roles.decrease'))}"
+          ${c.rating != null && c.rating <= 0 ? 'disabled' : ''}>−</button>
+        <input type="range" min="0" max="9" step="1" value="${c.rating ?? 0}"
+          data-role-slider data-id="${esc(c.id)}"
+          aria-label="${esc(t('roles.setRating', { title: f.title }))}"
+          aria-valuetext="${esc(ratingLabel)}">
+        <button class="icon-btn" data-role-act="up" data-id="${esc(c.id)}"
+          aria-label="${esc(t('roles.increase'))}" title="${esc(t('roles.increase'))}"
+          ${c.rating != null && c.rating >= 9 ? 'disabled' : ''}>+</button>
+        <button class="role-clear" data-role-act="clear" data-id="${esc(c.id)}"
+          ${c.rating == null ? 'disabled' : ''}>${esc(t('roles.clearRating'))}</button>
+      </div>
+      <div class="role-actions">
+        <button data-role-act="open" data-id="${esc(c.id)}">${
+          esc(c.active ? t('roles.openToday') : t('roles.editRole'))}</button>
+        ${c.active ? `<button data-role-act="edit" data-id="${esc(c.id)}">${esc(t('roles.editRole'))}</button>` : ''}
+      </div>
+    </li>`;
+  }).join('');
+}
+/* Update one role's rating visuals in place, without re-rendering the
+   list — the row must not jump away while the user is still adjusting. */
+function paintRoleRating(card) {
+  const li = document.querySelector(`.role-item[data-role-id="${CSS.escape(card.id)}"]`);
+  if (!li) return;
+  const score = li.querySelector('[data-role-score]');
+  score.className = 'role-score' + (card.rating == null ? ' unrated' : '');
+  score.innerHTML = card.rating != null
+    ? '★ ' + card.rating + ' <small>/ 9</small>' : esc(t('roles.unrated'));
+  const segments = li.querySelector('[data-role-segments]');
+  segments.innerHTML = ratingSegmentsHtml(card.rating);
+  const label = card.rating != null
+    ? t('roles.ratingOf', { rating: card.rating }) : t('roles.unrated');
+  segments.setAttribute('aria-label', label);
+  const slider = li.querySelector('[data-role-slider]');
+  if (document.activeElement !== slider) slider.value = card.rating ?? 0;
+  slider.setAttribute('aria-valuetext', label);
+  li.querySelector('[data-role-act="down"]').disabled = card.rating != null && card.rating <= 0;
+  li.querySelector('[data-role-act="up"]').disabled = card.rating != null && card.rating >= 9;
+  li.querySelector('[data-role-act="clear"]').disabled = card.rating == null;
+}
+function scheduleRoleResort(cardId) {
+  // Re-sort only after the adjustment settles, and never while focus is
+  // still inside the rating controls (that would drop keyboard focus).
+  roleResortPending = true;
+  lastRatedRoleId = cardId;
+  clearTimeout(roleResortTimer);
+  roleResortTimer = setTimeout(() => {
+    if (document.activeElement?.closest?.('.role-controls')) return; // focusout retries
+    roleResortPending = false;
+    renderRoles();
+    setTimeout(() => { lastRatedRoleId = null;
+      document.querySelector('.role-item.moved')?.classList.remove('moved'); }, 1600);
+  }, 900);
+}
+async function setRoleRating(card, rating) {
+  card.rating = rating == null ? null
+    : Math.min(9, Math.max(0, Math.round(rating)));
+  card.updatedAt = new Date().toISOString();
+  paintRoleRating(card);
+  await save();
+  renderDeck(); // Deck meta shows the same rating
+  scheduleRoleResort(card.id);
+}
+function openRole(card) {
+  if (!card) return;
+  if (card.active) {
+    const idx = dailyCards().findIndex((c) => c.id === card.id);
+    if (idx >= 0) {
+      if (editing) closeInlineEditor(true);
+      currentIndex = idx; flipped = false;
+      showView('today');
+      $('flip-card').focus();
+      return;
+    }
+  }
+  openEditor(card); // parked roles open in the editor
+}
+
+/* ---------- attach/detach editor (dialog + inline) ---------- */
+function linkModeFor(category, card) {
+  const kind = card && category == null ? categoryKind(card)
+    : categoryKind({ category, texts: {} });
+  if (kind === 'purpose') return 'roles';
+  if (kind === 'game') return 'purposes';
+  if (kind === 'role') return 'role-purposes';
+  return null;
+}
+function linkOptions(mode, card, preset) {
+  if (mode === 'roles') {
+    const checked = new Set(card?.links.roleIds || (preset?.linkRoleId ? [preset.linkRoleId] : []));
+    return roleCards().map((r) => ({ id: r.id, card: r, checked: checked.has(r.id) }));
+  }
+  if (mode === 'purposes') {
+    const checked = new Set(card?.links.purposeIds ||
+      (preset?.linkPurposeId ? [preset.linkPurposeId] : []));
+    return sortedCards().filter(isPurposeCard)
+      .sort((a, b) => compareRoles(a, b, 'rating-desc'))
+      .map((x) => ({ id: x.id, card: x, checked: checked.has(x.id) }));
+  }
+  if (mode === 'role-purposes') {
+    return sortedCards().filter(isPurposeCard)
+      .sort((a, b) => compareRoles(a, b, 'rating-desc'))
+      .map((x) => ({ id: x.id, card: x,
+        checked: card ? x.links.roleIds.includes(card.id)
+          : (preset?.linkPurposeIds || []).includes(x.id) }));
+  }
+  return [];
+}
+function renderLinkEditor(prefix, card, category, preset) {
+  const wrap = $(prefix + '-links-wrap');
+  const mode = linkModeFor(category, card);
+  wrap.hidden = !mode;
+  wrap.dataset.mode = mode || '';
+  if (!mode) { $(prefix + '-links').innerHTML = ''; return; }
+  $(prefix + '-links-legend').textContent = mode === 'roles'
+    ? t('hierarchy.attachRoles')
+    : mode === 'purposes' ? t('hierarchy.attachPurposes')
+    : t('hierarchy.attachPurposesToRole');
+  const options = linkOptions(mode, card, preset)
+    .filter((o) => o.id !== card?.id);
+  $(prefix + '-links').innerHTML = options.length ? options.map((o) =>
+    `<label class="check link-option"><input type="checkbox" value="${esc(o.id)}"${
+      o.checked ? ' checked' : ''}> <span>${esc(displayText(o.card).fields.title)}
+      (${esc(ratingText(o.card))})</span></label>`).join('')
+    : `<p class="muted small">${esc(t('hierarchy.noLinkOptions'))}</p>`;
+}
+function readLinkEditor(prefix) {
+  const wrap = $(prefix + '-links-wrap');
+  if (wrap.hidden) return null;
+  return { mode: wrap.dataset.mode,
+    ids: [...$(prefix + '-links').querySelectorAll('input:checked')].map((i) => i.value) };
+}
+function applyLinkSelection(card, selection) {
+  if (!card || !selection) return;
+  if (selection.mode === 'roles') card.links.roleIds = selection.ids;
+  else if (selection.mode === 'purposes') card.links.purposeIds = selection.ids;
+  else if (selection.mode === 'role-purposes') {
+    for (const purpose of state.cards.filter(isPurposeCard)) {
+      const set = new Set(purpose.links.roleIds);
+      if (selection.ids.includes(purpose.id)) set.add(card.id);
+      else set.delete(card.id);
+      purpose.links.roleIds = [...set];
+    }
+  }
+  pruneLinks(state.cards);
+}
+
 /* ---------- card editor dialog (Deck) ---------- */
-function openEditor(card) {
+function openEditor(card, preset) {
   $('dialog-title').textContent = card ? t('deck.edit') : t('deck.new');
   $('dialog-lang-note').textContent = card
     ? t('deck.editLang', { language: langName(localeCode) }) : '';
-  const f = card ? displayText(card).fields : cleanFields({});
+  const f = card ? displayText(card).fields : { ...cleanFields({}), ...(preset?.fields || {}) };
   $('f-id').value = card?.id || '';
   $('f-title').value = f.title;
   $('f-category').value = f.category;
@@ -732,7 +1589,10 @@ function openEditor(card) {
   $('f-back').value = f.back;
   $('f-obstacle').value = f.obstacle;
   $('f-ifthen').value = f.ifThen;
-  $('f-active').checked = card ? card.active : true;
+  $('f-active').checked = card ? card.active : preset?.active === true;
+  renderLinkEditor('f', card, f.category, preset);
+  $('dialog-journal').innerHTML = card ? journalHtml(card)
+    : `<p class="muted small">${esc(t('journal.afterSave'))}</p>`;
   $('btn-delete-card').hidden = !card;
   $('card-dialog').showModal();
   $('f-title').focus();
@@ -749,33 +1609,40 @@ async function submitCard(ev) {
   };
   const rating = ratingRaw === '' ? null
     : Math.min(9, Math.max(0, Math.round(Number(ratingRaw))));
+  const linkSelection = readLinkEditor('f');
   if (id) {
     const card = state.cards.find((c) => c.id === id);
     if (card) {
       commitCardText(card, localeCode, fields, 'manual');
       card.rating = rating;
       card.active = $('f-active').checked;
+      applyLinkSelection(card, linkSelection);
     }
   } else {
     const card = normalizeCard({ ...fields, rating, active: $('f-active').checked,
       order: state.cards.length, sourceLocale: localeCode }, state.cards.length);
     state.cards.push(card);
+    applyLinkSelection(card, linkSelection);
   }
   state.onboarded = true;
   await save();
   $('card-dialog').close();
   toast(t('toast.saved'));
-  renderDeck(); renderToday(); updateTranslateBanner();
+  renderDeck(); renderRoles(); renderToday(); updateTranslateBanner();
 }
 async function deleteCard() {
   const id = $('f-id').value;
   if (!id || !confirm(t('deck.confirmDelete'))) return;
   state.cards = state.cards.filter((c) => c.id !== id);
+  pruneLinks(state.cards);
+  if (selectedRoleId === id) selectedRoleId = null;
+  if (selectedPurposeId === id) selectedPurposeId = null;
+  if (selectedGameId === id) selectedGameId = null;
   sortedCards().forEach((c, i) => { c.order = i; });
   await save();
   $('card-dialog').close();
   toast(t('toast.deleted'));
-  renderDeck(); renderToday(); updateTranslateBanner();
+  renderDeck(); renderRoles(); renderToday(); updateTranslateBanner();
 }
 
 /* ---------- print ---------- */
@@ -832,7 +1699,7 @@ function buildPrintArea() {
 /* ---------- export / import ---------- */
 function exportBackup() {
   const payload = {
-    app: 'rpg-deck', schemaVersion: 2, appVersion: APP_VERSION,
+    app: 'rpg-deck', schemaVersion: 3, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     cards: sortedCards(), checkins: state.checkins, settings: state.settings,
   };
@@ -853,21 +1720,37 @@ async function importBackup(file, mode) {
   if (mode === 'merge' && state) {
     const seen = new Set(state.cards.map((c) => c.id));
     const base = state.cards.length;
+    const remap = new Map();
+    incoming.forEach((c) => {
+      if (seen.has(c.id)) { const fresh = uid(); remap.set(c.id, fresh); c.id = fresh; }
+      seen.add(c.id);
+    });
     incoming.forEach((c, i) => {
-      if (seen.has(c.id)) c.id = uid();
+      c.links.roleIds = c.links.roleIds.map((x) => remap.get(x) || x);
+      c.links.purposeIds = c.links.purposeIds.map((x) => remap.get(x) || x);
       c.order = base + i;
       state.cards.push(c);
     });
+    pruneLinks(state.cards);
   } else {
     const settings = state?.settings;
     state = emptyState();
     if (settings) state.settings = settings;
     state.cards = incoming;
+    pruneLinks(state.cards);
+    selectedRoleId = null; selectedPurposeId = null; selectedGameId = null;
     state.checkins = (data.checkins && typeof data.checkins === 'object') ? data.checkins : {};
     const modeIn = data.settings?.translateMode;
     if (['ask', 'online', 'device', 'off'].includes(modeIn)) state.settings.translateMode = modeIn;
+    if (typeof data.settings?.autoAdvance === 'boolean') {
+      state.settings.autoAdvance = data.settings.autoAdvance;
+    }
+    if (ROLE_SORTS.includes(data.settings?.roleSort)) {
+      state.settings.roleSort = data.settings.roleSort;
+    }
   }
   state.onboarded = true;
+  cancelPendingAdvance(); reviewingComplete = false;
   currentIndex = 0; flipped = false; editing = null;
   await save();
   toast(t('toast.imported'));
@@ -885,10 +1768,162 @@ async function startWith(cards) {
   if (settings) state.settings = settings;
   state.cards = cards;
   state.onboarded = true;
+  cancelPendingAdvance(); reviewingComplete = false;
   currentIndex = 0; flipped = false; editing = null;
   await save();
   showView(cards.length ? 'today' : 'deck');
   updateTranslateBanner();
+}
+
+
+/* ---------- tooltips ---------- */
+let tipTimer = null, tipHideTimer = null;
+function positionTooltip(target) {
+  const tip = $('tooltip');
+  const r = target.getBoundingClientRect();
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = r.left + r.width / 2 - w / 2;
+  left = Math.min(Math.max(left, 8), window.innerWidth - w - 8);
+  let top = r.top - h - 8;
+  if (top < 8) top = r.bottom + 8;
+  tip.style.left = left + 'px';
+  tip.style.top = top + 'px';
+}
+function showTooltip(target) {
+  if (guide || !target?.dataset?.tip) return;
+  const tip = $('tooltip');
+  tip.textContent = t(target.dataset.tip);
+  positionTooltip(target);
+}
+function hideTooltip() {
+  clearTimeout(tipTimer); clearTimeout(tipHideTimer);
+  $('tooltip').hidden = true;
+}
+function wireTooltips() {
+  document.addEventListener('mouseover', (e) => {
+    const el = e.target.closest?.('[data-tip]');
+    if (!el) return;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => showTooltip(el), 350);
+  });
+  document.addEventListener('mouseout', (e) => {
+    if (e.target.closest?.('[data-tip]')) hideTooltip();
+  });
+  document.addEventListener('focusin', (e) => {
+    const el = e.target.closest?.('[data-tip]');
+    if (el) showTooltip(el);
+  });
+  document.addEventListener('focusout', hideTooltip);
+  document.addEventListener('pointerdown', (e) => {
+    // Touch: brief tooltip alongside the tap, so the control explains itself.
+    if (e.pointerType !== 'touch') return;
+    const el = e.target.closest?.('[data-tip]');
+    if (!el || el.dataset.editField) return; // tapping text opens the editor
+    showTooltip(el);
+    clearTimeout(tipHideTimer);
+    tipHideTimer = setTimeout(hideTooltip, 1400);
+  }, { passive: true });
+  window.addEventListener('scroll', hideTooltip, { passive: true });
+  window.addEventListener('resize', () => { hideTooltip(); if (guide) positionGuide(); });
+}
+
+/* ---------- guided tour (coach marks) ---------- */
+function guideSteps() {
+  return [
+    { target: '#card-title', title: 'guide.edit.title', body: 'guide.edit.body' },
+    { target: '#btn-flip', title: 'guide.flip.title', body: 'guide.flip.body' },
+    { target: '.today-actions', title: 'guide.move.title', body: 'guide.move.body' },
+    { target: '[data-view="roles"]', title: 'guide.roles.title', body: 'guide.roles.body' },
+    { target: '#today-journal', title: 'guide.journal.title', body: 'guide.journal.body' },
+    { target: '[data-view="settings"]', title: 'guide.language.title', body: 'guide.language.body' },
+    { target: '[data-view="print"]', title: 'guide.print.title', body: 'guide.print.body' },
+  ].filter((step) => {
+    const el = document.querySelector(step.target);
+    return el && el.getClientRects().length > 0;
+  });
+}
+function maybeAutoGuide() {
+  if (guide || editing || !state?.onboarded) return;
+  if (localStorage.getItem(LS_GUIDE)) return;
+  if (!dailyCards().length) return; // wait until there is a card to point at
+  setTimeout(() => {
+    if (!guide && !editing && !$('view-today').hidden &&
+        !$('card-dialog').open && !$('translate-dialog').open) startGuide(false);
+  }, 400);
+}
+function startGuide(force) {
+  if (guide) return;
+  if (!dailyCards().length) {
+    if (force) { toast(t('guide.needCard')); showView('deck'); }
+    return;
+  }
+  if ($('view-today').hidden) showView('today');
+  hideTooltip();
+  guide = { steps: guideSteps(), index: 0, returnFocus: document.activeElement };
+  if (!guide.steps.length) { guide = null; return; }
+  document.body.classList.add('guide-open');
+  $('guide').hidden = false;
+  renderGuideStep();
+  $('btn-guide-next').focus();
+}
+function positionGuide() {
+  if (!guide) return;
+  const step = guide.steps[guide.index];
+  const target = document.querySelector(step.target);
+  const card = $('guide-card');
+  if (!target) return;
+  const r = target.getBoundingClientRect();
+  const w = card.offsetWidth, h = card.offsetHeight;
+  let left = r.left + r.width / 2 - w / 2;
+  left = Math.min(Math.max(left, 12), window.innerWidth - w - 12);
+  let top = r.bottom + 14;
+  if (top + h > window.innerHeight - 12) top = r.top - h - 14;
+  top = Math.min(Math.max(top, 12), Math.max(12, window.innerHeight - h - 12));
+  card.style.left = left + 'px';
+  card.style.top = top + 'px';
+}
+function renderGuideStep() {
+  if (!guide) return;
+  document.querySelectorAll('.guide-highlight')
+    .forEach((el) => el.classList.remove('guide-highlight'));
+  const step = guide.steps[guide.index];
+  const target = document.querySelector(step.target);
+  $('guide-step').textContent = t('guide.stepOf',
+    { current: guide.index + 1, total: guide.steps.length });
+  $('guide-title').textContent = t(step.title);
+  $('guide-body').textContent = t(step.body);
+  $('guide-dots').innerHTML = guide.steps.map((_, i) =>
+    `<span class="${i === guide.index ? 'on' : ''}"></span>`).join('');
+  $('btn-guide-back').disabled = guide.index === 0;
+  $('btn-guide-next').textContent =
+    guide.index === guide.steps.length - 1 ? t('guide.finish') : t('guide.next');
+  if (target) {
+    target.classList.add('guide-highlight');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+  }
+  requestAnimationFrame(positionGuide);
+  setTimeout(positionGuide, 320); // after smooth scroll settles
+}
+function endGuide() {
+  if (!guide) return;
+  const returnFocus = guide.returnFocus;
+  guide = null;
+  localStorage.setItem(LS_GUIDE, '1');
+  document.querySelectorAll('.guide-highlight')
+    .forEach((el) => el.classList.remove('guide-highlight'));
+  document.body.classList.remove('guide-open');
+  $('guide').hidden = true;
+  if (returnFocus?.focus && returnFocus !== document.body) returnFocus.focus();
+}
+function guideMove(delta) {
+  if (!guide) return;
+  const next = guide.index + delta;
+  if (next >= guide.steps.length) { endGuide(); return; }
+  if (next < 0) return;
+  guide.index = next;
+  renderGuideStep();
 }
 
 /* ---------- wiring ---------- */
@@ -903,16 +1938,46 @@ function wire() {
     e.target.value = '';
   });
 
-  $('flip-card').addEventListener('click', () => setFlipped(!flipped));
+  $('flip-card').addEventListener('click', (e) => {
+    if (guide || pendingAdvance) return;
+    if (window.getSelection?.().toString()) return; // selecting text, not a tap
+    const field = e.target.closest?.('[data-edit-field]');
+    if (field) { openInlineEditor(field.dataset.editField); return; }
+    setFlipped(!flipped); // empty space flips; text edits
+  });
+  $('flip-card').addEventListener('keydown', (e) => {
+    const field = e.target.closest?.('[data-edit-field]');
+    if (field && (e.key === 'Enter' || e.key === 'F2')) {
+      e.preventDefault(); openInlineEditor(field.dataset.editField);
+    }
+  });
+  $('btn-flip').addEventListener('click', () => setFlipped(!flipped));
   $('btn-prev').addEventListener('click', () => move(-1));
   $('btn-next').addEventListener('click', () => move(1));
   $('btn-done').addEventListener('click', toggleDone);
-  $('btn-edit-card').addEventListener('click', openInlineEditor);
+  $('btn-review-complete').addEventListener('click', () => {
+    reviewingComplete = true;
+    currentIndex = 0; flipped = false; renderToday();
+    $('flip-card').focus();
+  });
+  $('btn-restart-today').addEventListener('click', restartToday);
+  $('setting-auto-advance').addEventListener('change', async (e) => {
+    state.settings.autoAdvance = e.target.checked;
+    await save();
+  });
+  $('btn-edit-card').addEventListener('click', () => openInlineEditor('title'));
   $('inline-editor').addEventListener('input', onInlineInput);
   $('inline-editor').addEventListener('change', onInlineInput);
   $('inline-editor').addEventListener('submit', (e) => { e.preventDefault(); closeInlineEditor(true); });
   $('btn-inline-cancel').addEventListener('click', () => closeInlineEditor(false));
   document.addEventListener('keydown', (e) => {
+    if (guide) {
+      if (e.key === 'Escape') endGuide();
+      else if (e.key === 'ArrowRight') guideMove(1);
+      else if (e.key === 'ArrowLeft') guideMove(-1);
+      return;
+    }
+    if (e.key === 'Escape') hideTooltip();
     if ($('card-dialog').open || $('translate-dialog').open) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && editing) {
       e.preventDefault(); closeInlineEditor(true); return;
@@ -920,11 +1985,16 @@ function wire() {
     if (e.key === 'Escape' && editing) { closeInlineEditor(false); return; }
     if ($('view-today').hidden) return;
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+    if (document.activeElement?.dataset?.editField && (e.key === ' ' || e.key === 'Enter')) {
+      e.preventDefault();
+      openInlineEditor(document.activeElement.dataset.editField);
+      return;
+    }
     if (e.key === 'ArrowLeft' && !editing) move(-1);
     else if (e.key === 'ArrowRight' && !editing) move(1);
     else if (e.key === ' ') { e.preventDefault(); setFlipped(!flipped); }
-    else if (e.key.toLowerCase() === 'd' && !editing) toggleDone();
-    else if (e.key.toLowerCase() === 'e' && !editing) openInlineEditor();
+    else if (e.key.toLowerCase() === 'd') toggleDone(); // flushes editor first
+    else if (e.key.toLowerCase() === 'e' && !editing) openInlineEditor('title');
   });
   let touchX = null;
   $('flip-card').addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
@@ -943,6 +2013,161 @@ function wire() {
     if (act === 'edit') openEditor(state.cards.find((c) => c.id === id));
     if (act === 'up') reorder(id, -1);
     if (act === 'down') reorder(id, 1);
+  });
+  $('btn-add-role').addEventListener('click', () =>
+    openEditor(null, { fields: { category: 'Role' }, active: false }));
+  $('roles-sort').addEventListener('change', async (e) => {
+    state.settings.roleSort = e.target.value;
+    lastRatedRoleId = null;
+    await save(); renderRoles();
+  });
+  $('roles-list').addEventListener('input', (e) => {
+    const slider = e.target.closest('[data-role-slider]');
+    if (!slider) return;
+    const card = state.cards.find((c) => c.id === slider.dataset.id);
+    if (card) setRoleRating(card, Number(slider.value));
+  });
+  $('roles-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-role-act]');
+    if (!btn) return;
+    const card = state.cards.find((c) => c.id === btn.dataset.id);
+    if (!card) return;
+    const act = btn.dataset.roleAct;
+    if (act === 'select') selectRole(card.id);
+    else if (act === 'open') openRole(card);
+    else if (act === 'edit') openEditor(card);
+    else if (act === 'clear') setRoleRating(card, null);
+    else if (act === 'up') setRoleRating(card, (card.rating ?? -1) + 1);
+    else if (act === 'down') setRoleRating(card, (card.rating ?? 1) - 1);
+  });
+  $('roles-list').addEventListener('focusout', () => {
+    if (roleResortPending) scheduleRoleResort(lastRatedRoleId);
+  });
+  $('btn-role-prev').addEventListener('click', () => stepRole(-1));
+  $('btn-role-next').addEventListener('click', () => stepRole(1));
+  $('hierarchy-search').addEventListener('input', (e) => {
+    hierarchyQuery = e.target.value.trim().toLowerCase();
+    renderRoles();
+    const input = $('hierarchy-search');
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  });
+  $('role-chips').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-hier-act]');
+    if (btn) selectRole(btn.dataset.id);
+  });
+  $('role-detail').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-hier-act]');
+    if (!btn) return;
+    const card = cardById(btn.dataset.id);
+    const act = btn.dataset.hierAct;
+    if (act === 'select-role') selectRole(btn.dataset.id);
+    else if (act === 'crumb-roles') { selectedPurposeId = null; selectedGameId = null; renderRoles(); }
+    else if (act === 'crumb-role') selectRole(btn.dataset.id);
+    else if (act === 'select-purpose') {
+      selectedPurposeId = btn.dataset.id; selectedGameId = null; renderRoles();
+    } else if (act === 'back-purposes') {
+      selectedPurposeId = null; selectedGameId = null; renderRoles();
+    } else if (act === 'open' || act === 'open-game') openCardInTodayOrEditor(card);
+    else if (act === 'edit') openEditor(card);
+    else if (act === 'journal') {
+      if (isGameCard(card)) { selectedGameId = card.id; renderRoles(); }
+      else if (isPurposeCard(card)) { selectedPurposeId = card.id; renderRoles(); }
+      else renderRoles();
+      document.querySelector('#role-detail .journal-form textarea')?.focus();
+    } else if (act === 'add-purpose') {
+      openEditor(null, { fields: { category: 'Purpose' }, active: false,
+        linkRoleId: btn.dataset.id });
+    } else if (act === 'add-game') {
+      openEditor(null, { fields: { category: 'Game' }, active: false,
+        linkPurposeId: btn.dataset.id });
+    } else if (act === 'attach-purpose' && card) {
+      await setLink(card, 'roleIds', selectedRoleId, true); renderRoles();
+    } else if (act === 'detach-purpose' && card) {
+      await setLink(card, 'roleIds', selectedRoleId, false);
+      selectedPurposeId = null; renderRoles();
+    } else if (act === 'attach-game' && card) {
+      await setLink(card, 'purposeIds', selectedPurposeId, true); renderRoles();
+    } else if (act === 'detach-game' && card) {
+      await setLink(card, 'purposeIds', selectedPurposeId, false);
+      selectedGameId = null; renderRoles();
+    }
+  });
+  $('f-category').addEventListener('input', (e) => {
+    const card = cardById($('f-id').value);
+    renderLinkEditor('f', card, e.target.value);
+  });
+  /* Journal: add / edit / delete / search, wherever the form appears. */
+  document.addEventListener('submit', async (e) => {
+    const addForm = e.target.closest?.('.journal-form');
+    const editForm = e.target.closest?.('.journal-edit-form');
+    if (!addForm && !editForm) return;
+    e.preventDefault();
+    const form = addForm || editForm;
+    const card = cardById(form.dataset.cardId);
+    if (!card) return;
+    const data = new FormData(form);
+    const text = String(data.get('text') || '').trim();
+    if (!text) return;
+    if (addForm) {
+      await addJournalEntry(card, text, String(data.get('mood') || ''),
+        data.get('progress'));
+      toast(t('journal.added'));
+      ensureTranslations({ interactive: false });
+    } else {
+      const entry = (card.journal || []).find((x) => x.id === form.dataset.entryId);
+      if (!entry) return;
+      const prev = entry.texts[localeCode];
+      entry.texts[localeCode] = { text: text.slice(0, 2000),
+        origin: localeCode === entry.sourceLocale ? 'original' : 'manual',
+        stale: false, updatedAt: new Date().toISOString() };
+      if (!prev || prev.text !== text) {
+        for (const [code, x] of Object.entries(entry.texts)) {
+          if (code !== localeCode &&
+              (localeCode === entry.sourceLocale || code !== entry.sourceLocale)) {
+            x.stale = true;
+          }
+        }
+      }
+      entry.mood = JOURNAL_MOODS.includes(data.get('mood')) ? data.get('mood') : '';
+      const prog = data.get('progress');
+      entry.progress = prog === '' || prog == null ? null
+        : Math.min(100, Math.max(0, Math.round(Number(prog))));
+      entry.updatedAt = new Date().toISOString();
+      journalEditingId = null;
+      await save();
+      toast(t('toast.saved'));
+    }
+    rerenderJournalHosts();
+  });
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest?.('button[data-journal-act]');
+    if (!btn) return;
+    const act = btn.dataset.journalAct;
+    if (act === 'cancel-edit') { journalEditingId = null; rerenderJournalHosts(); return; }
+    const card = cardById(btn.dataset.cardId);
+    if (!card) return;
+    if (act === 'edit') { journalEditingId = btn.dataset.entryId; rerenderJournalHosts(); }
+    else if (act === 'delete') {
+      if (!confirm(t('journal.confirmDelete'))) return;
+      card.journal = (card.journal || []).filter((x) => x.id !== btn.dataset.entryId);
+      await save();
+      toast(t('journal.deleted'));
+      rerenderJournalHosts();
+    }
+  });
+  document.addEventListener('input', (e) => {
+    const input = e.target.closest?.('.journal-search');
+    if (!input) return;
+    journalQuery = input.value;
+    const cardId = input.dataset.cardId;
+    rerenderJournalHosts();
+    const next = document.querySelector(
+      `.journal-search[data-card-id="${CSS.escape(cardId)}"]`);
+    if (next) {
+      next.focus();
+      next.setSelectionRange(next.value.length, next.value.length);
+    }
   });
   $('card-form').addEventListener('submit', submitCard);
   $('btn-cancel-card').addEventListener('click', () => $('card-dialog').close());
@@ -976,10 +2201,15 @@ function wire() {
       for (const [code, entry] of Object.entries(card.texts)) {
         if (entry.origin === 'machine') delete card.texts[code];
       }
+      for (const entry of card.journal || []) {
+        for (const [code, x] of Object.entries(entry.texts)) {
+          if (x.origin === 'machine') delete entry.texts[code];
+        }
+      }
     }
     await save();
     toast(t('translate.cleared'));
-    renderToday(); renderDeck(); bannerDismissed = false; updateTranslateBanner();
+    renderToday(); renderDeck(); renderRoles(); bannerDismissed = false; updateTranslateBanner();
   });
 
   $('setting-theme').addEventListener('change', (e) => {
@@ -990,16 +2220,22 @@ function wire() {
     localStorage.setItem(LS_LANG, e.target.value);
     bannerDismissed = false; translateError = false;
     await applyLanguage();
-    renderToday(); renderDeck(); renderPrintSummary(); renderStorageInfo();
+    renderToday(); renderDeck(); renderRoles(); renderPrintSummary(); renderStorageInfo();
     updateTranslateBanner();
     // Card text follows the UI language (device first; online only with consent).
     ensureTranslations({ interactive: true });
   });
+  $('btn-guide-next').addEventListener('click', () => guideMove(1));
+  $('btn-guide-back').addEventListener('click', () => guideMove(-1));
+  $('btn-guide-skip').addEventListener('click', endGuide);
+  $('guide-backdrop').addEventListener('click', endGuide);
+  $('btn-replay-guide').addEventListener('click', () => startGuide(true));
+  wireTooltips();
   $('btn-export').addEventListener('click', exportBackup);
   $('import-file').addEventListener('change', async (e) => {
     if (e.target.files[0]) {
       await importBackup(e.target.files[0], $('import-mode').value);
-      renderToday(); renderDeck(); renderStorageInfo();
+      renderToday(); renderDeck(); renderRoles(); renderStorageInfo();
     }
     e.target.value = '';
   });
@@ -1009,6 +2245,8 @@ function wire() {
   $('btn-clear').addEventListener('click', async () => {
     if (!confirm(t('settings.confirmClear'))) return;
     await storageClear();
+    localStorage.removeItem(LS_GUIDE);
+    cancelPendingAdvance(); reviewingComplete = false;
     state = emptyState(); currentIndex = 0; flipped = false; editing = null;
     toast(t('toast.cleared'));
     setBanner(null);
