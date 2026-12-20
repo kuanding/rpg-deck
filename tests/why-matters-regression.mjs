@@ -56,7 +56,7 @@ vm.createContext(context);
 const driver = `
 ;(async () => {
   locale = ${JSON.stringify(en)}; localeCode = 'en'; allLocales = { en: locale };
-  // Old backup without whyMatters migrates to empty string, schema 11.
+  // Old backup without whyMatters migrates to empty string, schema 12.
   state = normalizeState({ schemaVersion: 8, onboarded: true, cards: [
     { id:'p', order:0, active:true, sourceLocale:'en',
       texts:{en:{title:'Purpose',category:'Purpose',front:'front',back:'',obstacle:'',ifThen:''}},
@@ -65,7 +65,7 @@ const driver = `
       texts:{en:{title:'Game',category:'Game',front:'',back:'',obstacle:'',ifThen:''}},
       links:{roleIds:[],purposeIds:['p']}, journal:[] },
   ], checkins:{}, settings:{gamesDefaultV34:true} });
-  if (state.schemaVersion !== 11) throw new Error('schema');
+  if (state.schemaVersion !== 12) throw new Error('schema');
   if (cardById('p').whyMatters !== '') throw new Error('old migration');
   // Dedicated field commits, syncs legacy mirror, survives export-shaped JSON.
   commitCardText(cardById('p'), { ...displayText(cardById('p')).fields,

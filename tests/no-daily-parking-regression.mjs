@@ -39,11 +39,11 @@ const driver=`
   ];
   // Legacy field preserved exactly.
   if (cards[0].active!==false || cards[1].active!==true) throw new Error('legacy active not preserved');
-  // Legacy Daily-only settings + session migrate to Games; schema 11.
+  // Legacy Daily-only settings + session migrate to Games; schema 12.
   const legacy=normalizeState({cards, onboarded:true,
     settings:{sessionScope:'daily',gamesDefaultV34:true},
     session:{order:'attention',scope:'daily',queueIds:['g-off','g-on'],index:0}});
-  if (legacy.schemaVersion!==11) throw new Error('schema '+legacy.schemaVersion);
+  if (legacy.schemaVersion!==12) throw new Error('schema '+legacy.schemaVersion);
   if (legacy.settings.sessionScope!=='game') throw new Error('settings scope '+legacy.settings.sessionScope);
   if (legacy.session?.scope!=='game') throw new Error('session scope '+legacy.session?.scope);
   if (SESSION_SCOPES.includes('daily')) throw new Error('daily scope still offered');
@@ -65,7 +65,7 @@ const driver=`
   // No daily/parking badges in Deck / Roles / Attention rendering.
   renderDeck(); renderRoles(); renderAttention();
   const rendered=document.getElementById('deck-list').innerHTML
-    + document.getElementById('roles-list').innerHTML
+    + document.getElementById('role-detail').innerHTML
     + document.getElementById('attention-list').innerHTML;
   if (/parking|>daily<|>parking</i.test(rendered)) throw new Error('daily/parking badge rendered');
   if (!document.getElementById('deck-list').innerHTML.includes('Archived'))
@@ -88,4 +88,4 @@ for (const code of ['en','zh-TW','ja','ko','th']) {
     console.error(code + ' template still carries active'); process.exit(1);
   }
 }
-if (!source.includes('schemaVersion: 11')) { console.error('export schema not 11'); process.exit(1); }
+if (!source.includes('schemaVersion: 12')) { console.error('export schema not 12'); process.exit(1); }

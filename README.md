@@ -36,7 +36,7 @@ browser**. No account, no server, no analytics, no build step.
   shows a done/cooling summary with the next return date/count and
   session stats instead of repeating cards rated today. **Review
   cooling cards** is an explicit opt-in, and opening any card directly
-  from Roles/Attention/Deck always works for editing). Purpose/Role
+  from the RPG tab always works for editing). Purpose/Role
   cards are not in the default rating queue and never cool down; opening
   one shows its **derived score** (mean-of-means from its Games) plus an
   optional **reflection journal** instead of rating buttons. Legacy
@@ -62,13 +62,13 @@ browser**. No account, no server, no analytics, no build step.
   heights; long lists scroll inside their panels, the card editor is a
   drawer, and short viewports / large text / zoom fall back to normal
   page scrolling instead of clipping.
-- **Roles** — every Role card in one list with its Purposes counter
+- **RPG tab — Roles / Structure** — every Role card in one list with its Purposes counter
   (n/4), derived self-rating and attention score, **sorted by Needs
   Attention** by default. Sort instead by self-rating low → high,
   journal quietest first, or name (remembered, in backups). Any role
   opens in Today.
-- **Hierarchy** — full-width left/right on tablet/desktop: the left
-  column holds the mode toggle, ← Role / Role → and the role list; the
+- **RPG Structure panel** — full-width left/right on tablet/desktop: the left
+  column holds the Structure / Attention / Cards panel toggle, ← Role / Role → and the role list; the
   right column shows the selected role, its purposes/games and journal
   (purposes/games sit side by side on wide screens). The header is one
   line — title + Roles n/8 count, sort, Add role (no search box: there
@@ -84,10 +84,10 @@ browser**. No account, no server, no analytics, no build step.
   links survive export/import, including merge imports.
 - **Journal** — every Role, Purpose and Game card keeps its own dated
   journal (date + text only). Quick-add below today's card, in the
-  Roles drill-down, Attention rows and the card editor; multiple
+  RPG Structure drill-down, Attention rows and the card editor; multiple
   entries, edit / delete, count badges, latest-entry preview, search.
   Journal text is shown exactly as written, in every UI language.
-- **Needs Attention** — sorted by **last update date/time ascending**
+- **RPG Attention panel** — sorted by **last update date/time ascending**
   (never-updated first, then oldest), **no labels, tags or pins to
   maintain**, **Games by default** (All / Roles / Purposes filters
   remain). Self-rating, journal, or editing a card stamps its update
@@ -107,7 +107,7 @@ browser**. No account, no server, no analytics, no build step.
   known low self-rating still outranks the unknown. Any Game can be
   **self-rated 0–9 directly in its Attention row**. Every row shows the
   transparent breakdown.
-- **Deck** — create, edit, delete and archive cards, listed in
+- **RPG Cards panel** — create, edit, delete and archive cards, listed in
   **Role → Purpose → Game hierarchy** (each Role followed by its
   Purposes and their Games, then unattached cards), **archived last**,
   with **Edit only** — no move up/down arrows and no manual ordering:
@@ -116,7 +116,7 @@ browser**. No account, no server, no analytics, no build step.
   make” field, front prompt, back (evidence / next step), obstacle and
   an if–then plan. All live Games rotate; archived cards are hidden
   from sessions/hierarchy/Attention/print and do not count toward
-  limits, but stay in Deck and can be restored.
+  limits, but stay in RPG Cards and can be restored.
 - **Print** — A4 wallet cards 85 × 55 mm (8/page), notebook inserts
   92 × 135 mm (4/page), or large cards 98 × 141 mm (4/page),
   all live cards or Games only, front-only or double-sided (backs
@@ -624,8 +624,8 @@ MIT — do what you like with it.
 
 - **Purpose cards gain a dedicated “Why this matters / difference I want
   to make” field** (`whyMatters`, schema 9). It is shown on the card
-  front under the title in Today, in Roles hierarchy rows and Purpose
-  detail, in Deck, and on printed Purpose card fronts. Click the text
+  front under the title in Today, in RPG hierarchy rows and Purpose
+  detail, in RPG Cards, and on printed Purpose card fronts. Click the text
   in Today to edit inline, or use the Purpose-only field in the inline
   editor / card editor; empty Purpose cards show a localized prompt.
 - The field is part of card text export/import. Older backups without
@@ -697,3 +697,24 @@ MIT — do what you like with it.
   `tests/no-daily-parking-regression.mjs` covers legacy migration,
   preserved `active`, all-live-Games rotation, archived exclusion,
   print scope, and the removed UI/strings.
+
+## Version 3.9.0 changes
+
+- **Roles / Attention / Deck merged into one RPG tab.** Tabs are now
+  **Today / RPG / Print / Settings**. The RPG tab keeps Roles on the
+  left and swaps the right panel between **Structure** (selected Role →
+  Purposes → Games, clickable hierarchy, Why this matters, journal /
+  reflection, derived/self scores, last-update and waiting/cooling
+  indicators), **Attention** (oldest-update-first ordering, filters,
+  formula, direct Game self-rating and journal quick-add), and
+  **Cards** (all cards in hierarchy order, unattached badges, archived
+  last with Restore, Open/Edit, Add role / Add card).
+- Add/attach/edit/archive/delete, structure limits 8 / 4 / 2, journal,
+  and attention ordering are preserved. Legacy `roles` / `attention` /
+  `deck` destinations and saved panel names migrate to the matching
+  RPG panel (schema 12; `settings.rpgMode` is remembered in backups).
+- Guided tour, strings and tooltips updated in en / zh-TW / ja / ko /
+  th; service-worker cache `rpg-deck-v3-9-0`. Regression test
+  `tests/rpg-tab-regression.mjs` covers the four tabs, three panels,
+  legacy migration, hierarchy/why/journal, Attention self-rating, and
+  archived/unattached Cards.

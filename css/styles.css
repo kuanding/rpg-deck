@@ -452,17 +452,17 @@ body.guide-open .app-header{z-index:71}
     max-width:none;margin:0;border-radius:0;overflow:auto;box-shadow:var(--shadow);
     padding-top:calc(16px + env(safe-area-inset-top));
   }
-  #view-roles{display:grid;grid-template-rows:auto auto auto auto auto minmax(0,1fr) auto;min-height:0}
+  #view-rpg{display:grid;grid-template-rows:auto auto auto auto auto minmax(0,1fr) auto;min-height:0}
   #role-detail,#roles-list{grid-row:6}
   #roles-list-title{grid-row:5}
-  #view-roles>.muted.small{grid-row:7}
-  #view-roles[hidden]{display:none}
-  #view-roles>h2,#view-roles .roles-toolbar{margin-bottom:4px}
-  #view-roles>.muted:first-of-type{display:none}
+  #view-rpg>.muted.small{grid-row:7}
+  #view-rpg[hidden]{display:none}
+  #view-rpg>h2,#view-rpg .roles-toolbar{margin-bottom:4px}
+  #view-rpg>.muted:first-of-type{display:none}
   #role-detail,#roles-list{min-height:0;overflow:auto}
   #role-detail .hierarchy-detail{margin:0}
-  #view-deck{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0}
-  #view-deck[hidden]{display:none}
+  #rpg-cards-panel{min-height:0}
+  #rpg-cards-panel[hidden]{display:none}
   #deck-list{min-height:0;overflow:auto;padding-right:2px}
   #view-settings{overflow:auto;padding-right:2px}
   #view-print{overflow:auto}
@@ -533,10 +533,10 @@ body.guide-open .app-header{z-index:71}
 .attention-journal{flex-basis:100%;border-top:1px solid var(--border)}
 .attention-journal .journal{border-top:0;margin-top:4px;max-height:52dvh;overflow:auto}
 @media (min-height:620px){
-  #view-attention{display:grid;grid-template-rows:auto auto auto auto minmax(0,1fr);min-height:0}
-  #view-attention[hidden]{display:none}
-  #attention-list{grid-row:5;min-height:0;overflow:auto;padding-right:2px}
-  #attention-empty{grid-row:5;align-self:start}
+  #rpg-attention-panel{min-height:0}
+  #rpg-attention-panel[hidden]{display:none}
+  #attention-list{padding-right:2px}
+  
   .attention-body{display:none}
 }
 @media(max-width:699px){
@@ -727,26 +727,23 @@ button:disabled{opacity:.45;cursor:not-allowed}
 }
 @media (min-height:620px){
   /* Wider shell for list/detail tabs; Today keeps its card width. */
-  body:has(#view-roles:not([hidden])) .brand,
-  body:has(#view-roles:not([hidden])) .tabs,
-  body:has(#view-roles:not([hidden])) main,
-  body:has(#view-attention:not([hidden])) .brand,
-  body:has(#view-attention:not([hidden])) .tabs,
-  body:has(#view-attention:not([hidden])) main,
-  body:has(#view-deck:not([hidden])) .brand,
-  body:has(#view-deck:not([hidden])) .tabs,
-  body:has(#view-deck:not([hidden])) main{max-width:1440px}
-  #view-roles{display:grid;grid-template-columns:minmax(0,1fr);
+  body:has(#view-rpg:not([hidden])) .brand,
+  body:has(#view-rpg:not([hidden])) .tabs,
+  body:has(#view-rpg:not([hidden])) main,
+  body:has(#view-rpg:not([hidden])) .brand,
+  body:has(#view-rpg:not([hidden])) .tabs,
+  body:has(#view-rpg:not([hidden])) main{max-width:1440px}
+  #view-rpg{display:grid;grid-template-columns:minmax(0,1fr);
     grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0}
   .roles-layout{height:100%;align-items:stretch}
   .roles-left,.roles-right{min-height:0;overflow:auto}
   .roles-right{padding-right:2px}
   /* Same implicit-column guard for the other shell grids. */
-  #view-attention,#view-deck{grid-template-columns:minmax(0,1fr)}
-  #view-deck .deck-list{display:grid;grid-template-columns:1fr;align-content:start}
+  
+  #rpg-cards-panel .deck-list{display:grid;grid-template-columns:1fr;align-content:start}
 }
 @media (min-height:620px) and (min-width:1150px){
-  #view-deck .deck-list{grid-template-columns:1fr 1fr}
+  #rpg-cards-panel .deck-list{grid-template-columns:1fr 1fr}
   #view-print .form-grid{grid-template-columns:repeat(3,1fr);align-items:end}
 }
 @media (min-width:700px) and (max-width:899px){
@@ -789,3 +786,30 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #role-detail .journal{margin-top:12px}
 
 .derived-score{display:flex;align-items:baseline;gap:10px;margin:8px 0}.derived-score strong{font-size:1.6rem}
+
+/* v3.9: one RPG tab (Structure / Attention / Cards) */
+.rpg-mode{flex-wrap:nowrap}
+.rpg-mode button{flex:1 1 0;min-width:0;min-height:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpg-mode button[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent);font-weight:800}
+.rpg-add-actions{flex-wrap:nowrap}
+.rpg-add-actions button{min-height:44px;white-space:nowrap}
+.rpg-panel{min-width:0}
+.rpg-panel h3{margin:2px 0 8px}
+.role-chip-meta,.hierarchy-meta{display:block;margin-top:3px;font-weight:400}
+.deck-actions{flex-wrap:nowrap}
+.deck-actions button{min-height:44px;white-space:nowrap}
+@media (min-height:620px){
+  #view-rpg{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0}
+  #view-rpg[hidden]{display:none}
+  .roles-layout{height:100%;min-height:0}
+  .roles-left,.roles-right{min-height:0;overflow:auto}
+}
+@media (max-width:699px){
+  .roles-head{grid-template-areas:"title add" "sort sort"}
+  .rpg-add-actions{grid-area:add}
+  .rpg-add-actions button{padding-inline:9px}
+  .roles-left .rpg-mode{margin-bottom:8px}
+  .deck-actions{flex-basis:100%}
+  .deck-actions button{flex:1}
+}
+@media print{.rpg-mode,.rpg-add-actions{display:none !important}}

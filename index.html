@@ -25,9 +25,7 @@
   </div>
   <nav class="tabs" role="tablist" aria-label="Main">
     <button role="tab" data-view="today" data-tip="tip.today" aria-selected="true" data-i18n="nav.today">Today</button>
-    <button role="tab" data-view="roles" data-tip="tip.roles" aria-selected="false" data-i18n="nav.roles">Roles</button>
-    <button role="tab" data-view="attention" data-tip="tip.attention" aria-selected="false" data-i18n="nav.attention">Attention</button>
-    <button role="tab" data-view="deck" data-tip="tip.deck" aria-selected="false" data-i18n="nav.deck">Deck</button>
+    <button role="tab" data-view="rpg" data-tip="tip.rpg" aria-selected="false" data-i18n="nav.rpg">RPG</button>
     <button role="tab" data-view="print" data-tip="tip.print" aria-selected="false" data-i18n="nav.print">Print</button>
     <button role="tab" data-view="settings" data-tip="tip.settings" aria-selected="false" data-i18n="nav.settings">Settings</button>
   </nav>
@@ -75,7 +73,7 @@
       <div class="progress-track" id="progress-track" aria-hidden="true" hidden><div id="progress-bar"></div></div>
     </div>
     <div id="today-empty" class="panel" hidden>
-      <p data-i18n="today.empty">No cards yet. Add cards in the Deck tab, then go through as many as you like.</p>
+      <p data-i18n="today.empty">No cards yet. Add cards in the RPG tab, then go through as many as you like.</p>
     </div>
     <div id="today-stage">
      <div class="today-main" id="today-main">
@@ -159,10 +157,10 @@
     </div>
   </section>
 
-  <section id="view-roles" class="view" hidden>
+  <section id="view-rpg" class="view" hidden>
     <div class="roles-head">
       <div class="roles-titleblock">
-        <h2 data-i18n="roles.title">Your roles</h2>
+        <h2 data-i18n="rpg.title">RPG</h2>
         <p id="roles-summary" class="muted" aria-live="polite"></p>
       </div>
       <label class="roles-sort-wrap"><span data-i18n="roles.sort">Sort roles</span>
@@ -173,13 +171,17 @@
           <option value="name" data-i18n="roles.sortName">Name A → Z</option>
         </select>
       </label>
-      <button id="btn-add-role" class="primary" data-tip="tip.addRole" data-i18n="roles.add">+ Add role</button>
+      <div class="row wrap rpg-add-actions">
+        <button id="btn-add-role" class="primary" data-tip="tip.addRole" data-i18n="roles.add">+ Add role</button>
+        <button id="btn-add-card" data-tip="tip.addCard" data-i18n="deck.add">+ Add card</button>
+      </div>
     </div>
     <div class="roles-layout">
       <aside class="roles-left">
-        <div class="roles-mode row" role="group" aria-label="Roles view">
-          <button id="btn-roles-hierarchy" aria-pressed="true" data-i18n="hierarchy.title">Hierarchy</button>
-          <button id="btn-roles-all" aria-pressed="false" data-i18n="hierarchy.allRoles">All roles</button>
+        <div class="roles-mode rpg-mode row" role="group" aria-label="RPG view">
+          <button data-rpg-mode="structure" aria-pressed="true" data-i18n="rpg.modeStructure">Structure</button>
+          <button data-rpg-mode="attention" aria-pressed="false" data-i18n="rpg.modeAttention">Attention</button>
+          <button data-rpg-mode="cards" aria-pressed="false" data-i18n="rpg.modeCards">Cards</button>
         </div>
         <div class="hierarchy-tools row">
           <button id="btn-role-prev" data-tip="tip.rolePrev" data-i18n="hierarchy.prevRole">← Role</button>
@@ -191,18 +193,10 @@
       </aside>
       <div class="roles-right">
         <div id="role-detail"></div>
-        <div id="roles-all-wrap" hidden>
-          <h3 id="roles-list-title" data-i18n="hierarchy.allRoles">All roles</h3>
-          <ol id="roles-list" class="roles-list"></ol>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="view-attention" class="view" hidden>
+        <div id="rpg-attention-panel" class="rpg-panel" hidden>
     <div class="row between wrap attention-head">
       <div>
-        <h2 data-i18n="attention.title">Needs attention</h2>
+        <h3 data-i18n="attention.title">Needs attention</h3>
         <p class="muted attention-body" data-i18n="attention.body"></p>
       </div>
       <button id="btn-attention-formula" data-tip="tip.attentionFormula" aria-expanded="false"
@@ -224,17 +218,20 @@
     <p id="attention-nodata" class="panel attention-nodata" hidden data-i18n="attention.noSelfData"></p>
     <ol id="attention-list" class="attention-list"></ol>
     <p id="attention-empty" class="panel" hidden data-i18n="attention.empty"></p>
-  </section>
-
-  <section id="view-deck" class="view" hidden>
+        </div>
+        <div id="rpg-cards-panel" class="rpg-panel" hidden>
     <div class="row between wrap">
-      <h2 data-i18n="deck.title">Your cards</h2>
-      <button id="btn-add-card" class="primary" data-tip="tip.addCard" data-i18n="deck.add">+ Add card</button>
+      <h3 data-i18n="deck.title">Your cards</h3>
     </div>
     <p class="muted" data-i18n="deck.body">Cards read in Role → Purpose → Game hierarchy, archived last; there is no manual moving. All live Games rotate; archived cards stay out until restored.</p>
     <ol id="deck-list" class="deck-list"></ol>
     <p id="deck-empty" class="panel" hidden data-i18n="deck.empty">No cards yet.</p>
+        </div>
+      </div>
+    </div>
   </section>
+
+
 
   <section id="view-print" class="view" hidden>
     <h2 data-i18n="print.title">Print your deck on A4</h2>
@@ -319,7 +316,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.8.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.9.0</p>
   </section>
 </main>
 

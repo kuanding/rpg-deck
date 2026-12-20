@@ -1,5 +1,5 @@
 // Regression: Deck lists Role -> Purpose -> Game hierarchy, archived
-// last, Edit only (no move up/down arrows, no manual ordering UI).
+// last, Open/Restore + Edit (no move up/down arrows, no manual ordering UI).
 // Legacy manual/deck settings migrate; stored card.order is preserved.
 // Run: node tests/deck-hierarchy-regression.mjs
 import fs from 'node:fs';
@@ -52,14 +52,16 @@ const driver=`
   if (ids.slice(-3).join(',')!=='arch-r,arch-p,arch-g') throw new Error('archived not last '+ids);
   // Stored order preserved (only a sibling tie-break: g2 order 0 before g1 order 5).
   if (cardById('g2').order!==0 || cardById('r1').order!==4) throw new Error('stored order changed');
-  // Rendered rows: Edit only, no arrows / up / down actions.
+  // Rendered rows: Open/Restore + Edit, no arrows / up / down actions.
   renderDeck();
   const listHtml=document.getElementById('deck-list').innerHTML;
   if (/data-act="(up|down)"/.test(listHtml) || listHtml.includes('↑') || listHtml.includes('↓'))
     throw new Error('move arrows still rendered');
   const edits=(listHtml.match(/data-act="edit"/g)||[]).length;
   if (edits!==cards.length) throw new Error('edit buttons '+edits+' != '+cards.length);
-  const rendered=[...listHtml.matchAll(/data-id="([^"]+)"/g)].map(m=>m[1]);
+  const rendered=[...listHtml.matchAll(/data-act="edit" data-id="([^"]+)"/g)].map(m=>m[1]);
+  if (!listHtml.includes('data-act="restore"') || !listHtml.includes('data-act="open"'))
+    throw new Error('restore/open actions missing');
   if (rendered.join(',')!==want) throw new Error('rendered order '+rendered.join(','));
   // Legacy settings migrate: manual role sort -> attention,
   // deck session order -> hierarchy (settings + resumed session).

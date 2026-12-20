@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.8.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.9.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.8.0';
+const APP_VERSION = '3.9.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -36,15 +36,16 @@ let guide = null;         // guided tour session {steps, index, returnFocus}
 let pendingAdvance = null; // {timer, cardId, targetId, queueDone} during feedback
 let sessionResumePending = true; // first active ensure after load/import
 let reviewingSummary = false; // user chose Review on the session summary
-let explicitOpenCardId = ''; // one card opened directly from hierarchy/Attention/Deck
+let explicitOpenCardId = ''; // one card opened directly from the RPG tab
 let reviewCooling = false; // explicit opt-in only: cycle cooling Games
 let selfDrafts = new Map(); // cardId -> unsaved Today self-rating/journal draft
-let rolesMode = 'hierarchy'; // hierarchy | all (compact, no page scroll)
+let rpgMode = 'structure'; // structure | attention | cards (one RPG tab)
+const RPG_MODES = ['structure', 'attention', 'cards'];
 let selectedRoleId = null;     // hierarchy navigation: chosen Role
 let selectedPurposeId = null;  // hierarchy navigation: drilled-in Purpose
 let journalQuery = '';         // search filter inside a card's journal
 let journalEditingId = null;   // journal entry being edited, if any
-let attentionJournalId = null; // card whose journal quick-add is open in Attention
+let attentionJournalId = null; // card whose journal quick-add is open in RPG Attention
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -337,9 +338,9 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 11, cards: [], checkins: {}, onboarded: false, session: null,
+  return { schemaVersion: 12, cards: [], checkins: {}, onboarded: false, session: null,
     settings: { autoAdvance: true, roleSort: 'attention',
-      attentionFilter: 'game', sessionOrder: 'attention', sessionScope: 'game',
+      attentionFilter: 'game', rpgMode: 'structure', sessionOrder: 'attention', sessionScope: 'game',
       gamesDefaultV34: true } };
 }
 function normalizeSession(raw, cards = []) {
@@ -383,6 +384,13 @@ function normalizeState(raw) {
   if (ATTENTION_FILTERS.includes(raw.settings?.attentionFilter)) {
     s.settings.attentionFilter = raw.settings.attentionFilter;
   }
+  // v3.9: RPG merged into one RPG tab. Legacy panel
+  // names migrate to the matching RPG panel; default is Structure.
+  const legacyRpgMode = { hierarchy: 'structure', roles: 'structure',
+    all: 'cards', deck: 'cards', attention: 'attention' }[raw.settings?.rpgMode];
+  s.settings.rpgMode = RPG_MODES.includes(raw.settings?.rpgMode)
+    ? raw.settings.rpgMode : legacyRpgMode || 'structure';
+  rpgMode = s.settings.rpgMode;
   if (SESSION_ORDERS.includes(raw.settings?.sessionOrder)) {
     s.settings.sessionOrder = raw.settings.sessionOrder;
   } else if (raw.settings?.sessionOrder === 'deck') {
@@ -743,19 +751,26 @@ function commitCardText(card, fields) {
 
 /* ---------- views ---------- */
 function showView(name) {
-  for (const v of ['onboarding', 'today', 'roles', 'attention', 'deck', 'print', 'settings']) {
+  // Legacy RPG destinations open the matching RPG panel.
+  const legacyPanel = { roles: 'structure', attention: 'attention', deck: 'cards' }[name];
+  if (legacyPanel) { name = 'rpg'; setRpgMode(legacyPanel, false); }
+  for (const v of ['onboarding', 'today', 'rpg', 'print', 'settings']) {
     $('view-' + v).hidden = v !== name;
   }
   document.querySelectorAll('.tabs [data-view]').forEach((b) => {
     b.setAttribute('aria-selected', String(b.dataset.view === name));
   });
   if (name === 'today') renderToday();
-  if (name === 'roles') renderRoles();
-  if (name === 'attention') renderAttention();
-  if (name === 'deck') renderDeck();
+  if (name === 'rpg') renderRpg();
   if (name === 'print') renderPrintSummary();
   if (name === 'settings') renderStorageInfo();
   if (name === 'today') maybeAutoGuide();
+}
+function setRpgMode(mode, persist = true) {
+  if (!RPG_MODES.includes(mode)) mode = 'structure';
+  rpgMode = mode;
+  if (state) state.settings.rpgMode = mode;
+  if (persist && state) save();
 }
 
 function renderCardFace(card) {
@@ -1609,6 +1624,22 @@ function deckHierarchyCards(cards = state.cards) {
   return [...traverse(cards.filter((c) => !c.archived)),
     ...traverse(cards.filter((c) => c.archived))];
 }
+function cardUpdateMeta(card) {
+  const info = attentionInfo(card);
+  const updated = info.lastUpdateAt
+    ? t('attention.lastUpdated', { date: fmtDateTime(info.lastUpdateAt) })
+    : t('attention.neverUpdated');
+  const rotation = categoryKind(card) === 'game' && !card.archived
+    ? ' · ' + (info.cooling
+      ? t('attention.coolingUntil', { date: fmtDateTime(info.lastUpdateAt), next: info.nextEligibleKey })
+      : t('attention.waiting'))
+    : '';
+  return updated + rotation;
+}
+function isUnattached(card) {
+  return (isPurposeCard(card) && !card.links.roleIds.length) ||
+    (isGameCard(card) && !card.links.purposeIds.length);
+}
 function renderDeck() {
   const list = $('deck-list');
   const cards = deckHierarchyCards();
@@ -1620,12 +1651,17 @@ function renderDeck() {
       <div class="grow">
         <div class="title">${esc(f.title)}
           ${c.archived ? `<span class="badge archived">${esc(t('deck.archived'))}</span>` : ''}
+          ${isUnattached(c) ? `<span class="badge">${esc(t('deck.unattached'))}</span>` : ''}
         </div>
-        <div class="meta">${esc(f.category)}${structureText(c) ? ' · ' + esc(structureText(c)) : ''}${selfRatingBadge(c)}${journalBadge(c)}</div>
+        <div class="meta">${esc(f.category)}${structureText(c) ? ' · ' + esc(structureText(c)) : ''}${selfRatingBadge(c)}${journalBadge(c)} · ${esc(cardUpdateMeta(c))}</div>
         ${isPurposeCard(c) && f.whyMatters ? `<p class="why-matters"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>` : ''}
         ${latestJournalHtml(c)}
       </div>
-      <button data-act="edit" data-id="${esc(c.id)}" title="${esc(t('tip.edit'))}">${esc(t('deck.editBtn'))}</button>
+      <div class="row wrap deck-actions">
+        ${c.archived ? `<button data-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button>`
+          : `<button data-act="open" data-id="${esc(c.id)}">${esc(t('roles.openToday'))}</button>`}
+        <button data-act="edit" data-id="${esc(c.id)}" title="${esc(t('tip.edit'))}">${esc(t('deck.editBtn'))}</button>
+      </div>
     </li>`;
   }).join('');
 }
@@ -1953,6 +1989,7 @@ function hierarchyRow(card, act, extra = '') {
       ${extra}
       ${isPurposeCard(card) && f.whyMatters ? `<span class="hierarchy-why"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</span>` : ''}
       ${f.front ? `<span class="hierarchy-front">${esc(f.front)}</span>` : ''}
+      <span class="hierarchy-meta muted small">${esc(cardUpdateMeta(card))}</span>
     </button>
     ${latestJournalHtml(card)}
     <div class="row wrap hierarchy-row-actions">
@@ -1976,7 +2013,7 @@ function renderHierarchy(roles) {
     return `<button class="role-chip${r.id === selectedRoleId ? ' selected' : ''}"
       data-hier-act="select-role" data-id="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
       data-tip="tip.roleSelect">${esc(f.title)}${selfRatingBadge(r)}
-      <span class="chip-count${count > MAX_PURPOSES_PER_ROLE ? ' over-limit' : ''}">${esc(t('hierarchy.purposeCount', { count, max: MAX_PURPOSES_PER_ROLE }))}</span>${journalBadge(r)}${overLimitBadge(r)}</button>`;
+      <span class="chip-count${count > MAX_PURPOSES_PER_ROLE ? ' over-limit' : ''}">${esc(t('hierarchy.purposeCount', { count, max: MAX_PURPOSES_PER_ROLE }))}</span>${journalBadge(r)}${overLimitBadge(r)}<span class="role-chip-meta muted small">${esc(cardUpdateMeta(r))}</span></button>`;
   }).join('');
   const purposes = purposesForRole(role.id);
   const allPurposes = purposesForRole(role.id);
@@ -1985,7 +2022,7 @@ function renderHierarchy(roles) {
   const rf = displayText(role).fields;
   let html = `<div class="panel hierarchy-detail">
     <nav class="breadcrumb" aria-label="breadcrumb">
-      <button data-hier-act="crumb-roles">${esc(t('nav.roles'))}</button> ›
+      <button data-hier-act="crumb-roles">${esc(t('nav.rpg'))}</button> ›
       <button data-hier-act="crumb-role" data-id="${esc(role.id)}">${esc(rf.title)}</button>
       ${purpose ? ` › <span aria-current="page">${esc(displayText(purpose).fields.title)}</span>` : ''}
     </nav>
@@ -2093,15 +2130,17 @@ function openCardInTodayOrEditor(card) {
   $('flip-card').focus();
 }
 
-function renderRoles() {
+function renderRpg() {
   if (!state) return;
   $('roles-sort').value = roleSortMode();
-  $('btn-roles-hierarchy').setAttribute('aria-pressed', String(rolesMode === 'hierarchy'));
-  $('btn-roles-all').setAttribute('aria-pressed', String(rolesMode === 'all'));
-  // Left column (mode, prev/next, role chips) stays visible in both
-  // modes; only the right column swaps detail <-> all-roles list.
-  $('role-detail').hidden = rolesMode !== 'hierarchy';
-  $('roles-all-wrap').hidden = rolesMode !== 'all';
+  if (!RPG_MODES.includes(rpgMode)) rpgMode = state.settings.rpgMode || 'structure';
+  document.querySelectorAll('[data-rpg-mode]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.rpgMode === rpgMode));
+  });
+  // Left Roles stay visible; right swaps Structure/Attention/Cards.
+  $('role-detail').hidden = rpgMode !== 'structure';
+  $('rpg-attention-panel').hidden = rpgMode !== 'attention';
+  $('rpg-cards-panel').hidden = rpgMode !== 'cards';
   const roles = roleCards();
   $('roles-empty').hidden = roles.length > 0;
   // At the limit (8/8) is "full", not over limit; only > MAX_ROLES is
@@ -2117,35 +2156,10 @@ function renderRoles() {
   addRoleBtn.disabled = roles.length >= MAX_ROLES;
   addRoleBtn.title = roles.length >= MAX_ROLES ? limitMessage('roleFull') : t('tip.addRole');
   renderHierarchy(roles);
-  const memo = new Map();
-  $('roles-list').innerHTML = roles.map((c, i) => {
-    const f = displayText(c).fields;
-    const info = attentionInfo(c, new Date(), memo);
-    const selfLabel = info.selfAverage == null
-      ? t('attention.selfNone')
-      : t('attention.selfAverage', { average: fmtAttention(info.selfAverage),
-          count: info.selfCount });
-    return `
-    <li class="role-item${i === 0 ? ' top' : ''}" data-role-id="${esc(c.id)}">
-      <div class="role-rank" aria-hidden="true">${i + 1}</div>
-      <div class="role-main">
-        <button class="role-title" data-role-act="select" data-id="${esc(c.id)}"
-          aria-pressed="${c.id === selectedRoleId}"
-          data-tip="tip.roleSelect">${esc(f.title)}${selfRatingBadge(c)}${journalBadge(c)}${overLimitBadge(c)}</button>
-        ${f.front ? `<p class="role-front">${esc(f.front)}</p>` : ''}
-        <div class="role-rating">
-          <span class="role-score${isOverLimit(c) ? ' over-limit' : ''}">${esc(structureText(c))}</span>
-          <span class="muted small">${esc(selfLabel)} · ${esc(t('attention.scoreLabel', { score: fmtAttention(info.score) }))}</span>
-        </div>
-      </div>
-      <div class="role-actions">
-        <button data-role-act="open" data-id="${esc(c.id)}">${
-          esc(t('roles.openToday'))}</button>
-        <button data-role-act="edit" data-id="${esc(c.id)}">${esc(t('roles.editRole'))}</button>
-      </div>
-    </li>`;
-  }).join('');
+  if (rpgMode === 'attention') renderAttention();
+  if (rpgMode === 'cards') renderDeck();
 }
+const renderRoles = renderRpg; // legacy internal calls render the RPG tab
 function openRole(card) {
   if (!card) return;
   if (editing) closeInlineEditor(true);
@@ -2765,7 +2779,7 @@ function buildPrintArea() {
 /* ---------- export / import ---------- */
 function exportBackup() {
   const payload = {
-    app: 'rpg-deck', schemaVersion: 11, appVersion: APP_VERSION,
+    app: 'rpg-deck', schemaVersion: 12, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     cards: sortedCards(), checkins: state.checkins, settings: state.settings,
     session: state.session,
@@ -2833,6 +2847,9 @@ async function importBackup(file, mode) {
     // backups/seeds) gets the current Games default, not the old All.
     state.settings.attentionFilter = ATTENTION_FILTERS.includes(data.settings?.attentionFilter)
       ? data.settings.attentionFilter : 'game';
+    state.settings.rpgMode = RPG_MODES.includes(data.settings?.rpgMode)
+      ? data.settings.rpgMode : 'structure';
+    rpgMode = state.settings.rpgMode;
     if (SESSION_ORDERS.includes(data.settings?.sessionOrder)) {
       state.settings.sessionOrder = data.settings.sessionOrder;
     } else if (data.settings?.sessionOrder === 'deck') {
@@ -2868,7 +2885,7 @@ async function startWith(cards) {
   cancelPendingAdvance(); reviewingSummary = false;
   currentIndex = 0; flipped = false; editing = null; selfDrafts.clear();
   await save();
-  showView(cards.length ? 'today' : 'deck');
+  showView(cards.length ? 'today' : 'rpg');
  
 }
 
@@ -2932,8 +2949,7 @@ function guideSteps() {
     { target: '#btn-flip', title: 'guide.flip.title', body: 'guide.flip.body' },
     { target: '.today-actions', title: 'guide.move.title', body: 'guide.move.body' },
     { target: '.session-controls', title: 'guide.session.title', body: 'guide.session.body' },
-    { target: '[data-view="roles"]', title: 'guide.roles.title', body: 'guide.roles.body' },
-    { target: '[data-view="attention"]', title: 'guide.attention.title', body: 'guide.attention.body' },
+    { target: '[data-view="rpg"]', title: 'guide.rpg.title', body: 'guide.rpg.body' },
     { target: '#today-self', title: 'guide.journal.title', body: 'guide.journal.body' },
     { target: '[data-view="settings"]', title: 'guide.language.title', body: 'guide.language.body' },
     { target: '[data-view="print"]', title: 'guide.print.title', body: 'guide.print.body' },
@@ -2954,7 +2970,7 @@ function maybeAutoGuide() {
 function startGuide(force) {
   if (guide) return;
   if (!state.cards.length) {
-    if (force) { toast(t('guide.needCard')); showView('deck'); }
+    if (force) { toast(t('guide.needCard')); showView('rpg'); }
     return;
   }
   if ($('view-today').hidden) showView('today');
@@ -3189,7 +3205,13 @@ function wire() {
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
     const { act, id } = btn.dataset;
-    if (act === 'edit') openEditor(state.cards.find((c) => c.id === id));
+    const card = state.cards.find((c) => c.id === id);
+    if (act === 'edit') openEditor(card);
+    else if (act === 'open') openCardInTodayOrEditor(card);
+    else if (act === 'restore' && card) {
+      card.archived = false; touchCard(card);
+      save().then(() => { renderRpg(); renderToday(); });
+    }
   });
   $('btn-add-role').addEventListener('click', () => {
     if (roleCount() >= MAX_ROLES) { toast(limitMessage('roleFull')); return; }
@@ -3199,21 +3221,8 @@ function wire() {
     state.settings.roleSort = e.target.value;
     await save(); renderRoles();
   });
-  $('btn-roles-hierarchy').addEventListener('click', () => {
-    rolesMode = 'hierarchy'; renderRoles();
-  });
-  $('btn-roles-all').addEventListener('click', () => {
-    rolesMode = 'all'; renderRoles();
-  });
-  $('roles-list').addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-role-act]');
-    if (!btn) return;
-    const card = state.cards.find((c) => c.id === btn.dataset.id);
-    if (!card) return;
-    const act = btn.dataset.roleAct;
-    if (act === 'select') selectRole(card.id);
-    else if (act === 'open') openRole(card);
-    else if (act === 'edit') openEditor(card);
+  document.querySelectorAll('[data-rpg-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => { setRpgMode(btn.dataset.rpgMode); renderRpg(); });
   });
   $('btn-role-prev').addEventListener('click', () => stepRole(-1));
   $('btn-role-next').addEventListener('click', () => stepRole(1));

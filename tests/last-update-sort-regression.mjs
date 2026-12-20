@@ -52,11 +52,13 @@ const driver=`
   if (!cardById('never-b').updatedAt) throw new Error('rating did not stamp card');
   queue=buildSessionQueue('attention','game');
   if (queue.includes('never-b')) throw new Error('cooling rated card still queued '+queue);
-  // Journal update sinks the next card.
+  // Journal update sinks the next card (delay avoids same-ms ties).
+  await new Promise(r=>setTimeout(r,3));
   await addJournalEntry(cardById('never-a'),'note');
   ids=attentionItems('game').map(i=>i.card.id);
   if (ids[ids.length-1]!=='never-a') throw new Error('journal card not bottom '+ids);
   // Card edit sinks it too.
+  await new Promise(r=>setTimeout(r,3));
   commitCardText(cardById('old'), {...displayText(cardById('old')).fields, front:'edited'});
   ids=attentionItems('game').map(i=>i.card.id);
   if (ids[ids.length-1]!=='old') throw new Error('edited card not bottom '+ids);
