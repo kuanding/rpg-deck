@@ -159,13 +159,12 @@
   </section>
 
   <section id="view-roles" class="view" hidden>
-    <div class="row between wrap">
-      <h2 data-i18n="roles.title">Your roles</h2>
-      <button id="btn-add-role" class="primary" data-tip="tip.addRole" data-i18n="roles.add">+ Add role</button>
-    </div>
-    <p class="muted" data-i18n="roles.body">Roles are cards in the Role category.</p>
-    <div class="roles-toolbar">
-      <label><span data-i18n="roles.sort">Sort roles</span>
+    <div class="roles-head">
+      <div class="roles-titleblock">
+        <h2 data-i18n="roles.title">Your roles</h2>
+        <p id="roles-summary" class="muted" aria-live="polite"></p>
+      </div>
+      <label class="roles-sort-wrap"><span data-i18n="roles.sort">Sort roles</span>
         <select id="roles-sort">
           <option value="attention" data-i18n="roles.sortAttention">Needs attention</option>
           <option value="self-asc" data-i18n="roles.sortSelfAsc">Self-rating: low → high</option>
@@ -174,26 +173,30 @@
           <option value="manual" data-i18n="roles.sortManual">Manual order (Deck order)</option>
         </select>
       </label>
-      <p id="roles-summary" class="muted" aria-live="polite"></p>
+      <button id="btn-add-role" class="primary" data-tip="tip.addRole" data-i18n="roles.add">+ Add role</button>
     </div>
-    <div class="roles-mode row" role="group" aria-label="Roles view">
-      <button id="btn-roles-hierarchy" aria-pressed="true" data-i18n="hierarchy.title">Hierarchy</button>
-      <button id="btn-roles-all" aria-pressed="false" data-i18n="hierarchy.allRoles">All roles</button>
-    </div>
-    <div class="hierarchy-tools">
-      <label class="grow"><span data-i18n="hierarchy.search">Search roles, purposes, games</span>
-        <input id="hierarchy-search" type="search" data-tip="tip.hierarchySearch"></label>
-      <div class="row">
-        <button id="btn-role-prev" data-tip="tip.rolePrev" data-i18n="hierarchy.prevRole">← Role</button>
-        <button id="btn-role-next" data-tip="tip.roleNext" data-i18n="hierarchy.nextRole">Role →</button>
+    <div class="roles-layout">
+      <aside class="roles-left">
+        <div class="roles-mode row" role="group" aria-label="Roles view">
+          <button id="btn-roles-hierarchy" aria-pressed="true" data-i18n="hierarchy.title">Hierarchy</button>
+          <button id="btn-roles-all" aria-pressed="false" data-i18n="hierarchy.allRoles">All roles</button>
+        </div>
+        <div class="hierarchy-tools row">
+          <button id="btn-role-prev" data-tip="tip.rolePrev" data-i18n="hierarchy.prevRole">← Role</button>
+          <button id="btn-role-next" data-tip="tip.roleNext" data-i18n="hierarchy.nextRole">Role →</button>
+        </div>
+        <div id="role-chips" class="role-chips" role="group" aria-label="Roles"></div>
+        <p id="roles-empty" class="panel" hidden data-i18n="roles.empty">No Role cards yet.</p>
+        <p class="muted small roles-hint" data-i18n="roles.hint"></p>
+      </aside>
+      <div class="roles-right">
+        <div id="role-detail"></div>
+        <div id="roles-all-wrap" hidden>
+          <h3 id="roles-list-title" data-i18n="hierarchy.allRoles">All roles</h3>
+          <ol id="roles-list" class="roles-list"></ol>
+        </div>
       </div>
     </div>
-    <div id="role-chips" class="role-chips" role="group" aria-label="Roles"></div>
-    <div id="role-detail"></div>
-    <h3 id="roles-list-title" data-i18n="hierarchy.allRoles">All roles</h3>
-    <ol id="roles-list" class="roles-list"></ol>
-    <p id="roles-empty" class="panel" hidden data-i18n="roles.empty">No Role cards yet.</p>
-    <p class="muted small" data-i18n="roles.hint"></p>
   </section>
 
   <section id="view-attention" class="view" hidden>
@@ -316,7 +319,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.1.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.3.0</p>
   </section>
 </main>
 

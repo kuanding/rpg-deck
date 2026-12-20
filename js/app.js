@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.1.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.3.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.3.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -23,6 +23,7 @@ const MAX_ROLES = 8;
 const MAX_PURPOSES_PER_ROLE = 4;
 const MAX_GAMES_PER_PURPOSE = 2;
 const SESSION_SCOPES = ['all', 'daily', 'game', 'role', 'purpose'];
+const COOLDOWN_DAYS = 2; // updated cards rest 2 calendar days
 
 let allLocales = {};      // code -> UI strings + template
 let locale = {};          // active UI strings
@@ -38,7 +39,6 @@ let selfDrafts = new Map(); // cardId -> unsaved Today self-rating/journal draft
 let rolesMode = 'hierarchy'; // hierarchy | all (compact, no page scroll)
 let selectedRoleId = null;     // hierarchy navigation: chosen Role
 let selectedPurposeId = null;  // hierarchy navigation: drilled-in Purpose
-let hierarchyQuery = '';       // search filter inside the Roles hierarchy
 let journalQuery = '';         // search filter inside a card's journal
 let journalEditingId = null;   // journal entry being edited, if any
 let attentionJournalId = null; // card whose journal quick-add is open in Attention
@@ -443,7 +443,20 @@ function buildSessionQueue(order = sessionOrderMode(), scope = sessionScopeMode(
   } else {
     ordered = cards; // deck/manual order
   }
-  return ordered.map((c) => c.id);
+  // 2-day rotation: cards updated (direct self-rating or journal) within
+  // the last 2 calendar days cool down. The default Needs Attention
+  // queue contains only waiting cards (unless every card is cooling,
+  // then soonest-eligible first, so the deck is never empty). Explicit
+  // orders/scopes are a review: waiting cards first, cooling at the end.
+  const infos = new Map(ordered.map((c) => [c.id, attentionInfo(c)]));
+  const waiting = ordered.filter((c) => !infos.get(c.id).cooling);
+  const cooling = ordered.filter((c) => infos.get(c.id).cooling)
+    .sort((a, b) => infos.get(a.id).nextEligibleKey
+      .localeCompare(infos.get(b.id).nextEligibleKey));
+  const rotated = order === 'attention'
+    ? (waiting.length ? waiting : cooling)
+    : [...waiting, ...cooling];
+  return rotated.map((c) => c.id);
 }
 function startSession(order = sessionOrderMode(), scope = sessionScopeMode()) {
   const now = new Date().toISOString();
@@ -467,6 +480,18 @@ function ensureSession() {
   session.seenIds = session.seenIds.filter((id) => ids.has(id));
   session.ratedIds = session.ratedIds.filter((id) => ids.has(id));
   session.skippedIds = session.skippedIds.filter((id) => ids.has(id));
+  if (session.order === 'attention' && !session.endedAt && session.queueIds.length) {
+    // Rotation applies to a resumed default queue too: cooling cards
+    // leave the queue (the current card stays), waiting cards remain.
+    const currentId = session.queueIds[session.index || 0];
+    const memo = new Map();
+    const kept = session.queueIds.filter((id) => id === currentId ||
+      !attentionInfo(cardById(id), new Date(), memo).cooling);
+    if (kept.length) {
+      session.index = Math.max(0, kept.indexOf(currentId));
+      session.queueIds = kept;
+    }
+  }
   if (!session.queueIds.length && state.cards.length && !session.endedAt) {
     // Queue emptied by deletions/scope: rebuild from current settings so
     // Today is never stuck, unless the user deliberately ended.
@@ -588,8 +613,7 @@ function selfRatingBadge(card) {
   const latest = latestSelfRating(card.id);
   if (!latest) return '';
   const rating = formatRatingValue(latest.rating, false);
-  const label = latest.date === todayKey()
-    ? t('self.today', { rating }) : t('self.badge', { rating });
+  const label = t('self.badge', { rating });
   return ` <span class="badge self-badge" title="${esc(t('self.badgeTitle',
     { rating, date: latest.date }))}">${esc(label)}</span>`;
 }
@@ -726,8 +750,6 @@ function renderSelfPanel(card) {
         <h3 id="today-self-title">${esc(t('today.selfTitle'))}</h3>
         <p class="muted small">${esc(t('today.selfHelp'))}</p>
       </div>
-      ${record ? `<span class="badge self-badge">${esc(t('self.today',
-        { rating: formatRatingValue(record.rating, false) }))}</span>` : ''}
     </div>
     ${record ? `<p class="muted small self-state">${esc(t('today.selfRatedState',
       { rating: formatRatingValue(record.rating, false) }))}</p>` : ''}
@@ -775,6 +797,22 @@ function renderTodaySummary(cards) {
   $('btn-continue-session').textContent = t(session.endedAt
     ? 'session.resume' : 'session.goAgain');
 }
+
+function rotationCounts(cards = sessionScopeCards()) {
+  const memo = new Map();
+  let waiting = 0, cooling = 0;
+  for (const card of cards) {
+    if (attentionInfo(card, new Date(), memo).cooling) cooling++;
+    else waiting++;
+  }
+  return { waiting, cooling };
+}
+function sessionProgressText(stats) {
+  const counts = rotationCounts();
+  return t('session.progress', { rated: stats.rated, skipped: stats.skipped,
+    journals: stats.journals }) + ' · ' +
+    t('session.rotationCounts', counts);
+}
 function renderToday() {
   $('today-date').textContent = new Intl.DateTimeFormat(localeCode,
     { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
@@ -790,9 +828,7 @@ function renderToday() {
   $('btn-end-session').disabled = !session || ended || !!pendingAdvance;
   if (!cards.length || ended) {
     const stats = sessionStats();
-    $('today-progress').textContent = session
-      ? t('session.progress', { rated: stats.rated, skipped: stats.skipped,
-          journals: stats.journals }) : '';
+    $('today-progress').textContent = session ? sessionProgressText(stats) : '';
     $('progress-track').hidden = true;
     renderTodaySummary(cards);
     return;
@@ -802,8 +838,7 @@ function renderToday() {
   markSessionSeen(card); touchSession();
   const stats = sessionStats();
   // No denominator and no finish line: just what this session has done.
-  $('today-progress').textContent = t('session.progress', {
-    rated: stats.rated, skipped: stats.skipped, journals: stats.journals });
+  $('today-progress').textContent = sessionProgressText(stats);
   $('progress-track').hidden = true;
   renderCardFace(card);
   setFlipped(flipped);
@@ -854,11 +889,15 @@ function nextUnratedIndex(cards, fromIndex, avoidSkipped = true) {
   const session = ensureSession();
   const sessionRated = new Set(session?.ratedIds || []);
   const sessionSkipped = new Set(session?.skippedIds || []);
-  for (let step = 1; step <= cards.length; step++) {
-    const idx = (fromIndex + step) % cards.length;
-    const id = cards[idx].id;
-    if (!sessionRated.has(id) && !day.selfRatings[id] &&
-        (!avoidSkipped || (!skipped.has(id) && !sessionSkipped.has(id)))) return idx;
+  const memo = new Map();
+  for (const allowCooling of [false, true]) {
+    for (let step = 1; step <= cards.length; step++) {
+      const idx = (fromIndex + step) % cards.length;
+      const id = cards[idx].id;
+      if (!allowCooling && attentionInfo(cards[idx], new Date(), memo).cooling) continue;
+      if (!sessionRated.has(id) && !day.selfRatings[id] &&
+          (!avoidSkipped || (!skipped.has(id) && !sessionSkipped.has(id)))) return idx;
+    }
   }
   return -1;
 }
@@ -904,7 +943,7 @@ async function undoSelfRating(snapshot) {
     if (snapshot.skipped) session.skippedIds.push(card.id);
   }
   jumpToCardInSession(card, false);
-  await save(); renderToday(); renderDeck(); renderRoles();
+  await save(); renderToday(); renderDeck(); renderRoles(); renderAttention();
   toast(t('today.undone'));
 }
 function flushInlineEditorForToday() {
@@ -916,13 +955,39 @@ function flushInlineEditorForToday() {
   jumpToCardInSession(card, flipped);
   return card;
 }
+/* Tapping a number in Today IS rating the card: persist it immediately
+   (no journal required, no auto-advance) so Needs Attention, badges and
+   derived Role/Purpose values clear/update at once. The Save button then
+   saves the optional journal text and advances. A pre-tap snapshot is
+   kept on the draft so Undo after Save still restores the prior state. */
+async function persistDraftRating(card, rating) {
+  if (!card || rating == null || pendingAdvance) return;
+  const draft = selfDraft(card);
+  if (!draft.snapshot) draft.snapshot = selfSnapshot(card);
+  draft.rating = rating;
+  const day = checkin();
+  const existing = day.selfRatings[card.id];
+  day.selfRatings[card.id] = { rating,
+    journalEntryId: existing?.journalEntryId || todayJournalEntry(card)?.id || '',
+    updatedAt: new Date().toISOString() };
+  day.skipped = day.skipped.filter((id) => id !== card.id);
+  const session = ensureSession();
+  if (session) {
+    markSessionSeen(card);
+    if (!session.ratedIds.includes(card.id)) session.ratedIds.push(card.id);
+    session.skippedIds = session.skippedIds.filter((id) => id !== card.id);
+    touchSession();
+  }
+  await save();
+  renderDeck(); renderRoles(); renderAttention();
+}
 async function saveSelfRating() {
   if (pendingAdvance) return;
   const card = flushInlineEditorForToday();
   if (!card) return;
   const draft = selfDraft(card);
   if (draft.rating == null) { toast(t('today.chooseSelf')); return; }
-  const snapshot = selfSnapshot(card);
+  const snapshot = draft.snapshot || selfSnapshot(card);
   const day = checkin();
   const now = new Date().toISOString();
   let entry = todayJournalEntry(card);
@@ -961,7 +1026,7 @@ async function saveSelfRating() {
     }
     touchSession();
   }
-  draft.dirty = false;
+  draft.dirty = false; draft.snapshot = null;
   reviewingSummary = false;
   card.updatedAt = now;
   await save();
@@ -972,7 +1037,7 @@ async function saveSelfRating() {
     nextUnratedIndex(cards, currentIndex, false) === -1;
   pendingAdvance = { cardId: card.id, timer: null };
   $('today-self').dataset.sig = '';
-  renderToday(); renderDeck(); renderRoles();
+  renderToday(); renderDeck(); renderRoles(); renderAttention();
   $('flip-card').classList.add('just-rated');
   $('rating-feedback').hidden = false;
   toast(queueDone ? t('session.savedQueueDone')
@@ -1008,7 +1073,7 @@ async function clearSelfRating() {
   reviewingSummary = false;
   await save();
   $('today-self').dataset.sig = '';
-  renderToday(); renderDeck(); renderRoles();
+  renderToday(); renderDeck(); renderRoles(); renderAttention();
   toast(t('today.undone'), { label: t('today.undo'), run: () => undoSelfRating(snapshot) });
 }
 async function skipToday() {
@@ -1457,12 +1522,6 @@ async function setLink(child, field, parentId, on) {
   await save();
   return true;
 }
-function matchesQuery(card) {
-  if (!hierarchyQuery) return true;
-  const f = displayText(card).fields;
-  return (f.title + ' ' + f.front).toLowerCase().includes(hierarchyQuery);
-}
-
 /* ---------- Roles view: toggle Roles, drill Purpose -> Games ---------- */
 function compareRoles(a, b, mode) {
   const byOrder = a.order - b.order;
@@ -1611,7 +1670,7 @@ function renderHierarchy(roles) {
     selectedRoleId = roles[0].id; selectedPurposeId = null; selectedGameId = null;
   }
   const role = cardById(selectedRoleId);
-  const visibleRoles = roles.filter(matchesQuery);
+  const visibleRoles = roles;
   chips.innerHTML = visibleRoles.map((r) => {
     const f = displayText(r).fields;
     const count = purposesForRole(r.id).length;
@@ -1619,8 +1678,8 @@ function renderHierarchy(roles) {
       data-hier-act="select-role" data-id="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
       data-tip="tip.roleSelect">${esc(f.title)}${selfRatingBadge(r)}
       <span class="chip-count${count > MAX_PURPOSES_PER_ROLE ? ' over-limit' : ''}">${esc(t('hierarchy.purposeCount', { count, max: MAX_PURPOSES_PER_ROLE }))}</span>${journalBadge(r)}${overLimitBadge(r)}</button>`;
-  }).join('') || `<p class="muted">${esc(t('hierarchy.noResults'))}</p>`;
-  const purposes = purposesForRole(role.id).filter(matchesQuery);
+  }).join('');
+  const purposes = purposesForRole(role.id);
   const allPurposes = purposesForRole(role.id);
   const gameCount = allPurposes.reduce((n, p) => n + gamesForPurpose(p.id).length, 0);
   const purpose = selectedPurposeId ? cardById(selectedPurposeId) : null;
@@ -1651,7 +1710,7 @@ function renderHierarchy(roles) {
       ? `<ol class="hierarchy-list">${purposes.map((p) => hierarchyRow(p, 'select-purpose',
           `<span class="chip-count${gamesForPurpose(p.id).length > MAX_GAMES_PER_PURPOSE ? ' over-limit' : ''}">${esc(t('hierarchy.gameCount', { count: gamesForPurpose(p.id).length, max: MAX_GAMES_PER_PURPOSE }))}</span>`)).join('')}</ol>`
       : `<p class="muted">${esc(t('hierarchy.noPurposes'))}</p>`;
-    const un = unattachedPurposes().filter(matchesQuery);
+    const un = unattachedPurposes();
     if (un.length) {
       html += `<h4>${esc(t('hierarchy.unattachedPurposes'))}</h4>
         <ol class="hierarchy-list">${un.map((p) => `<li class="hierarchy-row">
@@ -1664,7 +1723,7 @@ function renderHierarchy(roles) {
     }
   } else {
     const pf = displayText(purpose).fields;
-    const games = gamesForPurpose(purpose.id).filter(matchesQuery);
+    const games = gamesForPurpose(purpose.id);
     const allGames = gamesForPurpose(purpose.id);
     html += `<div class="purpose-detail">
       <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
@@ -1696,7 +1755,7 @@ function renderHierarchy(roles) {
           <button data-hier-act="detach-game" data-id="${esc(game.id)}">${esc(t('hierarchy.detachFromPurpose'))}</button>
         </div>${journalHtml(game)}</div>`;
     }
-    const un = unattachedGames().filter(matchesQuery);
+    const un = unattachedGames();
     if (un.length) {
       html += `<h4>${esc(t('hierarchy.unattachedGames'))}</h4>
         <ol class="hierarchy-list">${un.map((g) => `<li class="hierarchy-row">
@@ -1737,17 +1796,21 @@ function renderRoles() {
   $('roles-sort').value = roleSortMode();
   $('btn-roles-hierarchy').setAttribute('aria-pressed', String(rolesMode === 'hierarchy'));
   $('btn-roles-all').setAttribute('aria-pressed', String(rolesMode === 'all'));
-  document.querySelector('.hierarchy-tools').hidden = rolesMode !== 'hierarchy';
-  $('role-chips').hidden = rolesMode !== 'hierarchy';
+  // Left column (mode, prev/next, role chips) stays visible in both
+  // modes; only the right column swaps detail <-> all-roles list.
   $('role-detail').hidden = rolesMode !== 'hierarchy';
-  $('roles-list-title').hidden = rolesMode !== 'all';
-  $('roles-list').hidden = rolesMode !== 'all';
+  $('roles-all-wrap').hidden = rolesMode !== 'all';
   const roles = roleCards();
   $('roles-empty').hidden = roles.length > 0;
-  const over = overLimitSummary();
-  $('roles-summary').textContent = t('roles.summary', {
+  // At the limit (8/8) is "full", not over limit; only > MAX_ROLES is
+  // over. Purpose/Game over-limit is flagged on those cards, not here.
+  const rolesOver = roles.length > MAX_ROLES;
+  const summaryEl = $('roles-summary');
+  summaryEl.textContent = t('roles.summary', {
     count: roles.length, max: MAX_ROLES,
-    over: hasOverLimit() ? ' · ' + t('limits.overLimit') : '' });
+    over: rolesOver ? ' · ' + t('limits.overLimit')
+      : roles.length === MAX_ROLES ? ' · ' + t('limits.full') : '' });
+  summaryEl.classList.toggle('over-limit', rolesOver);
   const addRoleBtn = $('btn-add-role');
   addRoleBtn.disabled = roles.length >= MAX_ROLES;
   addRoleBtn.title = roles.length >= MAX_ROLES ? limitMessage('roleFull') : t('tip.addRole');
@@ -1821,13 +1884,28 @@ function dateKeyAgeDays(date, now = new Date()) {
   return Math.max(0, Math.round((today - then) / 86400000));
 }
 function recentSelfRatings(cardId) {
-  const all = [];
+  const byDate = new Map();
+  // Journal daily-self-rating entries are a rating source too (legacy /
+  // imported decks may carry the rating only there, while the card badge
+  // already reads it). Checkin records win on the same date.
+  const card = state?.cards?.find((c) => c.id === cardId);
+  for (const entry of card?.journal || []) {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(entry.dateKey || '')
+      ? entry.dateKey : String(entry.createdAt || '').slice(0, 10);
+    if (entry.kind === 'daily-self-rating' && Number.isFinite(entry.selfRating) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      byDate.set(date, { date,
+        rating: Math.min(9, Math.max(0, entry.selfRating)),
+        ageDays: dateKeyAgeDays(date) });
+    }
+  }
   for (const [date, day] of Object.entries(state?.checkins || {})) {
     const record = day?.selfRatings?.[cardId];
     if (record && Number.isFinite(record.rating)) {
-      all.push({ date, rating: record.rating, ageDays: dateKeyAgeDays(date) });
+      byDate.set(date, { date, rating: record.rating, ageDays: dateKeyAgeDays(date) });
     }
   }
+  const all = [...byDate.values()];
   all.sort((a, b) => b.date.localeCompare(a.date));
   const recent = all.filter((r) => r.ageDays != null &&
     r.ageDays < ATTENTION_WINDOW_DAYS).slice(0, ATTENTION_MAX_RATINGS);
@@ -1845,24 +1923,25 @@ function attentionSelfInfo(card, memo = new Map()) {
     const children = childrenOf(card, state?.cards || []);
     const childInfos = children.map((child) => attentionSelfInfo(child, memo));
     const contributing = childInfos.filter((ci) => ci.average != null);
-    const latestDates = childInfos.map((ci) => ci.latest?.date).filter(Boolean).sort();
-    if (contributing.length) {
-      info = {
-        average: contributing.reduce((sum, ci) => sum + ci.average, 0) / contributing.length,
-        count: contributing.length, derived: true, childCount: contributing.length,
-        latest: latestDates.length ? { date: latestDates[latestDates.length - 1] } : null,
-      };
-    } else {
-      // No child data: fall back to a direct self-rating on this card.
-      const { recent, latest } = recentSelfRatings(card.id);
-      info = {
-        average: recent.length
-          ? recent.reduce((sum, r) => sum + r.rating, 0) / recent.length : null,
-        count: recent.length, derived: false, childCount: 0,
-        latest: latest || (latestDates.length
-          ? { date: latestDates[latestDates.length - 1] } : null),
-      };
-    }
+    const direct = recentSelfRatings(card.id);
+    const directAverage = direct.recent.length
+      ? direct.recent.reduce((sum, r) => sum + r.rating, 0) / direct.recent.length
+      : null;
+    const latestDates = [...childInfos.map((ci) => ci.latest?.date),
+      direct.latest?.date].filter(Boolean).sort();
+    const latest = latestDates.length
+      ? { date: latestDates[latestDates.length - 1] } : null;
+    // A direct recent self-rating on the Role/Purpose itself counts as
+    // one more source beside the derived child values, so rating the
+    // card itself always clears the provisional flag immediately.
+    const sources = contributing.map((ci) => ci.average);
+    if (directAverage != null) sources.push(directAverage);
+    info = {
+      average: sources.length
+        ? sources.reduce((sum, v) => sum + v, 0) / sources.length : null,
+      count: sources.length, derived: contributing.length > 0,
+      childCount: contributing.length, latest,
+    };
   } else {
     const { recent, latest } = recentSelfRatings(card.id);
     info = {
@@ -1889,6 +1968,49 @@ function journalScopeCards(card) {
   }
   return out;
 }
+
+/* Direct last update for the 2-day rotation: this card's own latest
+   self-rating or journal entry. Descendant updates do NOT cool a
+   Purpose/Role — otherwise a parent could never get its own turn
+   while its Games rotate. Eligible again 2 calendar days after the
+   update date (updated Mon -> waiting again Wed). */
+function localDateKey(date) {
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') +
+    '-' + String(date.getDate()).padStart(2, '0');
+}
+function addDaysKey(key, days) {
+  const d = new Date(key + 'T12:00:00');
+  d.setDate(d.getDate() + days);
+  return localDateKey(d);
+}
+function directLastUpdate(card, now = new Date()) {
+  let latest = null;
+  const consider = (value) => {
+    if (!value) return;
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return;
+    if (!latest || date > latest) latest = date;
+  };
+  for (const [date, day] of Object.entries(state?.checkins || {})) {
+    const record = day?.selfRatings?.[card.id];
+    if (record && Number.isFinite(record.rating)) {
+      consider(record.updatedAt || (date + 'T12:00:00'));
+    }
+  }
+  for (const entry of card.journal || []) {
+    consider(entry.updatedAt || entry.createdAt ||
+      (entry.dateKey ? entry.dateKey + 'T12:00:00' : ''));
+  }
+  if (!latest) return { lastUpdateAt: '', lastUpdateKey: '', lastUpdateDays: null,
+    cooling: false, nextEligibleKey: '' };
+  const lastUpdateKey = localDateKey(latest);
+  const age = Math.round((Date.parse(localDateKey(now) + 'T00:00:00Z') -
+    Date.parse(lastUpdateKey + 'T00:00:00Z')) / 86400000);
+  const lastUpdateDays = Math.max(0, age);
+  const cooling = lastUpdateDays < COOLDOWN_DAYS;
+  return { lastUpdateAt: latest.toISOString(), lastUpdateKey, lastUpdateDays,
+    cooling, nextEligibleKey: cooling ? addDaysKey(lastUpdateKey, COOLDOWN_DAYS) : '' };
+}
 function attentionInfo(card, now = new Date(), memo = new Map()) {
   const self = attentionSelfInfo(card, memo);
   const selfAverage = self.average;
@@ -1901,14 +2023,19 @@ function attentionInfo(card, now = new Date(), memo = new Map()) {
     ? Math.max(0, Math.floor((now - new Date(journal.createdAt)) / 86400000))
     : null; // null = never journaled (in scope)
   const bonus = journalDays == null ? 2 : Math.min(journalDays / 30, 2);
-  const needsFirstSelf = selfAverage == null;
-  const lowSelf = needsFirstSelf ? 4.5 : 9 - selfAverage; // provisional: midpoint
+  const provisionalSelf = selfAverage == null;
+  // "First" only when never rated (directly or via children); a rating
+  // older than the 30-day window is stale, not a first rating.
+  const needsFirstSelf = provisionalSelf && !self.latest;
+  const needsAgainSelf = provisionalSelf && !!self.latest;
+  const lowSelf = provisionalSelf ? 4.5 : 9 - selfAverage; // provisional: midpoint
   return {
     card, kind: categoryKind(card), selfAverage,
     selfCount: self.count, selfDerived: self.derived, selfChildCount: self.childCount,
     latestSelf: self.latest, journalDays,
     journalInclChildren: journalScopeCards(card).length > 1,
-    staleRaw: bonus, bonus, lowSelf, needsFirstSelf,
+    staleRaw: bonus, bonus, lowSelf, provisionalSelf, needsFirstSelf, needsAgainSelf,
+    ...directLastUpdate(card, now),
     score: lowSelf + bonus,
   };
 }
@@ -1917,7 +2044,8 @@ function attentionInfo(card, now = new Date(), memo = new Map()) {
    cards near 0 and below known low self-ratings. Ties: quieter
    journal, Deck order, title. */
 function compareAttention(a, b) {
-  return (b.score - a.score) ||
+  return ((a.cooling ? 1 : 0) - (b.cooling ? 1 : 0)) ||
+    (b.score - a.score) ||
     (b.staleRaw - a.staleRaw) ||
     (a.card.order - b.card.order) ||
     displayText(a.card).fields.title
@@ -1968,11 +2096,12 @@ function renderAttention() {
     btn.setAttribute('aria-pressed', String(btn.dataset.attentionFilter === filter));
   });
   const items = attentionItems(filter);
-  const needsFirst = items.filter((i) => i.needsFirstSelf).length;
+  const cooling = items.filter((i) => i.cooling).length;
   $('attention-summary').textContent = items.length
-    ? t('attention.summary', { count: items.length, needsFirst }) : '';
+    ? t('attention.summary', { count: items.length,
+        waiting: items.length - cooling, cooling }) : '';
   // No recent self-rating anywhere in this filter: explain provisional order.
-  $('attention-nodata').hidden = !(items.length && items.every((i) => i.needsFirstSelf));
+  $('attention-nodata').hidden = !(items.length && items.every((i) => i.provisionalSelf));
   $('attention-empty').hidden = items.length > 0;
   $('attention-empty').textContent = state.cards.length
     ? t('attention.emptyFilter') : t('attention.empty');
@@ -2004,7 +2133,13 @@ function renderAttention() {
             aria-pressed="${todayRating === value}"
             aria-label="${esc(t('attention.selfRateLabel'))} ${value}">${value}</button>`).join('')}
       </div>` : '';
-    const breakdown = info.needsFirstSelf
+    const updateLabel = !info.lastUpdateKey
+      ? t('attention.neverUpdated')
+      : info.cooling
+        ? t('attention.coolingUntil', { date: info.lastUpdateKey,
+            next: info.nextEligibleKey })
+        : t('attention.lastUpdated', { date: info.lastUpdateKey });
+    const breakdown = info.provisionalSelf
       ? t('attention.breakdownProvisional', {
           low: fmtAttention(info.lowSelf),
           bonus: fmtAttention(info.bonus), score: fmtAttention(info.score) })
@@ -2019,12 +2154,13 @@ function renderAttention() {
           data-tip="tip.attentionOpen">${esc(f.title)}${journalBadge(card)}</button>
         <span class="badge">${esc(attentionKindLabel(info.kind))}</span>
         <span class="badge${card.active ? '' : ' parking'}">${esc(card.active ? t('deck.daily') : t('deck.parking'))}</span>
-        ${info.needsFirstSelf
-          ? `<span class="badge attention-flag">${esc(t('attention.needsFirst'))}</span>` : ''}
+        ${info.cooling
+          ? `<span class="badge attention-flag">${esc(t('attention.cooling'))}</span>` : ''}
         ${overLimitBadge(card)}
         <p class="attention-breakdown" title="${esc(t('attention.formula'))}">
           <span>${esc(selfLabel)}</span>
           <span>${esc(journalLabel)}</span>
+          <span>${esc(updateLabel)}</span>
           <strong>${esc(breakdown)}</strong>
         </p>
       </div>
@@ -2598,16 +2734,11 @@ function wire() {
     const ratingBtn = e.target.closest?.('[data-self-rating]');
     const card = currentSessionCard();
     if (ratingBtn && card) {
-      const draft = selfDraft(card);
-      draft.rating = Number(ratingBtn.dataset.selfRating);
-      draft.dirty = true;
-      document.querySelectorAll('[data-self-rating]').forEach((btn) => {
-        const selected = Number(btn.dataset.selfRating) === draft.rating;
-        btn.classList.toggle('selected', selected);
-        btn.setAttribute('aria-pressed', String(selected));
+      const rating = Number(ratingBtn.dataset.selfRating);
+      persistDraftRating(card, rating).then(() => {
+        $('today-self').dataset.sig = ''; renderToday();
+        document.querySelector(`[data-self-rating="${rating}"]`)?.focus();
       });
-      const saveBtn = $('btn-save-self');
-      if (saveBtn) saveBtn.disabled = !!pendingAdvance;
       return;
     }
     if (e.target.closest?.('#btn-save-self')) saveSelfRating();
@@ -2667,9 +2798,9 @@ function wire() {
     else if (/^[0-9]$/.test(e.key) && !editing) {
       const card = currentSessionCard();
       if (card) {
-        const draft = selfDraft(card);
-        draft.rating = Number(e.key); draft.dirty = true;
-        $('today-self').dataset.sig = ''; renderToday();
+        persistDraftRating(card, Number(e.key)).then(() => {
+          $('today-self').dataset.sig = ''; renderToday();
+        });
       }
     } else if (e.key.toLowerCase() === 's') saveSelfRating(); // flushes editor first
     else if (e.key.toLowerCase() === 'e' && !editing) openInlineEditor('title');
@@ -2752,13 +2883,6 @@ function wire() {
   });
   $('btn-role-prev').addEventListener('click', () => stepRole(-1));
   $('btn-role-next').addEventListener('click', () => stepRole(1));
-  $('hierarchy-search').addEventListener('input', (e) => {
-    hierarchyQuery = e.target.value.trim().toLowerCase();
-    renderRoles();
-    const input = $('hierarchy-search');
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  });
   $('role-chips').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-hier-act]');
     if (btn) selectRole(btn.dataset.id);

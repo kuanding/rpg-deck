@@ -27,7 +27,14 @@ browser**. No account, no server, no analytics, no build step.
 - **Today (open-ended session)** — no fixed daily set. A session starts
   with **all cards** by default, ordered by **Needs Attention**; choose
   instead Role → Purpose → Game hierarchy, Deck order, or Shuffle, and
-  scope All / Daily only / Games / Roles / Purposes. Go through as many
+  scope All / Daily only / Games / Roles / Purposes. **2-day rotation:**
+  every card gets a turn — waiting cards come first, and a card directly
+  updated by self-rating or journal rests for 2 calendar days, then
+  returns (the default Needs Attention queue holds only waiting cards;
+  explicit orders/scopes put cooling cards at the end, and opening a
+  card directly always works). Today and Attention show waiting vs
+  cooling counts and each card's last update / return date. Descendant
+  updates do not cool a Purpose/Role. Go through as many
   cards as you feel like (tap / Space to flip, swipe or ← → to move),
   self-rate **“How did I live this today?”** (0–9) with an optional
   journal, **Skip** freely, **End session** any time for a summary, then
@@ -50,10 +57,17 @@ browser**. No account, no server, no analytics, no build step.
   Attention** by default. Sort instead by self-rating low → high,
   journal quietest first, name, or manual Deck order (remembered, in
   backups). Any role opens in Today, daily or parked.
-- **Hierarchy** — toggle between **Roles** (chips or ← Role / Role →),
+- **Hierarchy** — full-width left/right on tablet/desktop: the left
+  column holds the mode toggle, ← Role / Role → and the role list; the
+  right column shows the selected role, its purposes/games and journal
+  (purposes/games sit side by side on wide screens). The header is one
+  line — title + Roles n/8 count, sort, Add role (no search box: there
+  are at most 8 roles). Mobile stacks compactly with the detail
+  scrolling below the role chips. Toggle
+  between **Roles** (chips or ← Role / Role →),
   see the **Purposes attached to the selected role** (max 4), then tap a
   purpose to see its **Games** (max 2), with breadcrumb + back
-  navigation, counters at each level, over-limit flags, and search.
+  navigation, counters at each level, and over-limit flags.
   Links are explicit and many-to-many within the limits: tick/untick in
   the card editor or inline editor (full parents are disabled), or use
   Attach on the unattached lists. Older backups migrate automatically;
@@ -437,3 +451,69 @@ MIT — do what you like with it.
 - No data-model change (schema stays 7); limits 8/4/2, no importance
   rating, and UI-only translation are unchanged. Service-worker cache
   `rpg-deck-v3-1-0`.
+
+## Version 3.2.0 changes
+
+- **Roles page rebuilt full-width left/right**: the old Roles grid
+  auto-placed the header/toolbar/chips into an implicit second column,
+  so controls overlapped (+ Add role over Sort), roles sat in one narrow
+  left column with empty space on the right, and the selected role's
+  detail fell below the fold. Now the header is one line (title +
+  Roles n/8 count, search, sort, Add role), the left column holds mode
+  toggle, ← Role / Role → and the full-width role list, and the right
+  column shows the selected role detail + purposes/games + journal
+  (two-column purpose/game rows on wide screens). Left and right scroll
+  independently; the page does not scroll on ordinary desktop/tablet
+  heights. Mobile stacks: title/Add, search/sort, wrapping role chips,
+  then the scrolling detail. Attention/Deck also widen to the same
+  shell and their grids are pinned to one explicit column; Deck cards
+  go two-column on wide screens.
+- **"Full" is not "over limit"**: Roles 8/8 now reads "Roles 8/8 · Full";
+  "Over limit" appears only above 8 Roles. Purpose/Game over-limit stays
+  flagged on those cards and no longer leaks into the Roles count.
+- No data-model change (schema stays 7). Service-worker cache
+  `rpg-deck-v3-2-0`.
+
+## Version 3.2.1 changes
+
+- **Roles search box removed**: with at most 8 roles there is nothing to
+  search. The header reclaims the space — one line with title + Roles
+  n/8 count, sort, and Add role; the left/right layout is unchanged.
+  The hierarchy text filter and its locale/tooltip strings are gone;
+  journal search remains.
+- No data-model change (schema stays 7). Service-worker cache
+  `rpg-deck-v3-2-1`.
+
+## Version 3.2.2 changes
+
+- **"Needs first self-rating" no longer sticks after rating**: journal
+  daily-self-rating entries now count as a self-rating source in Needs
+  Attention (legacy/imported decks may carry the rating only there, while
+  the card badge already read it), a direct recent self-rating on a
+  Role/Purpose counts beside its derived child values, and tapping a
+  number in Today persists the rating immediately (Save then stores the
+  optional journal and advances). Save/clear/undo re-render Attention.
+- **Stale is not "first"**: a card rated before but not within 30 days is
+  flagged "needs a new self-rating" （需要再次自評）, distinct from
+  never-rated "needs first self-rating"; the summary counts both.
+- No data-model change (schema stays 7). Service-worker cache
+  `rpg-deck-v3-2-2`.
+
+## Version 3.3.0 changes
+
+- **2-day rotation, every card gets a turn**: waiting cards come first
+  in the session queue and Needs Attention. A card directly updated by
+  self-rating or journal within the last 2 calendar days cools down —
+  out of the default Needs Attention queue, below all waiting cards in
+  Attention and in explicit-order sessions — and returns 2 calendar
+  days after its update date (updated Monday, back Wednesday). If every
+  card is cooling, the soonest to return come first so the deck is
+  never empty. Opening a card directly (Roles/Attention/Deck) always
+  works. Descendant updates do not cool a Purpose/Role, so parents
+  still get their own turn while Games rotate.
+- **Waiting/cooling counts** on Today and in the Attention summary;
+  each Attention row shows last updated / return date in plain language.
+- **“Today self” badge removed** （今天自我）: self-rating badges now use
+  one plain label, and there is no today-self filter.
+- No data-model change (schema stays 7). Service-worker cache
+  `rpg-deck-v3-3-0`.

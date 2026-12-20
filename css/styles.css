@@ -683,3 +683,95 @@ button:disabled{opacity:.45;cursor:not-allowed}
   .today-head{grid-template-columns:1fr}
   .today-head>div:first-child{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 }
+
+/* ---------- v3.2: Roles full-width left/right, no phantom column ----------
+   The old Roles grid assigned detail/list to explicit rows while the
+   header/toolbar/chips auto-placed, which created an implicit second
+   column: controls overlapped, roles sat in one narrow left column and
+   the detail fell below the fold. Explicit head + left/right layout
+   now uses the full width; left and right scroll independently. */
+.roles-head{display:grid;gap:10px 14px;align-items:end;
+  grid-template-columns:minmax(150px,1fr) minmax(180px,280px) auto}
+.roles-titleblock h2{margin:0;line-height:1.15}
+.roles-titleblock p{margin:2px 0 0;white-space:nowrap}
+.roles-head label{font-size:.82rem;gap:3px;min-width:0}
+.roles-head select{min-height:44px;padding:7px 10px}
+.roles-head #btn-add-role{min-height:44px;white-space:nowrap}
+.roles-layout{display:grid;gap:14px;min-height:0;
+  grid-template-columns:minmax(280px,380px) minmax(0,1fr);align-items:start}
+.roles-left{background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:12px;min-width:0}
+.roles-right{min-width:0}
+.roles-left .roles-mode{margin:0 0 8px}
+.roles-left .roles-mode button{flex:1 1 0;min-width:0;min-height:44px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.roles-left .hierarchy-tools{margin:0 0 10px;flex-wrap:nowrap}
+.roles-left .hierarchy-tools button{flex:1 1 0;min-height:44px}
+.roles-left .role-chips{flex-direction:column;flex-wrap:nowrap;margin:0;gap:8px}
+.roles-left .role-chip{width:100%;min-height:48px;text-align:left;
+  justify-content:flex-start;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.roles-hint{margin:12px 2px 0}
+#role-detail .hierarchy-detail{margin:0}
+#roles-all-wrap h3{margin:2px 0 10px}
+@media (min-width:1150px){
+  /* Purposes (max 4) and Games (max 2) sit side by side in the wide
+     right column instead of one tall stack. */
+  #role-detail .hierarchy-list{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  #role-detail .hierarchy-row{min-width:0}
+}
+@media (min-height:620px){
+  /* Wider shell for list/detail tabs; Today keeps its card width. */
+  body:has(#view-roles:not([hidden])) .brand,
+  body:has(#view-roles:not([hidden])) .tabs,
+  body:has(#view-roles:not([hidden])) main,
+  body:has(#view-attention:not([hidden])) .brand,
+  body:has(#view-attention:not([hidden])) .tabs,
+  body:has(#view-attention:not([hidden])) main,
+  body:has(#view-deck:not([hidden])) .brand,
+  body:has(#view-deck:not([hidden])) .tabs,
+  body:has(#view-deck:not([hidden])) main{max-width:1440px}
+  #view-roles{display:grid;grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0}
+  .roles-layout{height:100%;align-items:stretch}
+  .roles-left,.roles-right{min-height:0;overflow:auto}
+  .roles-right{padding-right:2px}
+  /* Same implicit-column guard for the other shell grids. */
+  #view-attention,#view-deck{grid-template-columns:minmax(0,1fr)}
+  #view-deck .deck-list{display:grid;grid-template-columns:1fr;align-content:start}
+}
+@media (min-height:620px) and (min-width:1150px){
+  #view-deck .deck-list{grid-template-columns:1fr 1fr}
+  #view-print .form-grid{grid-template-columns:repeat(3,1fr);align-items:end}
+}
+@media (min-width:700px) and (max-width:899px){
+  .roles-layout{grid-template-columns:minmax(230px,300px) minmax(0,1fr)}
+  .roles-head{grid-template-columns:minmax(130px,1fr) minmax(160px,220px) auto}
+}
+@media (max-width:699px){
+  .roles-head{grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:"title add" "sort sort"}
+  .roles-titleblock{grid-area:title}
+  .roles-head #btn-add-role{grid-area:add}
+  .roles-sort-wrap{grid-area:sort}
+  .roles-layout{grid-template-columns:minmax(0,1fr);gap:10px}
+  .roles-left{padding:10px}
+  .roles-left .role-chips{flex-direction:row;flex-wrap:wrap;
+    max-height:150px;overflow:auto}
+  .roles-left .role-chip{flex:1 1 45%;width:auto;min-height:44px}
+  .roles-hint{display:none}
+}
+@media (min-height:620px) and (max-width:699px){
+  .roles-layout{grid-template-rows:auto minmax(0,1fr)}
+  .roles-left{overflow:visible}
+  .roles-right{overflow:auto}
+}
+@media (max-height:619px){
+  /* Short viewport: page scrolls, but left/right still holds on wide. */
+  .roles-layout{align-items:start}
+  .roles-left{position:sticky;top:110px}
+}
+@media (max-height:619px) and (max-width:699px){
+  .roles-left{position:static}
+}
+@media print{.roles-head,.roles-left{display:none !important}
+  .roles-layout{grid-template-columns:1fr}}
