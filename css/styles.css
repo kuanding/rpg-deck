@@ -542,3 +542,33 @@ body.guide-open .app-header{z-index:71}
 }
 @media (forced-colors:active){.attention-item{border:1px solid CanvasText}}
 @media print{.attention-toolbar,.attention-actions,.attention-journal{display:none !important}}
+
+/* ---------- v2.9: open-ended session (no fixed daily set) ---------- */
+.session-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.session-controls label{flex:1 1 150px;font-size:.82rem;gap:3px}
+.session-controls select{min-height:44px;padding:7px 10px}
+.session-controls button{min-height:44px;padding:7px 14px}
+@media (min-height:620px){
+  .today-head{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,1.6fr);align-items:end}
+  .session-controls label{flex-basis:130px}
+}
+@media (max-width:560px){
+  .session-controls label{flex-basis:calc(50% - 4px)}
+  .session-controls button{flex:1 1 100%}
+}
+@media print{.session-controls{display:none !important}}
+
+/* ---------- v2.9.1: self-rate a Game from its Attention row ---------- */
+.attention-self-rate{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.attention-rate-btn{min-width:44px;min-height:44px;padding:4px 0;border-radius:10px;font-weight:700}
+.attention-rate-btn.selected{background:var(--accent-bg);border-color:var(--accent);font-weight:800}
+@media print{.attention-self-rate{display:none !important}}
+
+/* ---------- v3.0: structure limits 8/4/2, no importance ---------- */
+.over-limit{color:var(--danger,#b3261e) !important;font-weight:800}
+.badge.over-limit{background:transparent;border:1px solid var(--danger);color:var(--danger)}
+.over-limit-note{color:var(--danger,#b3261e);font-weight:700}
+.badge.archived{opacity:.65;font-style:italic}
+button:disabled{opacity:.45;cursor:not-allowed}
+.link-option input:disabled + span{opacity:.5}
+@media (forced-colors:active){.badge.over-limit{border:1px solid CanvasText}}

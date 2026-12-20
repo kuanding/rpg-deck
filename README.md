@@ -1,105 +1,98 @@
 # RPG Deck
 
-A local-first daily index-card deck for your **Role, Purpose and Games**.
-Flip a small deck each morning — who you want to be, why it matters, and the
-games you are playing — then self-rate how you lived each card today and
-optionally journal about it. There is no completion checkbox.
+A local-first open-ended index-card deck for your **Role, Purpose and Games**.
+Start with your cards and go through as many as you feel like — who you
+want to be, why it matters, and the games you are playing — then self-rate
+how you lived each card today and optionally journal about it. There is no
+fixed daily set, no completion checkbox, and no finish line.
 
 One public page for everyone; **each person's data stays in their own
 browser**. No account, no server, no analytics, no build step.
 
 ## Features
 
-- **Today** — flip through your daily cards (tap / Space to flip, swipe or
-  ← → to move). For each card, answer **“How did I live this today?”**
-  with a **daily self-rating (0–9)** and an optional journal entry, then
-  **Save rating & journal** (`S`; number keys choose the rating). Saving
-  auto-advances to the next unrated card with an Undo toast (toggle in
-  Settings → Today); **Skip for now** leaves a card unrated and brings it
-  back after the others. Today's rating/journal can be edited or cleared.
-  Progress counts cards self-rated today; when all are rated, a summary
-  shows the average, 0–9 distribution, journal count, Review and Restart.
-  Daily self-rating is deliberately separate from **importance rating**:
-  importance (manual on Games, calculated means for Purpose/Role) drives
-  hierarchy sorting, while self-rating records how today went. Latest
-  self-rating badges appear in Deck/Roles/hierarchy beside importance.
-  **Click any text on the card** (title, front, back, obstacle, if–then) —
-  or tap **✎ Edit** / press `E` — to edit it in a drawer/sheet, focused on
-  that field, with live preview and autosave. Clicking empty space (or the
-  Flip button) flips. A guided tour points this out; replay it from
-  Settings → Help.
+- **Structure limits 8 / 4 / 2** — at most **8 Roles**, **4 Purposes per
+  Role**, and **2 Games per Purpose**. Counters show everywhere
+  (Roles 6/8, Purposes 3/4, Games 2/2); Add/Attach controls disable when
+  full with a localized explanation. Archived cards are hidden and do
+  not count toward limits. Existing over-limit data (e.g. an imported
+  deck) is **never deleted or trimmed**: it is flagged "Over limit",
+  additions that would grow it further are blocked, and detach /
+  archive / merge / delete remain available until it is back within
+  the limit.
+- **No importance rating** — there is no manual or calculated importance
+  score anywhere. Only **daily self-rating + journal** drive ordering.
+  A legacy `rating` field on old cards is preserved in storage/export
+  but never shown or used.
+- **Today (open-ended session)** — no fixed daily set. A session starts
+  with **all cards** by default, ordered by **Needs Attention**; choose
+  instead Role → Purpose → Game hierarchy, Deck order, or Shuffle, and
+  scope All / Daily only / Games / Roles / Purposes. Go through as many
+  cards as you feel like (tap / Space to flip, swipe or ← → to move),
+  self-rate **“How did I live this today?”** (0–9) with an optional
+  journal, **Skip** freely, **End session** any time for a summary, then
+  **Resume**, **Go through again**, start a **new session**, or review.
+  Saving auto-advances to the next unrated card with Undo (toggle in
+  Settings → Today). **Click any text** on the card (or ✎ Edit / `E`)
+  to edit inline with live preview and autosave; clicking empty space
+  flips. A guided tour explains this; replay it from Settings → Help.
 - **Viewport-fit UI** — on ordinary phone/tablet/desktop heights the page
-  itself does not scroll: compact header/tabs, card + self-rating/journal
-  controls on one screen (side-by-side on desktop), sticky/grid action row,
-  journal history in a collapsible sheet, card editor as a drawer, and
-  Roles/Deck long lists scroll only inside their panels. Roles has
-  Hierarchy / All-roles modes. Short viewports, large text and zoom fall
-  back to normal page scrolling instead of clipping.
-- **Roles** — every Role card in one list, each showing its calculated
-  rating prominently (★ n.n / 9 plus a 9-segment bar), **sorted by rating,
-  highest first** by default. Sort instead by rating low → high, name,
-  or manual Deck order (the choice is remembered and included in backups).
-  Ratings use the same calculation as Mick's Notion RPG: **Games have the
-  only manual rating; a Purpose rating is the arithmetic mean of its linked
-  Games' ratings; a Role rating is the arithmetic mean of its linked
-  Purposes' ratings** (a mean of means, not weighted by Game count).
-  Unrated children are excluded; a Purpose/Role with no rated children —
-  including no children — is unrated and sorts last. A multi-parent
-  Purpose/Game counts once in each parent. Sorting uses the exact mean;
-  display rounds to one decimal. Daily roles open in Today; parked roles
-  open in the editor. A card counts as a Role when its category says so in
-  any language version.
-- **Hierarchy** — toggle between **Roles** (chips or ← Role / Role →,
-  sorted by rating), see the **Purposes attached to the selected role**,
-  then tap a purpose to see its **Games** (breadcrumb + back navigation,
-  counts at each level, search across all three). Links are explicit and
-  many-to-many: a Purpose attaches to Role(s), a Game attaches to
-  Purpose(s) — tick/untick them in the card editor or the inline editor,
-  or use Attach on the unattached purposes/games lists. Older backups
-  migrate automatically (bundled example links, plus exact
-  `Role: X` / `Purpose: X` title mentions in card text); links survive
-  export/import, including merge imports where ids are remapped.
+  itself does not scroll: card + self-rating/journal controls on one
+  screen, journal history in a collapsible sheet, card editor as a
+  drawer, long lists scroll only inside their panels. Short viewports,
+  large text and zoom fall back to normal page scrolling.
+- **Roles** — every Role card in one list with its Purposes counter
+  (n/4), recent self-rating and attention score, **sorted by Needs
+  Attention** by default. Sort instead by self-rating low → high,
+  journal quietest first, name, or manual Deck order (remembered, in
+  backups). Any role opens in Today, daily or parked.
+- **Hierarchy** — toggle between **Roles** (chips or ← Role / Role →),
+  see the **Purposes attached to the selected role** (max 4), then tap a
+  purpose to see its **Games** (max 2), with breadcrumb + back
+  navigation, counters at each level, over-limit flags, and search.
+  Links are explicit and many-to-many within the limits: tick/untick in
+  the card editor or inline editor (full parents are disabled), or use
+  Attach on the unattached lists. Older backups migrate automatically;
+  links survive export/import, including merge imports.
 - **Journal** — every Role, Purpose and Game card keeps its own dated
-  journal. Quick-add below today's card without leaving the flip flow, or
-  in the Roles drill-down and the card editor; multiple entries, edit /
-  delete, journal count badges and a
-  latest-entry preview in lists, and search within a card's journal.
-  Entries follow the UI language under the same translation consent/cache
-  rules as card text, with the original always preserved. Local only,
-  included in export/import backups.
-- **Needs Attention** — an automatically sorted list, **no labels, tags or
-  pins to maintain**. Score = (importance − average self-rating over the
-  last 30 days, up to the 7 most recent) + journal bonus, where journal
-  bonus = min(days since latest journal / 30, 2) × importance / 9 (never
-  journaled counts as 2 before weighting, so low-importance cards cannot
-  climb just by being quiet). Every row shows the transparent breakdown:
-  importance, recent self-rating average/count, last journal, gap + bonus
-  = score. Filter All / Roles / Purposes / Games (remembered, in backups);
-  tap a card to open it in Today or the editor, or quick-add a journal
-  entry inline. With no recent self-rating the score is provisional
-  (importance + journal bonus) and flagged “needs first self-rating”;
-  cards without an importance rating wait at the bottom.
-- **Deck** — create, edit, delete and reorder cards. Each card has a title,
-  category, manual Game importance rating (0–9; Purpose/Role importance ratings are calculated; daily self-rating is separate), front prompt, back (evidence / next step),
-  obstacle and an if–then plan. Cards can be "daily" or parked.
-- **Print** — print your deck on A4 and cut it out: wallet cards
-  85 × 55 mm (8/page), notebook inserts 92 × 135 mm (4/page), or large
-  cards 98 × 141 mm (4/page). Front-only or double-sided (backs are
-  mirrored for "flip on long edge").
-- **Local data** — stored in IndexedDB on the device. Export/import a JSON
-  backup to move between devices or keep a copy.
-- **5 languages, cards included** — English, 繁體中文， 日本語， 한국어, ไทย.
-  Follows the system language by default; override in Settings. **Card text
-  follows the UI language too**: each card stores a version per language,
-  the original is always preserved, and switching language translates any
-  missing versions and caches them locally. Example-deck cards use the
-  bundled translations. Your own cards are translated on-device when the
-  browser supports the Translator API (Chrome); otherwise the app asks
-  before sending card text to the free MyMemory online service — you can
-  choose "on-device only" or "off" in Settings → Card translation. Any
-  translation can be edited by hand (it then counts as yours and is never
-  auto-overwritten); editing a card marks its other-language versions as
-  possibly out of date and offers retranslation.
+  journal (date + text only). Quick-add below today's card, in the
+  Roles drill-down, Attention rows and the card editor; multiple
+  entries, edit / delete, count badges, latest-entry preview, search.
+  Journal text is shown exactly as written, in every UI language.
+- **Needs Attention** — automatically sorted, **no labels, tags or pins
+  to maintain**, **Games by default** (All / Roles / Purposes filters
+  remain). Score = **(9 − average self-rating over the last 30 days, up
+  to the 7 most recent) + journal bonus**, where journal bonus =
+  min(days since latest journal / 30, 2), never journaled = 2.
+  Purpose/Role self-rating is **derived mean-of-means** from child
+  cards, and their journal recency counts descendants, so Role/Purpose
+  and parked Games are never pinned provisional just because self-rating
+  is collected on Games. With no recent self-rating the score is
+  provisional — midpoint assumption **4.5 + journal bonus**, flagged
+  “needs first self-rating” — so a genuinely neglected no-data card
+  outranks a scored card near 0 (lived well, journaled today), while a
+  known low self-rating still outranks the unknown. Any Game can be
+  **self-rated 0–9 directly in its Attention row**. Every row shows the
+  transparent breakdown.
+- **Deck** — create, edit, delete, archive and reorder cards: title,
+  category, front prompt, back (evidence / next step), obstacle and an
+  if–then plan. "Daily" is only a preference; archived cards are hidden
+  from sessions/hierarchy/Attention/print and do not count toward
+  limits, but stay in Deck and can be restored.
+- **Print** — A4 wallet cards 85 × 55 mm (8/page), notebook inserts
+  92 × 135 mm (4/page), or large cards 98 × 141 mm (4/page),
+  front-only or double-sided (backs mirrored for "flip on long edge").
+- **Local data** — IndexedDB on the device. Export/import a JSON backup
+  to move between devices or keep a copy.
+- **5 UI languages; your text is never translated** — English, 繁體中文，
+  日本語， 한국어, ไทย. The UI follows the system language by default;
+  override in Settings. **Only the UI is translated.** User card and
+  journal text stays exactly as written in every UI language — there is
+  no card/journal auto-translation, no consent dialog, and no external
+  translation service. Only untouched bundled example-deck cards may
+  show their bundled text in the UI language; editing one makes its
+  text yours and it then stays as written. Legacy per-language texts
+  from older versions are preserved in storage/export, unused.
 - **Theme** — follows the system light/dark setting; override in Settings.
 - **Responsive + PWA** — phone, tablet and desktop; installable and works
   offline after the first load.
@@ -122,7 +115,7 @@ in their own browser.
 ### Updating
 
 Replace the changed files in the repository. If you change app code, bump
-the `CACHE` version string at the top of `sw.js` (e.g. `rpg-deck-v2-8`) so
+the `CACHE` version string at the top of `sw.js` (e.g. `rpg-deck-v3-0-0`) so
 returning visitors pick up the new version promptly.
 
 ## Run locally
@@ -140,10 +133,8 @@ locale files are fetched and the service worker needs http(s).)
 ## Privacy notes
 
 - The repository and website contain only code plus a generic example deck.
-  Personal decks stay in the visitor's browser, with one explicit exception:
-  if (and only if) the visitor allows online card translation, card text is
-  sent to `api.mymemory.translated.net` to be translated. On-device
-  translation and bundled example translations send nothing.
+  Personal decks stay in the visitor's browser. Nothing is sent anywhere:
+  there is no card/journal translation service and no analytics.
 - Browsers may evict site data under storage pressure, and Safari clears
   data for sites not visited in 7 days (installing to the home screen
   avoids this). Encourage users to export a JSON backup occasionally.
@@ -339,4 +330,90 @@ MIT — do what you like with it.
   without an importance rating sort last. Ties break by importance,
   journal quietness, then Deck order. List scrolls internally in the
   viewport-fit shell. All strings localized in the five languages;
-  service-worker cache `rpg-deck-v2-8`.
+  service-worker cache `rpg-deck-v2-9`.
+
+## Version 2.9 changes
+
+- **Open-ended sessions replace the fixed daily set**: Today no longer
+  limits you to daily cards (or any number such as 6). Sessions include
+  **all cards by default**, ordered by Needs Attention, with order choices
+  (Attention / Importance / Role → Purpose → Game / Deck / Shuffle) and
+  scope choices (All / Daily only / Games / Roles / Purposes). Go through
+  as many as you feel like; Skip, End session any time, session summary
+  (seen / self-rated / skipped / journal count / average / distribution),
+  Resume later, Go through again, New session, and Review are included.
+  Progress is session counts with no denominator or all-done pressure.
+- Session queue, position and counts persist in local storage and in
+  export/import backups (schema 6; older backups migrate automatically
+  and start a fresh all-cards session). Changing order/scope starts a new
+  queue; opening any card from Roles/Attention inserts it into the
+  session if needed. Daily/parking remains only as a preference for
+  Daily-only sessions and print scope.
+- Guided tour, tooltips and all new strings localized in the five
+  languages; service-worker cache `rpg-deck-v2-9`.
+
+## Version 2.9.1 changes
+
+- **Needs Attention derivation fix**: Purpose/Role recent self-rating is
+  now derived mean-of-means from child cards (Purpose = mean of child
+  Games' recent self-rating averages; Role = mean of child Purposes'
+  derived values; only children with recent 30-day data count), shown in
+  the breakdown as “derived from N child card(s)”. A direct recent
+  self-rating on a Purpose/Role is used only when no child has data.
+  Their journal recency is the latest journal among the card itself and
+  its descendants, so self-rating/journaling a Game moves its whole chain
+  instead of leaving Role/Purpose pinned on a provisional score forever.
+- **Scored before provisional**: cards with a real (direct or derived)
+  recent self-rating rank first by score; provisional no-data cards
+  (flagged “needs first self-rating”) rank after them by provisional
+  score; cards without importance still wait at the bottom.
+- **Self-rate in place**: every Game row in Needs Attention has a 0–9
+  control that saves today's self-rating without requiring a journal or
+  making the card daily, so a surfaced parked Game can get data in place.
+  Role/Purpose rows need no manual control (derived).
+- **Games is the default Attention filter** (All/Roles/Purposes still
+  available), so one Role → Purpose → Game chain no longer appears three
+  times at the top by default. An existing stored filter choice is
+  respected (a stored “All” from before cannot be distinguished from a
+  deliberate choice); fresh state and imported backups without a stored
+  filter get Games.
+- Formula panel, tooltips, guide and all strings updated in the five
+  languages; service-worker cache `rpg-deck-v2-9-1`.
+
+## Version 3.0.0 changes
+
+- **Importance rating removed.** No manual Game rating, no calculated
+  Purpose/Role mean, no Importance session order or rating sorts. Only
+  daily self-rating + journal drive ordering (Needs Attention, Roles
+  sort, hierarchy, session order). Legacy `rating` values and old
+  rating-based settings are preserved/migrated (settings fall back to
+  Needs Attention) but never shown or used. Schema 7.
+- **Structure limits 8 / 4 / 2**: max 8 Roles, 4 Purposes per Role,
+  2 Games per Purpose, enforced on create, category change, link
+  attach (editor checkboxes, inline editor, Attach buttons, Add
+  buttons) with counters (Roles n/8, Purposes n/4, Games n/2) and
+  localized full/over-limit messages in all five languages. Archived
+  cards (new editor toggle) are hidden and do not count. Over-limit
+  imports/existing data are kept whole and flagged; only growth is
+  blocked, detach/archive/merge/delete always work. The bundled
+  example deck now has 13 cards within the limits (a second Purpose
+  under the first Role, 2 Games each).
+- **Needs Attention without importance**: score = (9 − recent
+  self-rating average) + journal-staleness bonus (max 2). Derived
+  Purpose/Role self-rating (mean-of-means from children), descendant
+  journal recency, in-row Game self-rating and the Games default
+  filter are preserved. Provisional no-data score assumes the midpoint
+  4.5 + staleness in one unified ranking, so neglected no-data cards
+  outrank scored cards near 0 while known low self-ratings still
+  outrank the unknown.
+- **Card/journal translation removed** (supersedes v2.0): only the UI
+  is translated. No Translator API, no MyMemory, no consent dialog,
+  banner, translation settings or cache; CSP `connect-src` is now
+  `'self'` only. User card/journal text displays exactly as written
+  (source/original) in every UI language and editing writes the
+  original text; untouched bundled example cards may still show
+  bundled UI-language text. Legacy localized texts are preserved in
+  storage/export, unused.
+- Roles sort options are now Needs Attention / self-rating low→high /
+  journal quietest / name / manual. Guide, tooltips and all strings
+  updated in the five languages; service-worker cache `rpg-deck-v3-0-0`.

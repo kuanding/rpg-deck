@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://api.mymemory.translated.net; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
-<meta name="description" content="A local-first daily index-card deck for your Role, Purpose and Games. Your data stays in your browser.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
+<meta name="description" content="A local-first open-ended index-card deck for your Role, Purpose and Games. Your data stays in your browser.">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5f0">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181c">
 <title>RPG Deck</title>
@@ -33,14 +33,6 @@
   </nav>
 </header>
 
-<div id="translate-banner" class="translate-banner" role="status" aria-live="polite" hidden>
-  <p id="translate-banner-text"></p>
-  <div class="row wrap">
-    <button id="btn-translate-now" class="primary" data-i18n="translate.now">Translate cards now</button>
-    <button id="btn-translate-dismiss" data-i18n="translate.dismiss">Dismiss</button>
-  </div>
-</div>
-
 <main id="main">
   <section id="view-onboarding" class="view" hidden>
     <div class="panel onboarding">
@@ -64,17 +56,35 @@
         <h2 id="today-date"></h2>
         <p id="today-progress" class="muted" aria-live="polite"></p>
       </div>
-      <div class="progress-track" aria-hidden="true"><div id="progress-bar"></div></div>
+      <div class="session-controls">
+        <label><span data-i18n="session.order">Order</span>
+          <select id="session-order" data-tip="tip.sessionOrder">
+            <option value="attention" data-i18n="session.orderAttention">Needs attention</option>
+            <option value="hierarchy" data-i18n="session.orderHierarchy">Role → Purpose → Game</option>
+            <option value="deck" data-i18n="session.orderDeck">Deck order</option>
+            <option value="random" data-i18n="session.orderRandom">Shuffle</option>
+          </select></label>
+        <label><span data-i18n="session.scope">Cards</span>
+          <select id="session-scope" data-tip="tip.sessionScope">
+            <option value="all" data-i18n="session.scopeAll">All cards</option>
+            <option value="daily" data-i18n="session.scopeDaily">Daily only</option>
+            <option value="game" data-i18n="session.scopeGames">Games only</option>
+            <option value="role" data-i18n="session.scopeRoles">Roles only</option>
+            <option value="purpose" data-i18n="session.scopePurposes">Purposes only</option>
+          </select></label>
+        <button id="btn-end-session" data-tip="tip.endSession" data-i18n="session.end">End session</button>
+      </div>
+      <div class="progress-track" id="progress-track" aria-hidden="true" hidden><div id="progress-bar"></div></div>
     </div>
     <div id="today-empty" class="panel" hidden>
-      <p data-i18n="today.empty">No cards in today's deck yet. Add cards in the Deck tab and mark them for daily flipping.</p>
+      <p data-i18n="today.empty">No cards yet. Add cards in the Deck tab, then go through as many as you like.</p>
     </div>
     <div id="today-stage">
      <div class="today-main" id="today-main">
       <article id="flip-card" class="flip-card" tabindex="0">
         <div class="flip-inner">
           <div class="card-face card-front">
-            <p class="card-kicker"><span id="card-category" class="editable-field" data-edit-field="category" data-tip="tip.editField" tabindex="0" role="button"></span><span id="card-rating" class="rating editable-field" data-edit-field="rating" data-tip="tip.editField" tabindex="0" role="button"></span></p>
+            <p class="card-kicker"><span id="card-category" class="editable-field" data-edit-field="category" data-tip="tip.editField" tabindex="0" role="button"></span><span id="card-structure" class="rating" hidden></span></p>
             <h3 id="card-title" class="editable-field" data-edit-field="title" data-tip="tip.editField" tabindex="0" role="button"></h3>
             <p id="card-front-text" class="card-text editable-field" data-edit-field="front" data-tip="tip.editField" tabindex="0" role="button"></p>
             <p class="flip-hint" data-i18n="today.flipHint">Tap the card to flip</p>
@@ -97,7 +107,7 @@
         <label><span data-i18n="card.title">Title</span><input id="ie-title" maxlength="120"></label>
         <div class="form-grid two">
           <label><span data-i18n="card.category">Category</span><input id="ie-category" maxlength="40"></label>
-          <label><span data-i18n="card.rating">Rating (0–9)</span><input id="ie-rating" type="number" min="0" max="9" step="0.1"><small id="ie-rating-note" class="muted"></small></label>
+          <label class="check"><input type="checkbox" id="ie-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
         </div>
         <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="ie-front" rows="3" maxlength="600"></textarea></label>
         <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="ie-back" rows="3" maxlength="600"></textarea></label>
@@ -106,20 +116,12 @@
           <label><span data-i18n="card.ifThen">If–then plan</span><input id="ie-ifthen" maxlength="200"></label>
         </div>
         <div class="form-grid two">
-          <label><span data-i18n="card.sourceLanguage">Original language</span>
-            <select id="ie-source">
-              <option value="en">English</option>
-              <option value="zh-TW">繁體中文</option>
-              <option value="ja">日本語</option>
-              <option value="ko">한국어</option>
-              <option value="th">ไทย</option>
-            </select>
-          </label>
-          <label class="check"><input type="checkbox" id="ie-active"> <span data-i18n="card.daily">Flip daily (show in Today)</span></label>
+          <label class="check"><input type="checkbox" id="ie-active"> <span data-i18n="card.daily">Daily preference (Daily-only sessions / print)</span></label>
         </div>
         <fieldset id="ie-links-wrap" class="link-editor" hidden>
           <legend id="ie-links-legend"></legend>
           <p class="muted small" data-i18n="hierarchy.linkHint"></p>
+          <p id="ie-links-note" class="muted small" aria-live="polite"></p>
           <div id="ie-links" class="link-list"></div>
         </fieldset>
         <div class="row between wrap">
@@ -141,16 +143,18 @@
         <summary data-i18n="journal.title">Journal</summary>
         <div id="today-journal"></div>
       </details>
-      <div id="today-summary" class="panel today-summary" hidden>
+    </div>
+    <div id="today-summary" class="panel today-summary" hidden>
         <h3 id="today-summary-title" tabindex="-1" data-i18n="today.summaryTitle">Today’s self-ratings</h3>
         <p id="today-summary-body" class="muted"></p>
         <p id="today-summary-average" class="summary-average"></p>
         <div id="today-summary-distribution" class="summary-distribution" aria-label="Distribution"></div>
         <div class="row wrap">
-          <button id="btn-review-summary" class="primary" data-i18n="today.review">Review cards</button>
+          <button id="btn-continue-session" class="primary" data-i18n="session.resume">Resume session</button>
+          <button id="btn-new-session" data-i18n="session.newSession">Start new session</button>
+          <button id="btn-review-summary" data-i18n="today.review">Review cards</button>
           <button id="btn-restart-today" data-i18n="today.restartDay">Restart today</button>
         </div>
-      </div>
     </div>
   </section>
 
@@ -163,8 +167,9 @@
     <div class="roles-toolbar">
       <label><span data-i18n="roles.sort">Sort roles</span>
         <select id="roles-sort">
-          <option value="rating-desc" data-i18n="roles.sortRatingDesc">Rating: high → low</option>
-          <option value="rating-asc" data-i18n="roles.sortRatingAsc">Rating: low → high</option>
+          <option value="attention" data-i18n="roles.sortAttention">Needs attention</option>
+          <option value="self-asc" data-i18n="roles.sortSelfAsc">Self-rating: low → high</option>
+          <option value="journal-stale" data-i18n="roles.sortJournalStale">Journal: quietest first</option>
           <option value="name" data-i18n="roles.sortName">Name A → Z</option>
           <option value="manual" data-i18n="roles.sortManual">Manual order (Deck order)</option>
         </select>
@@ -173,7 +178,7 @@
     </div>
     <div class="roles-mode row" role="group" aria-label="Roles view">
       <button id="btn-roles-hierarchy" aria-pressed="true" data-i18n="hierarchy.title">Hierarchy</button>
-      <button id="btn-roles-all" aria-pressed="false" data-i18n="hierarchy.allRoles">All roles by rating</button>
+      <button id="btn-roles-all" aria-pressed="false" data-i18n="hierarchy.allRoles">All roles</button>
     </div>
     <div class="hierarchy-tools">
       <label class="grow"><span data-i18n="hierarchy.search">Search roles, purposes, games</span>
@@ -185,7 +190,7 @@
     </div>
     <div id="role-chips" class="role-chips" role="group" aria-label="Roles"></div>
     <div id="role-detail"></div>
-    <h3 id="roles-list-title" data-i18n="hierarchy.allRoles">All roles by rating</h3>
+    <h3 id="roles-list-title" data-i18n="hierarchy.allRoles">All roles</h3>
     <ol id="roles-list" class="roles-list"></ol>
     <p id="roles-empty" class="panel" hidden data-i18n="roles.empty">No Role cards yet.</p>
     <p class="muted small" data-i18n="roles.hint"></p>
@@ -206,10 +211,10 @@
     </div>
     <div class="attention-toolbar">
       <div class="attention-filters" role="group" aria-label="Attention filter">
-        <button data-attention-filter="all" aria-pressed="true" data-i18n="attention.filterAll">All</button>
+        <button data-attention-filter="all" aria-pressed="false" data-i18n="attention.filterAll">All</button>
         <button data-attention-filter="role" aria-pressed="false" data-i18n="attention.filterRoles">Roles</button>
         <button data-attention-filter="purpose" aria-pressed="false" data-i18n="attention.filterPurposes">Purposes</button>
-        <button data-attention-filter="game" aria-pressed="false" data-i18n="attention.filterGames">Games</button>
+        <button data-attention-filter="game" aria-pressed="true" data-i18n="attention.filterGames">Games</button>
       </div>
       <p id="attention-summary" class="muted" aria-live="polite"></p>
     </div>
@@ -223,7 +228,7 @@
       <h2 data-i18n="deck.title">Your cards</h2>
       <button id="btn-add-card" class="primary" data-tip="tip.addCard" data-i18n="deck.add">+ Add card</button>
     </div>
-    <p class="muted" data-i18n="deck.body">Order is the order you flip. Cards marked “daily” appear in Today; the rest wait in the parking deck.</p>
+    <p class="muted" data-i18n="deck.body">Sessions include all cards by default. “Daily” is only a preference for Daily-only sessions and printing.</p>
     <ol id="deck-list" class="deck-list"></ol>
     <p id="deck-empty" class="panel" hidden data-i18n="deck.empty">No cards yet.</p>
   </section>
@@ -284,22 +289,6 @@
       <p class="muted" data-i18n="settings.autoAdvanceBody">After you save a self-rating and optional journal, the app briefly confirms it, then moves to the next unrated card. Turn this off to stay on the card.</p>
     </div>
     <div class="panel stack">
-      <h3 data-i18n="translate.settings">Card translation</h3>
-      <p class="muted" data-i18n="translate.settingsBody"></p>
-      <label><span data-i18n="translate.settings">Card translation</span>
-        <select id="setting-translate">
-          <option value="ask" data-i18n="translate.modeAsk">Ask me first</option>
-          <option value="online" data-i18n="translate.modeOnline">Allow online translation</option>
-          <option value="device" data-i18n="translate.modeDevice">On-device only</option>
-          <option value="off" data-i18n="translate.modeOff">Off (show original)</option>
-        </select>
-      </label>
-      <div class="row wrap">
-        <button id="btn-translate-settings" class="primary" data-i18n="translate.now">Translate cards now</button>
-        <button id="btn-clear-translations" data-i18n="translate.clearCache">Clear cached machine translations</button>
-      </div>
-    </div>
-    <div class="panel stack">
       <h3 data-i18n="settings.data">Your data</h3>
       <p class="muted" data-i18n="settings.dataBody">Stored only in this browser (IndexedDB). Export a JSON backup to move to another device or keep a copy.</p>
       <div class="row wrap">
@@ -327,7 +316,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 2.8.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.0.0</p>
   </section>
 </main>
 
@@ -343,16 +332,17 @@
     <label><span data-i18n="card.title">Title</span><input id="f-title" required maxlength="120"></label>
     <div class="form-grid two">
       <label><span data-i18n="card.category">Category</span><input id="f-category" maxlength="40" placeholder="Role / Purpose / Game"></label>
-      <label><span data-i18n="card.rating">Rating (0–9)</span><input id="f-rating" type="number" min="0" max="9" step="0.1"><small id="f-rating-note" class="muted"></small></label>
+      <label class="check"><input type="checkbox" id="f-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
     </div>
     <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="f-front" rows="3" maxlength="600"></textarea></label>
     <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="f-back" rows="3" maxlength="600"></textarea></label>
     <label><span data-i18n="card.obstacle">Obstacle</span><input id="f-obstacle" maxlength="200"></label>
     <label><span data-i18n="card.ifThen">If–then plan</span><input id="f-ifthen" maxlength="200" placeholder="If …, then I will …"></label>
-    <label class="check"><input type="checkbox" id="f-active"> <span data-i18n="card.daily">Flip daily (show in Today)</span></label>
+    <label class="check"><input type="checkbox" id="f-active"> <span data-i18n="card.daily">Daily preference (Daily-only sessions / print)</span></label>
     <fieldset id="f-links-wrap" class="link-editor" hidden>
       <legend id="f-links-legend"></legend>
       <p class="muted small" data-i18n="hierarchy.linkHint"></p>
+      <p id="f-links-note" class="muted small" aria-live="polite"></p>
       <div id="f-links" class="link-list"></div>
     </fieldset>
     <div class="row between">
@@ -364,16 +354,6 @@
     </div>
   </form>
   <div id="dialog-journal"></div>
-</dialog>
-
-<dialog id="translate-dialog">
-  <h3 data-i18n="translate.title">Translate card text?</h3>
-  <p id="translate-dialog-body"></p>
-  <div class="stack">
-    <button id="btn-consent-online" class="primary" data-i18n="translate.allowOnline">Translate (allow online service)</button>
-    <button id="btn-consent-device" data-i18n="translate.deviceOnly">On-device only</button>
-    <button id="btn-consent-no" data-i18n="translate.notNow">Not now</button>
-  </div>
 </dialog>
 
 <div id="guide" class="guide" hidden>
