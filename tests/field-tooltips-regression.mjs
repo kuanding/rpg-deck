@@ -19,7 +19,7 @@ for(const c of codes){
   const keys=Object.keys(locales[c]).sort();
   if(JSON.stringify(keys)!==JSON.stringify(enKeys))throw new Error(c+' locale key parity');
   for(const k of required){
-    if(!locales[c][k]||locales[c][k].length<10)throw new Error(c+' missing/short '+k);
+    if(!locales[c][k]||locales[c][k].length<45||locales[c][k].split('\n').length!==3)throw new Error(c+' missing/short/no-example '+k);
     if(c!=='en'&&locales[c][k]===locales.en[k])throw new Error(c+' untranslated '+k);
   }
   for(const k of ['tip.language','tip.selfRating','tip.sessionOrder','tip.sessionScope'])

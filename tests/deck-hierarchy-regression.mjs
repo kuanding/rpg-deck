@@ -1,5 +1,5 @@
-// Regression: Deck lists Role -> Purpose -> Game hierarchy, archived
-// last, Open/Restore + Edit (no move up/down arrows, no manual ordering UI).
+// Regression: Deck lists live Role -> Purpose -> Game hierarchy;
+// archived cards are excluded to Settings (no move arrows/manual order).
 // Legacy manual/deck settings migrate; stored card.order is preserved.
 // Run: node tests/deck-hierarchy-regression.mjs
 import fs from 'node:fs';
@@ -46,10 +46,9 @@ const driver=`
   ];
   state=emptyState(); state.onboarded=true; state.cards=cards;
   const ids=deckHierarchyCards().map(c=>c.id);
-  const want='r1,p1,g2,g1,r2,loose-p,loose-g,other,arch-r,arch-p,arch-g';
+  const want='r1,p1,g2,g1,r2,loose-p,loose-g,other';
   if (ids.join(',')!==want) throw new Error('deck hierarchy order '+ids.join(','));
-  // Archived strictly last.
-  if (ids.slice(-3).join(',')!=='arch-r,arch-p,arch-g') throw new Error('archived not last '+ids);
+  if (ids.some(id=>id.startsWith('arch-'))) throw new Error('archived in main hierarchy '+ids);
   // Stored order preserved (only a sibling tie-break: g2 order 0 before g1 order 5).
   if (cardById('g2').order!==0 || cardById('r1').order!==4) throw new Error('stored order changed');
   // Rendered rows: click card for detail; no View/Edit/Journal buttons,

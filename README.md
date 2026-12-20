@@ -19,7 +19,7 @@ browser**. No account, no server, no analytics, no build step.
   not count toward limits. Existing over-limit data (e.g. an imported
   deck) is **never deleted or trimmed**: it is flagged "Over limit",
   additions that would grow it further are blocked, and detach /
-  archive / merge / delete remain available until it is back within
+  archive / merge remain available until it is back within
   the limit.
 - **No importance rating** — there is no manual or calculated importance
   score anywhere. Only **daily self-rating + journal** drive ordering.
@@ -67,28 +67,40 @@ browser**. No account, no server, no analytics, no build step.
   with Purposes counter (n/4), derived score and last update; the right
   side shows the selected Role, its Purposes (max 4), then a Purpose's
   Games (max 2), with breadcrumb/back, counters, over-limit flags,
-  journal/reflection, and archived Roles/other cards below the list.
+  journal/reflection. Archived cards live in Settings, not here.
   Sort Roles by last-update attention (default), self-rating low → high,
   journal quietest first, or name.
 - **Purpose view** — every Purpose card, oldest update first, with
   “Why this matters / difference I want to make”, derived score,
   last update, linked Role and Game chips (click to switch to that
-  card's view), journal, edit, archive/restore, unattached and archived
-  badges. Add Purpose from the header; links are many-to-many within
+  card's view), journal, edit, archive, and unattached badges.
+  Archived Purposes are in Settings. Add Purpose from the header; links are many-to-many within
   the 4-per-Role and 2-per-Purpose limits.
 - **Game view** — every Game card, oldest update first, with self
   score, last update, **waiting/cooling** state (updated Games rest 2
   calendar days), linked Purpose chips, direct 0–9 self-rating in the
-  row, journal, edit, archive/restore, unattached and archived badges.
+  row, journal, edit, archive, and unattached badges. Archived Games
+  are in Settings.
   Updating a Game moves it to the bottom immediately. The ordering
   score only breaks last-update ties: (9 − recent self-rating average)
   + journal-staleness bonus; Purpose/Role scores derive mean-of-means
   from Games.
-- **Journal** — every Role, Purpose and Game card keeps its own dated
-  journal (date + text only), with quick-add in Today, the Role
-  drill-down, Purpose/Game rows and the card editor; multiple entries,
-  edit/delete, count badges, latest preview and search. Journal text
-  is shown exactly as written in every UI language.
+- **Journal (append-only)** — every Role, Purpose and Game card keeps
+  its own dated journal. Add new entries in Today, detail, hierarchy
+  and the card editor; existing entries are read-only, never edited or
+  deleted. Latest entry is on top, entry text on the left and
+  date/time on the right (smaller below on narrow screens). Count
+  badges, latest preview and search remain. Journal text is shown
+  exactly as written in every UI language.
+- **Archive only, no per-card delete** — cards are archived instead of
+  deleted. Archived cards are viewed, edited, copied and restored in
+  Settings → Archived cards, and do not clutter Role/Purpose/Game
+  lists, pickers, hierarchy, rotation, print, or limits. (Settings
+  still has a separate privacy erase for all browser data.)
+- **Copy card as Markdown** — the ⧉ icon on card detail and list rows
+  copies export date/time, type/title, Why/front/back/obstacle/if–then,
+  linked Role/Purpose/Game names, dated self-ratings, and journal
+  entries in chronological order, ready to paste into an LLM.
 - **Print** — A4 wallet cards 85 × 55 mm (8/page), notebook inserts
   92 × 135 mm (4/page), or large cards 98 × 141 mm (4/page),
   all live cards or Games only, front-only or double-sided (backs
@@ -829,3 +841,23 @@ MIT — do what you like with it.
   `tests/detail-save-regression.mjs` covers debounce/blur flush, dirty
   and saved status, error retry, persistence/reload/export, and the
   no-Save-button status bar.
+
+## Version 3.19.0 changes
+
+- **Expanded field tooltips.** Every field tooltip now follows
+  **Why / Use / Example** in en / zh-TW / ja / ko / th, with a generic
+  concrete example, so the tutorial is optional. Tooltips are wider,
+  preserve line breaks, and stay longer on touch.
+- **Archive only.** Per-card Delete and journal edit/delete are gone.
+  Archived cards are managed in Settings → Archived cards (view/edit/
+  copy/restore) and excluded from Role/Purpose/Game lists and pickers.
+- **Append-only journal.** Existing entries are read-only. Saving a
+  new Today journal/reflection appends a new entry; re-saving the same
+  text does not duplicate it, changed text appends another entry.
+  Journal layout is latest on top, text left, date/time right.
+- **Copy card as Markdown** (⧉ in detail and lists) with clipboard
+  fallback and Copied feedback.
+- Service-worker cache `rpg-deck-v3-19-0`.
+  `tests/archive-copy-journal-regression.mjs` covers archived-in-
+  Settings, Markdown contents/order, clipboard capture, and append-only
+  journal behavior; field-tooltip tests require Why/Use/Example lines.

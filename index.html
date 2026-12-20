@@ -194,7 +194,6 @@
         <div id="role-chips" class="role-chips" role="group" aria-label="Roles"></div>
         <p id="roles-empty" class="panel" hidden data-i18n="roles.empty">No Role cards yet.</p>
         <p class="muted small roles-hint" data-i18n="roles.hint"></p>
-        <div id="archived-roles"></div>
       </aside>
       <div class="roles-right">
         <div id="role-detail"></div>
@@ -287,6 +286,12 @@
       <button id="btn-print" class="primary" data-tip="tip.printButton" data-i18n="print.button">Print / Save as PDF</button>
     </div>
     </div>
+    <div class="panel stack" id="settings-archived">
+      <h3 data-i18n="settings.archivedTitle">Archived cards</h3>
+      <p class="muted" data-i18n="settings.archivedBody"></p>
+      <div id="archived-cards"></div>
+      <div id="archived-detail"></div>
+    </div>
     <div class="panel stack">
       <h3 data-i18n="settings.data">Your data</h3>
       <p class="muted" data-i18n="settings.dataBody">Stored only in this browser (IndexedDB). Export a JSON backup to move to another device or keep a copy.</p>
@@ -315,7 +320,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.18.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.19.0</p>
   </section>
 </main>
 
@@ -351,7 +356,7 @@
       <div id="f-game-links" class="link-list"></div>
     </fieldset>
     <div class="row between editor-actions">
-      <button type="button" id="btn-delete-card" class="danger" data-i18n="deck.delete">Delete</button>
+      <span></span>
       <div class="row">
         <button type="button" id="btn-cancel-card" data-i18n="common.cancel">Cancel</button>
         <button type="submit" class="primary" data-i18n="common.save">Save</button>

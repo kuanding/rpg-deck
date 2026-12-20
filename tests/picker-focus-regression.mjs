@@ -39,14 +39,13 @@ const driver=`
   mk('p3','Old Purpose','Purpose',{},true),
   mk('g1','Alpha Game','Game',{purposeIds:['p1']}),
   mk('g2','Beta Game','Game'),mk('g3','Gamma Game','Game')]});
- // Role -> Purpose picker: linked + archived disabled, free enabled, search filters.
+ // Role -> Purpose picker: linked disabled, archived excluded, free enabled, search filters.
  openPicker('role-purpose','r1');
  let list=document.getElementById('picker-list').innerHTML;
- if(!list.includes('Alpha Purpose')||!list.includes('Beta Purpose')||!list.includes('Old Purpose'))
-   throw new Error('existing purposes not shown');
+ if(!list.includes('Alpha Purpose')||!list.includes('Beta Purpose')||list.includes('Old Purpose'))
+   throw new Error('existing live purposes not shown / archived not excluded');
  if(!/data-picker-option="p1"[^>]*disabled/.test(list))throw new Error('linked purpose not disabled');
- if(!/data-picker-option="p3"[^>]*disabled/.test(list)||!list.includes('Archived'))
-   throw new Error('archived purpose not marked/disabled');
+ if(list.includes('data-picker-option="p3"')) throw new Error('archived purpose in picker');
  if(/data-picker-option="p2"[^>]*disabled/.test(list))throw new Error('free purpose disabled');
  document.getElementById('picker-search').value='beta';renderPickerList();
  list=document.getElementById('picker-list').innerHTML;

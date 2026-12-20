@@ -68,8 +68,11 @@ const driver=`
     + document.getElementById('role-detail').innerHTML
     + document.getElementById('game-list').innerHTML;
   if (/parking|>daily<|>parking</i.test(rendered)) throw new Error('daily/parking badge rendered');
-  if (!document.getElementById('game-list').innerHTML.includes('Archived'))
-    throw new Error('archived badge missing in Game view');
+  if (document.getElementById('game-list').innerHTML.includes('Archived'))
+    throw new Error('archived card cluttering Game view');
+  renderArchivedSettings();
+  if (!document.getElementById('archived-cards').innerHTML.includes('data-type-act="restore"'))
+    throw new Error('archived restore missing in Settings');
   console.log('no-daily-parking regression: PASS');
 })().catch(e=>{console.error(e);process.exit(1);});
 `;

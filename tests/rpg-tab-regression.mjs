@@ -59,18 +59,18 @@ const driver=`
       !purposes.includes('data-kind="game"') || !purposes.includes('reflection'))
     throw new Error('purpose view incomplete');
   // Game view via legacy attention: self-rate, linked Purpose,
-  // archived restore + unattached badge.
+  // archived excluded from Game list; restore lives in Settings.
   showView('attention');
   if (rpgMode!=='game' || document.getElementById('view-game').hidden)
     throw new Error('legacy attention did not open Game cards');
   const games=document.getElementById('game-list').innerHTML;
   if (!games.includes('data-attention-self-rate') || !games.includes('data-kind="purpose"') ||
       /data-type-act="(edit|journal|open|restore|archive)"/.test(games) ||
-      !games.includes('Unattached') || !games.includes('Archived') || !games.includes('Waiting'))
+      !games.includes('Unattached') || games.includes('Archived Game') || !games.includes('Waiting'))
     throw new Error('game view incomplete');
-  selectedGameId='arch'; renderGameCards();
-  if (!document.getElementById('game-detail').innerHTML.includes('data-type-act="restore"'))
-    throw new Error('restore missing from detail');
+  selectedArchivedId='arch'; renderArchivedSettings();
+  if (!document.getElementById('archived-detail').innerHTML.includes('data-type-act="restore"'))
+    throw new Error('restore missing from Settings archived detail');
   selectedGameId=null;
   showView('deck');
   if (rpgMode!=='role' || document.getElementById('view-role').hidden) throw new Error('legacy deck did not open Role tab');

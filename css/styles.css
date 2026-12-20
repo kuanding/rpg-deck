@@ -224,11 +224,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .editable-field:empty::after{content:attr(data-placeholder); color:var(--muted); font-style:italic}
 #card-category:empty::after,#card-rating:empty::after{content:"✎"; font-style:normal}
 .tooltip{
-  position:fixed; z-index:80; max-width:min(320px,calc(100vw - 24px));
-  max-height:calc(100dvh - 16px); overflow:hidden;
-  background:var(--text); color:var(--bg); padding:7px 11px; border-radius:9px;
-  font-size:.85rem; line-height:1.4; box-shadow:var(--shadow); pointer-events:none;
+  position:fixed; z-index:80; width:max-content;
+  max-width:min(400px,calc(100vw - 24px));
+  max-height:calc(100dvh - 16px); overflow:hidden; white-space:pre-line;
+  background:var(--text); color:var(--bg); padding:10px 13px; border-radius:11px;
+  font-size:.88rem; line-height:1.5; box-shadow:var(--shadow); pointer-events:none;
 }
+.copy-card-btn{flex:0 0 auto; min-width:44px; min-height:44px; padding:8px 11px}
+.archived-card-list{margin:8px 0}
 .guide{position:fixed; inset:0; z-index:70}
 .guide[hidden]{display:none}
 .guide-backdrop{position:absolute; inset:0; background:rgba(10,10,12,.45)}
@@ -369,9 +372,17 @@ body.guide-open .app-header{z-index:71}
 .journal{border-top:1px solid var(--border);margin-top:16px;padding-top:12px}
 .journal-badge{font-size:.8em}
 .journal-list{list-style:none;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:10px}
-.journal-entry{border:1px solid var(--border);border-radius:var(--radius);padding:12px}
-.journal-text{white-space:pre-wrap;overflow-wrap:anywhere}
-.journal-latest{color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+.journal-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:start;border:1px solid var(--border);border-radius:var(--radius);padding:12px}
+.journal-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.journal-when{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right;color:var(--muted);font-size:.85rem;white-space:nowrap}
+.journal-latest{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:start;color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+.journal-latest p{margin:0}
+.journal-latest span{text-align:right;white-space:nowrap}
+@media (max-width:520px){
+  .journal-entry,.journal-latest{grid-template-columns:minmax(0,1fr)}
+  .journal-when{align-items:flex-end;font-size:.78rem}
+  .journal-latest span{justify-self:end;font-size:.8rem}
+}
 .journal-form,.journal-edit-form{display:flex;flex-direction:column;gap:10px;margin:10px 0}
 .journal-search-wrap{flex:1 1 200px;max-width:320px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

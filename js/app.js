@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.18.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.19.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.18.0';
+const APP_VERSION = '3.19.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -45,7 +45,7 @@ const RPG_MODES = ['role', 'purpose', 'game'];
 let selectedRoleId = null;     // hierarchy navigation: chosen Role
 let selectedPurposeId = null;  // hierarchy navigation: drilled-in Purpose
 let journalQuery = '';         // search filter inside a card's journal
-let journalEditingId = null;   // journal entry being edited, if any
+let selectedArchivedId = null; // archived/other card open in Settings
 let attentionJournalId = null; // card whose journal quick-add is open in a type-card view
 
 const $ = (id) => document.getElementById(id);
@@ -664,9 +664,11 @@ function normalizeCheckins(raw) {
     const selfRatings = {};
     if (value.selfRatings && typeof value.selfRatings === 'object') {
       for (const [cardId, record] of Object.entries(value.selfRatings)) {
-        if (!record || typeof record !== 'object' || !Number.isFinite(record.rating)) continue;
+        if (!record || typeof record !== 'object' ||
+            !(Number.isFinite(record.rating) || record.rating === null)) continue;
         selfRatings[String(cardId).slice(0, 120)] = {
-          rating: Math.min(9, Math.max(0, record.rating)),
+          rating: Number.isFinite(record.rating)
+            ? Math.min(9, Math.max(0, record.rating)) : null,
           journalEntryId: typeof record.journalEntryId === 'string'
             ? record.journalEntryId.slice(0, 120) : '',
           updatedAt: String(record.updatedAt || '').slice(0, 40) || new Date().toISOString(),
@@ -690,8 +692,10 @@ function checkin(date = todayKey()) {
   if (!c.selfRatings || typeof c.selfRatings !== 'object') c.selfRatings = {};
   return c;
 }
-const selfRatingRecord = (cardId, date = todayKey()) =>
-  state?.checkins?.[date]?.selfRatings?.[cardId] || null;
+const selfRatingRecord = (cardId, date = todayKey()) => {
+  const record = state?.checkins?.[date]?.selfRatings?.[cardId] || null;
+  return record && Number.isFinite(record.rating) ? record : null;
+};
 function latestSelfRating(cardId) {
   let best = null;
   for (const [date, day] of Object.entries(state?.checkins || {})) {
@@ -703,7 +707,9 @@ function latestSelfRating(cardId) {
   if (best) return best;
   const card = state?.cards?.find((c) => c.id === cardId);
   const entry = journalEntries(card).find((e) => e.kind === 'daily-self-rating' &&
-    Number.isFinite(e.selfRating));
+    Number.isFinite(e.selfRating) &&
+    state?.checkins?.[e.dateKey || e.createdAt.slice(0, 10)]
+      ?.selfRatings?.[cardId]?.rating !== null);
   return entry ? { date: entry.dateKey || entry.createdAt.slice(0, 10),
     rating: entry.selfRating, journalEntryId: entry.id } : null;
 }
@@ -754,6 +760,93 @@ function journalText(entry) {
 const journalEntries = (card) => [...(card?.journal || [])]
   .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 function latestJournal(card) { return journalEntries(card)[0] || null; }
+function copyCardButtonHtml(card) {
+  return `<button type="button" class="copy-card-btn" data-copy-card="${esc(card.id)}"
+    data-tip="tip.fieldCopyCard" aria-label="${esc(t('card.copyMarkdown'))}"
+    title="${esc(t('card.copyMarkdown'))}">⧉</button>`;
+}
+function linkedCardsForMarkdown(card) {
+  const kind = categoryKind(card);
+  const live = (cards) => cards.filter((c) => c && !c.archived);
+  if (kind === 'role') return [
+    ['Purpose', live(purposesForRole(card.id))],
+    ['Game', live(purposesForRole(card.id).flatMap((p) => gamesForPurpose(p.id)))],
+  ];
+  if (kind === 'purpose') return [
+    ['Role', live((card.links.roleIds || []).map(cardById))],
+    ['Game', live(gamesForPurpose(card.id))],
+  ];
+  if (kind === 'game') return [
+    ['Purpose', live((card.links.purposeIds || []).map(cardById))],
+    ['Role', live([...new Map((card.links.purposeIds || []).map(cardById)
+      .filter(Boolean).flatMap((p) => (p.links.roleIds || []).map(cardById))
+      .filter(Boolean).map((r) => [r.id, r])).values()])],
+  ];
+  return [];
+}
+function cardMarkdown(card, exportedAt = new Date()) {
+  const f = displayText(card).fields;
+  const kind = categoryKind(card);
+  const lines = [`# ${kind[0].toUpperCase() + kind.slice(1)}: ${f.title}`, '',
+    `- Exported: ${exportedAt.toISOString()}`,
+    `- Type: ${kind}`,
+    `- Archived: ${card.archived ? 'yes' : 'no'}`,
+    `- Last updated: ${card.updatedAt || 'never'}`];
+  const section = (title, value) => {
+    if (String(value || '').trim()) lines.push('', `## ${title}`, '', String(value).trim());
+  };
+  section('Why this matters', f.whyMatters);
+  section('Front', f.front); section('Back', f.back);
+  section('Obstacle', f.obstacle); section('If–then plan', f.ifThen);
+  lines.push('', '## Linked cards', '');
+  const groups = linkedCardsForMarkdown(card);
+  if (!groups.some(([, cards]) => cards.length)) lines.push('- None');
+  for (const [label, cards] of groups) {
+    const names = [...new Map(cards.map((c) => [c.id, c])).values()]
+      .map((c) => displayText(c).fields.title);
+    if (names.length) lines.push(`- ${label}: ${names.join('; ')}`);
+  }
+  const ratings = Object.entries(state?.checkins || {})
+    .map(([date, day]) => [date, day?.selfRatings?.[card.id]])
+    .filter(([, r]) => r && Number.isFinite(r.rating))
+    .sort(([a], [b]) => a.localeCompare(b));
+  lines.push('', '## Self-ratings', '');
+  if (ratings.length) {
+    for (const [date, r] of ratings)
+      lines.push(`- ${date}${r.updatedAt ? ' ' + r.updatedAt : ''}: ${r.rating}/9`);
+  } else lines.push('- None recorded');
+  const entries = [...(card.journal || [])]
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  lines.push('', '## Journal', '');
+  if (!entries.length) lines.push('- None recorded');
+  for (const entry of entries) {
+    const meta = [entry.kind,
+      Number.isFinite(entry.selfRating) ? `self-rating ${entry.selfRating}/9` : '']
+      .filter(Boolean).join(' · ');
+    lines.push(`### ${entry.createdAt}${meta ? ' — ' + meta : ''}`, '',
+      journalText(entry).text || '(empty)', '');
+  }
+  return lines.join('\n').trim() + '\n';
+}
+async function copyCardMarkdown(card) {
+  if (!card) return false;
+  const text = cardMarkdown(card);
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+    else throw new Error('clipboard unavailable');
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text; area.setAttribute('readonly', '');
+    area.style.position = 'fixed'; area.style.opacity = '0';
+    document.body.appendChild(area); area.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    area.remove();
+    if (!ok) { toast(t('toast.copyFailed')); return false; }
+  }
+  toast(t('toast.copiedCard'));
+  return true;
+}
 /* Editing writes the card's original text. A manually edited template
    card stops being a template card, so its text stays as written in
    every UI language. */
@@ -794,12 +887,15 @@ function showView(name) {
   });
   if (name === 'today') renderToday();
   if (RPG_MODES.includes(name)) renderRpg();
-  if (name === 'settings') { renderStorageInfo(); renderPrintSummary(); }
+  if (name === 'settings') { renderStorageInfo(); renderPrintSummary(); renderArchivedSettings(); }
   if (focusPrint) $('settings-print')?.scrollIntoView({ block: 'start' });
   if (name === 'today') maybeAutoGuide();
 }
 function gotoCard(card) {
   if (!card) return;
+  if (card.archived || categoryKind(card) === 'other') {
+    selectedArchivedId = card.id; showView('settings'); return;
+  }
   const kind = categoryKind(card);
   if (!RPG_MODES.includes(kind)) return;
   if (kind === 'role') { selectedRoleId = card.id; selectedPurposeId = null; selectedGameId = null; }
@@ -908,9 +1004,7 @@ function selfDraft(card) {
       ? todayReflectionEntry(card) : null;
     selfDrafts.set(card.id, {
       rating: ['role', 'purpose'].includes(categoryKind(card)) ? null : (record?.rating ?? null),
-      text: reflection ? journalText(reflection).text
-        : entry ? journalText(entry).text : '',
-      dirty: false,
+      text: '', dirty: false, appendedKey: '', appendedEntryId: '',
     });
   }
   return selfDrafts.get(card.id);
@@ -923,7 +1017,6 @@ function renderDerivedPanel(card, panel) {
   const info = attentionSelfInfo(card);
   const entry = todayReflectionEntry(card);
   const draft = selfDraft(card);
-  if (!draft.dirty) draft.text = entry ? journalText(entry).text : '';
   const score = info.average == null ? '—' : formatRatingValue(info.average, true);
   const sig = ['derived', card.id, localeCode, entry?.updatedAt || '',
     info.average ?? '', info.childCount, draft.dirty ? 'dirty' : 'clean'].join(':');
@@ -955,10 +1048,7 @@ function renderSelfPanel(card) {
   const record = selfRatingRecord(card.id);
   const entry = todayJournalEntry(card);
   const draft = selfDraft(card);
-  if (!draft.dirty) {
-    draft.rating = record?.rating ?? null;
-    draft.text = entry ? journalText(entry).text : '';
-  }
+  if (!draft.dirty) draft.rating = record?.rating ?? null;
   const sig = [card.id, localeCode, record?.updatedAt || '', entry?.updatedAt || '',
     record?.rating ?? '', draft.dirty ? 'dirty' : 'clean'].join(':');
   if (panel.dataset.sig === sig && panel.innerHTML) return;
@@ -1118,8 +1208,7 @@ function renderToday() {
   renderSelfPanel(card);
   renderTodaySummary(cards);
   const journalSig = card.id + ':' + (card.journal || []).length + ':' +
-    (latestJournal(card)?.updatedAt || '') + ':' + localeCode + ':' + journalQuery +
-    ':' + (journalEditingId || '');
+    (latestJournal(card)?.updatedAt || '') + ':' + localeCode + ':' + journalQuery;
   if ($('today-journal').dataset.sig !== journalSig) {
     $('today-journal').dataset.sig = journalSig;
     $('today-journal').innerHTML = journalHtml(card, { form: false });
@@ -1261,10 +1350,8 @@ async function undoSelfRating(snapshot) {
   else delete day.selfRatings[card.id];
   day.skipped = day.skipped.filter((id) => id !== card.id);
   if (snapshot.skipped) day.skipped.push(card.id);
-  const currentEntry = todayJournalEntry(card);
-  card.journal = (card.journal || []).filter((entry) =>
-    entry.id !== currentEntry?.id && entry.id !== snapshot.entry?.id);
-  if (snapshot.entry) card.journal.unshift(clone(snapshot.entry));
+  // Journal is append-only: undo restores the rating record only and
+  // leaves every journal entry exactly as written.
   selfDrafts.delete(card.id);
   reviewingSummary = false;
   const session = ensureSession();
@@ -1345,25 +1432,22 @@ async function saveSelfRating() {
   if (isDerivedCard) draft.rating = null; // reflection only, never direct rating
   const day = checkin();
   const now = new Date().toISOString();
-  let entry = isDerivedCard ? todayReflectionEntry(card) : todayJournalEntry(card);
+  let entry = null;
   const text = String(draft.text || '').trim().slice(0, 2000);
-  if (text) {
-    if (!entry) {
-      entry = { id: uid(), createdAt: now, updatedAt: now, sourceLocale: localeCode,
-        texts: {}, kind: isDerivedCard ? 'reflection' : 'daily-self-rating',
-        dateKey: todayKey(), selfRating: isDerivedCard ? null : (draft.rating ?? null) };
-      card.journal = card.journal || [];
-      card.journal.unshift(entry);
-    }
-    entry.texts[entry.sourceLocale] = { text, origin: 'original',
-      stale: entry.texts[entry.sourceLocale]?.stale === true, updatedAt: now };
-    entry.kind = isDerivedCard ? 'reflection' : 'daily-self-rating';
-    entry.dateKey = todayKey();
-    entry.selfRating = isDerivedCard ? null : (draft.rating ?? null);
-    entry.updatedAt = now;
-  } else if (entry && (draft.rating != null || isDerivedCard)) {
-    card.journal = (card.journal || []).filter((x) => x.id !== entry.id);
-    entry = null;
+  const appendKey = text ? [todayKey(), isDerivedCard ? 'reflection' : 'daily-self-rating',
+    draft.rating ?? '', text].join('\u0000') : '';
+  if (text && draft.appendedKey === appendKey && draft.appendedEntryId) {
+    entry = (card.journal || []).find((x) => x.id === draft.appendedEntryId) || null;
+  } else if (text) {
+    // Append-only: every new journal/reflection text is a new entry;
+    // existing entries are never edited or removed.
+    entry = { id: uid(), createdAt: now, updatedAt: now, sourceLocale: localeCode,
+      texts: { [localeCode]: { text, origin: 'original', stale: false, updatedAt: now } },
+      kind: isDerivedCard ? 'reflection' : 'daily-self-rating',
+      dateKey: todayKey(), selfRating: isDerivedCard ? null : (draft.rating ?? null) };
+    card.journal = card.journal || [];
+    card.journal.unshift(entry);
+    draft.appendedKey = appendKey; draft.appendedEntryId = entry.id;
   }
   if (draft.rating != null) {
     day.selfRatings[card.id] = { rating: draft.rating,
@@ -1378,13 +1462,10 @@ async function saveSelfRating() {
     if (entry && !session.journalEntryIds.includes(entry.id)) {
       session.journalEntryIds.push(entry.id);
     }
-    if (!entry) {
-      session.journalEntryIds = session.journalEntryIds
-        .filter((id) => id !== snapshot.entry?.id);
-    }
+    // Append-only journal ids already in the session stay recorded.
     touchSession();
   }
-  draft.dirty = false; draft.snapshot = null;
+  draft.dirty = false; draft.snapshot = null; draft.text = '';
   reviewingSummary = false;
   if (draft.rating != null || text || entry) touchCard(card, now);
   save(); // do not let IndexedDB latency strand the user on this card
@@ -1413,9 +1494,9 @@ async function clearSelfRating() {
   const card = currentSessionCard();
   if (!card || ['role', 'purpose'].includes(categoryKind(card)) || !selfRatingRecord(card.id)) return;
   const snapshot = selfSnapshot(card);
-  delete checkin().selfRatings[card.id];
-  const entry = todayJournalEntry(card);
-  if (entry) entry.selfRating = null;
+  checkin().selfRatings[card.id] = { rating: null,
+    journalEntryId: selfRatingRecord(card.id)?.journalEntryId || '',
+    updatedAt: new Date().toISOString() };
   const session = ensureSession();
   if (session) {
     session.ratedIds = session.ratedIds.filter((id) => id !== card.id);
@@ -1466,15 +1547,14 @@ async function restartToday() {
   const day = checkin();
   // Legacy done/reviewed history is preserved; only the new self-rating
   // flow resets. Journal entries stay and are reused on re-rating.
-  day.selfRatings = {};
-  day.skipped = [];
-  for (const card of state.cards) {
-    for (const entry of card.journal || []) {
-      if (entry.kind === 'daily-self-rating' && entry.dateKey === todayKey()) {
-        entry.selfRating = null;
-      }
+  for (const [cardId, record] of Object.entries(day.selfRatings)) {
+    if (record && Number.isFinite(record.rating)) {
+      day.selfRatings[cardId] = { rating: null,
+        journalEntryId: record.journalEntryId || '',
+        updatedAt: new Date().toISOString() };
     }
   }
+  day.skipped = [];
   selfDrafts.clear();
   startSession(sessionOrderMode(), sessionScopeMode());
   $('today-self').dataset.sig = '';
@@ -1715,7 +1795,7 @@ function closeInlineEditor(keep) {
 
 /* Deck reads as the structure itself: live Role -> its Purposes ->
    their Games, then unattached Purposes/Games and anything else;
-   archived cards last, in the same hierarchy. There is no manual
+   archived cards live in Settings, not here. There is no manual
    moving: the stored card.order is preserved in data/export and only
    breaks ties between siblings. */
 function deckHierarchyCards(cards = state.cards) {
@@ -1746,8 +1826,7 @@ function deckHierarchyCards(cards = state.cards) {
     [...pool].sort(byStored).forEach(push); // any other category
     return out;
   };
-  return [...traverse(cards.filter((c) => !c.archived)),
-    ...traverse(cards.filter((c) => c.archived))];
+  return traverse(cards.filter((c) => !c.archived));
 }
 function relativeUpdateLabel(info) {
   if (!info?.lastUpdateAt || info.lastUpdateDays == null) return t('attention.updatedNever');
@@ -1772,14 +1851,14 @@ function isUnattached(card) {
 }
 function linkedChips(cards, kind) {
   if (!cards.length) return `<span class="muted">${esc(t('hierarchy.none'))}</span>`;
-  return cards.map((c) => `<button class="role-chip small" data-type-act="goto"
-    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks">${esc(displayText(c).fields.title)}${c.archived ? ' · ' + esc(t('deck.archived')) : ''}</button>`).join(' ');
+  return cards.filter((c) => !c.archived).map((c) => `<button class="role-chip small" data-type-act="goto"
+    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks">${esc(displayText(c).fields.title)}</button>`).join(' ');
 }
 function typeCardLinks(card) {
   const kind = categoryKind(card);
   if (kind === 'purpose') {
     const roles = (card.links.roleIds || []).map(cardById).filter(Boolean);
-    const games = state.cards.filter((c) => isGameCard(c) && c.links.purposeIds.includes(card.id));
+    const games = state.cards.filter((c) => !c.archived && isGameCard(c) && c.links.purposeIds.includes(card.id));
     return `<p class="type-links"><strong>${esc(t('rpg.linkedRoles'))}:</strong> ${linkedChips(roles, 'role')}<br>
       <strong>${esc(t('rpg.linkedGames'))}:</strong> ${linkedChips(games, 'game')}</p>`;
   }
@@ -1800,12 +1879,12 @@ function detailLinkOptions(card) {
         <input type="checkbox" data-detail-link="${linkKind}" data-card-id="${esc(card.id)}"
           value="${esc(c.id)}" ${checkedIds.includes(c.id) ? 'checked' : ''}
           ${disabledIds.has(c.id) ? 'disabled' : ''}>
-        <span>${esc(displayText(c).fields.title)}${c.archived ? ' · ' + esc(t('deck.archived')) : ''}</span>
+        <span>${esc(displayText(c).fields.title)}</span>
       </label>`).join('') || `<span class="muted">${esc(t('hierarchy.none'))}</span>`}</div>
       ${fullNote ? `<p class="muted small">${esc(fullNote)}</p>` : ''}
     </fieldset>`;
   if (kind === 'role') {
-    const purposes = state.cards.filter(isPurposeCard);
+    const purposes = state.cards.filter((c) => !c.archived && isPurposeCard(c));
     const checked = purposes.filter((c) => c.links.roleIds.includes(card.id)).map((c) => c.id);
     const disabled = new Set(checked.length >= MAX_PURPOSES_PER_ROLE
       ? purposes.filter((c) => !checked.includes(c.id)).map((c) => c.id) : []);
@@ -1813,8 +1892,8 @@ function detailLinkOptions(card) {
       checked.length >= MAX_PURPOSES_PER_ROLE ? limitMessage('purposeFull') : '');
   }
   if (kind === 'purpose') {
-    const roles = state.cards.filter(isRoleCard);
-    const games = state.cards.filter(isGameCard);
+    const roles = state.cards.filter((c) => !c.archived && isRoleCard(c));
+    const games = state.cards.filter((c) => !c.archived && isGameCard(c));
     const checkedGames = games.filter((c) => c.links.purposeIds.includes(card.id)).map((c) => c.id);
     const disabledGames = new Set(checkedGames.length >= MAX_GAMES_PER_PURPOSE
       ? games.filter((c) => !checkedGames.includes(c.id)).map((c) => c.id) : []);
@@ -1823,7 +1902,7 @@ function detailLinkOptions(card) {
         checkedGames.length >= MAX_GAMES_PER_PURPOSE ? limitMessage('gameFull') : '');
   }
   if (kind === 'game') {
-    const purposes = state.cards.filter(isPurposeCard);
+    const purposes = state.cards.filter((c) => !c.archived && isPurposeCard(c));
     const disabled = new Set(purposes.filter((c) =>
       !card.links.purposeIds.includes(c.id) &&
       gameCountForPurpose(c.id) >= MAX_GAMES_PER_PURPOSE).map((c) => c.id));
@@ -1962,6 +2041,7 @@ function cardDetailHtml(card) {
         ? `<button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(card.id)}">${esc(t('deck.restore'))}</button>`
         : `<button data-tip="tip.fieldOpenToday" data-type-act="open" data-id="${esc(card.id)}">${esc(t('roles.openToday'))}</button>
            <button data-tip="tip.fieldArchive" data-type-act="archive" data-id="${esc(card.id)}">${esc(t('deck.archive'))}</button>`}
+      ${copyCardButtonHtml(card)}
       <button data-tip="tip.fieldCloseDetail" data-type-act="close-detail" data-id="${esc(card.id)}">${esc(t('edit.close'))}</button>
     </div>
     ${journalHtml(card)}
@@ -1974,18 +2054,14 @@ function renderTypeCards(kind) {
   const all = state.cards.filter((c) => categoryKind(c) === kind);
   const live = all.filter((c) => !c.archived)
     .map((card) => attentionInfo(card, new Date(), memo)).sort(compareAttention);
-  const archived = all.filter((c) => c.archived)
-    .map((card) => attentionInfo(card, new Date(), memo))
-    .sort((a, b) => displayText(a.card).fields.title
-      .localeCompare(displayText(b.card).fields.title, localeCode));
-  const items = [...live, ...archived];
+  const items = live;
   const detailCard = cardById(kind === 'purpose' ? selectedPurposeId : selectedGameId);
   const detailEl = $(kind + '-detail');
-  if (detailEl) detailEl.innerHTML = detailCard && categoryKind(detailCard) === kind
-    ? cardDetailHtml(detailCard) : '';
+  if (detailEl) detailEl.innerHTML = detailCard && !detailCard.archived &&
+    categoryKind(detailCard) === kind ? cardDetailHtml(detailCard) : '';
   const rotation = rotationInfo();
   $(kind + '-summary').textContent = items.length
-    ? t('rpg.typeSummary', { live: live.length, archived: archived.length,
+    ? t('rpg.typeSummary', { live: live.length,
         waiting: rotation.waiting, cooling: rotation.cooling }) : '';
   $(kind + '-empty').hidden = items.length > 0;
   list.innerHTML = items.map((info, i) => {
@@ -2027,7 +2103,6 @@ function renderTypeCards(kind) {
         <button class="attention-title" data-type-act="detail" data-id="${esc(card.id)}"
           data-tip="tip.attentionOpen">${esc(f.title)}${journalBadge(card)}</button>
         <span class="badge">${esc(attentionKindLabel(info.kind))}</span>
-        ${card.archived ? `<span class="badge archived">${esc(t('deck.archived'))}</span>` : ''}
         ${isUnattached(card) && !card.archived ? `<span class="badge">${esc(t('deck.unattached'))}</span>` : ''}
         ${kind === 'game' && !card.archived
           ? `<span class="badge attention-flag">${esc(t(info.cooling ? 'attention.cooling' : 'attention.waiting'))}</span>` : ''}
@@ -2046,6 +2121,7 @@ function renderTypeCards(kind) {
         </p>
         ${latestJournalHtml(card)}
       </div>
+      ${copyCardButtonHtml(card)}
       <div class="attention-score" aria-label="${esc(t('attention.scoreLabel', {
           score: fmtAttention(info.score) }))}">${esc(fmtAttention(info.score))}</div>
       ${selfRateRow}
@@ -2055,20 +2131,32 @@ function renderTypeCards(kind) {
 const renderPurposeCards = () => renderTypeCards('purpose');
 const renderGameCards = () => renderTypeCards('game');
 function renderDeck() { renderPurposeCards(); renderGameCards(); }
-function renderArchivedRoles() {
-  const el = $('archived-roles');
+function renderArchivedSettings() {
+  const el = $('archived-cards');
+  const detailEl = $('archived-detail');
   if (!el || !state) return;
-  const archived = state.cards.filter((c) => c.archived && isRoleCard(c));
-  const other = state.cards.filter((c) => categoryKind(c) === 'other');
+  const archived = state.cards.filter((c) => c.archived);
+  const other = state.cards.filter((c) => !c.archived && categoryKind(c) === 'other');
+  const groups = [
+    ['role', archived.filter(isRoleCard)], ['purpose', archived.filter(isPurposeCard)],
+    ['game', archived.filter(isGameCard)],
+    ['other', [...archived.filter((c) => categoryKind(c) === 'other'), ...other]],
+  ];
   const row = (c) => `<li class="hierarchy-row" data-card-row="${esc(c.id)}">
     <button class="hierarchy-main" data-tip="tip.attentionOpen" data-type-act="detail" data-id="${esc(c.id)}">
       <span class="hierarchy-title">${esc(displayText(c).fields.title)}${journalBadge(c)}</span>
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(c))}">${esc(cardUpdateMeta(c))}</span></button>
-    ${c.archived ? `<div class="row wrap"><button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button></div>` : ''}</li>`;
-  el.innerHTML = (archived.length
-      ? `<h4>${esc(t('rpg.archivedRoles'))}</h4><ol class="hierarchy-list">${archived.map(row).join('')}</ol>` : '') +
-    (other.length
-      ? `<h4>${esc(t('rpg.otherCards'))}</h4><ol class="hierarchy-list">${other.map(row).join('')}</ol>` : '');
+    ${copyCardButtonHtml(c)}
+    ${c.archived ? `<button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button>` : ''}</li>`;
+  el.innerHTML = groups.some(([, cards]) => cards.length)
+    ? groups.filter(([, cards]) => cards.length).map(([kind, cards]) =>
+      `<h4>${esc(kind === 'other' ? t('rpg.otherCards') : t('nav.' + kind))}</h4>
+       <ol class="hierarchy-list archived-card-list">${cards.map(row).join('')}</ol>`).join('')
+    : `<p class="muted">${esc(t('settings.archivedEmpty'))}</p>`;
+  const detailCard = cardById(selectedArchivedId);
+  if (detailEl) detailEl.innerHTML = detailCard &&
+    (detailCard.archived || categoryKind(detailCard) === 'other')
+    ? cardDetailHtml(detailCard) : '';
 }
 /* ---------- hierarchy: Role -> Purpose -> Game ----------
    Explicit links live on the child card: a Purpose card carries
@@ -2174,7 +2262,7 @@ function pruneLinks(cards) {
    Archived cards do not count toward limits and are hidden from
    sessions and hierarchy (they stay visible in their card-type view, restorable).
    Existing over-limit data is never deleted: it is flagged, additions
-   that would grow it further are blocked, detach/delete/archive stay
+   that would grow it further are blocked, detach/archive stay
    available until it is back within the limit. */
 function childrenOf(card, cards = state?.cards || []) {
   const kind = categoryKind(card);
@@ -2312,8 +2400,8 @@ function pickerAddNewDisabled() {
 function pickerOptions(query = '') {
   const cfg = PICKER_CONFIG[pickerContext.relation];
   const q = query.trim().toLowerCase();
-  const rank = (c) => c.archived ? 2 : pickerLinked(c) ? 1 : 0;
-  return state.cards.filter((c) => categoryKind(c) === cfg.target)
+  const rank = (c) => pickerLinked(c) ? 1 : 0;
+  return state.cards.filter((c) => !c.archived && categoryKind(c) === cfg.target)
     .filter((c) => {
       if (!q) return true;
       const f = displayText(c).fields;
@@ -2336,8 +2424,7 @@ function renderPickerList() {
     const f = displayText(c).fields;
     const linked = pickerLinked(c);
     const disabled = pickerOptionDisabled(c);
-    const stateLabel = c.archived ? t('deck.archived')
-      : linked ? t('picker.linked')
+    const stateLabel = linked ? t('picker.linked')
       : disabled ? t('picker.full') : t('hierarchy.attach');
     return `<button type="button" class="picker-option" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}"
       ${disabled ? 'disabled' : ''}>
@@ -2438,35 +2525,21 @@ function latestJournalHtml(card) {
   const latest = latestJournal(card);
   if (!latest) return '';
   const text = journalText(latest).text;
-  return `<p class="journal-latest"><span class="muted">${esc(t('journal.latest'))} · ${esc(relativeUpdateLabel({ lastUpdateAt: latest.createdAt, lastUpdateDays: Math.max(0, Math.floor((Date.now() - new Date(latest.createdAt)) / 86400000)) }))}</span><br>${esc(text.length > 140 ? text.slice(0, 140) + '…' : text)}</p>`;
+  return `<div class="journal-latest"><p>${esc(text.length > 140 ? text.slice(0, 140) + '…' : text)}</p><span class="muted">${esc(t('journal.latest'))} · ${esc(relativeUpdateLabel({ lastUpdateAt: latest.createdAt, lastUpdateDays: Math.max(0, Math.floor((Date.now() - new Date(latest.createdAt)) / 86400000)) }))}</span></div>`;
 }
 function journalEntryHtml(card, entry) {
   const disp = journalText(entry);
-  if (journalEditingId === entry.id) {
-    return `<li class="journal-entry editing">
-      <form class="journal-edit-form" data-card-id="${esc(card.id)}" data-entry-id="${esc(entry.id)}">
-        <label data-tip="tip.fieldJournal"><span>${esc(t('journal.entryText'))}</span>
-          <textarea name="text" rows="3" maxlength="2000" required>${esc(disp.text)}</textarea></label>
-        <p class="muted small">${esc(t('journal.editLang'))}</p>
-        <div class="row">
-          <button type="button" data-journal-act="cancel-edit">${esc(t('common.cancel'))}</button>
-          <button type="submit" class="primary">${esc(t('common.save'))}</button>
-        </div>
-      </form></li>`;
-  }
   return `<li class="journal-entry">
-    <div class="row between wrap">
-      <time datetime="${esc(entry.createdAt)}">${esc(journalDate(entry.createdAt))}</time>
-      <span class="journal-meta">${entry.kind === 'daily-self-rating'
-        ? esc(t('journal.dailyEntry')) + ' · ' : ''}${Number.isFinite(entry.selfRating)
-        ? esc(t('journal.selfRatingValue', { rating: formatRatingValue(entry.selfRating, false) })) + ' ' : ''}</span>
-    </div>
     <p class="journal-text">${esc(disp.text)}</p>
-
-    <div class="row">
-      <button data-journal-act="edit" data-card-id="${esc(card.id)}" data-entry-id="${esc(entry.id)}">${esc(t('journal.edit'))}</button>
-      <button data-journal-act="delete" data-card-id="${esc(card.id)}" data-entry-id="${esc(entry.id)}" class="danger">${esc(t('journal.delete'))}</button>
-    </div></li>`;
+    <div class="journal-when">
+      <time datetime="${esc(entry.createdAt)}">${esc(journalDate(entry.createdAt))}</time>
+      ${entry.kind === 'daily-self-rating' || Number.isFinite(entry.selfRating)
+        ? `<span class="journal-meta">${entry.kind === 'daily-self-rating'
+          ? esc(t('journal.dailyEntry')) : ''}${Number.isFinite(entry.selfRating)
+          ? (entry.kind === 'daily-self-rating' ? ' · ' : '') +
+            esc(t('journal.selfRatingValue', { rating: formatRatingValue(entry.selfRating, false) })) : ''}</span>` : ''}
+    </div>
+  </li>`;
 }
 function journalHtml(card, { search = true, form = true } = {}) {
   if (!card) return '';
@@ -2531,6 +2604,7 @@ function hierarchyRow(card, act, extra = '') {
       ${f.front ? `<span class="hierarchy-front">${esc(f.front)}</span>` : ''}
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span>
     </button>
+    ${copyCardButtonHtml(card)}
     ${latestJournalHtml(card)}
   </li>`;
 }
@@ -2572,6 +2646,7 @@ function renderHierarchy(roles) {
     <div class="row wrap">
       <button data-tip="tip.fieldOpenToday" data-hier-act="open" data-id="${esc(role.id)}">${esc(t('roles.openToday'))}</button>
       <button data-tip="tip.fieldAddPurpose" data-hier-act="add-purpose" data-id="${esc(role.id)}" class="primary">${esc(t('hierarchy.addPurpose'))}</button>
+      ${copyCardButtonHtml(role)}
     </div>${cardDetailFieldsHtml(role)}`;
   if (!purpose) {
     html += `<h4>${esc(t('hierarchy.purposesOf', { title: rf.title }))}</h4>`;
@@ -2656,7 +2731,7 @@ function renderRpg() {
   addRoleBtn.disabled = roles.length >= MAX_ROLES;
   addRoleBtn.title = roles.length >= MAX_ROLES ? limitMessage('roleFull') : t('tip.addRole');
   renderHierarchy(roles);
-  renderArchivedRoles();
+  renderArchivedSettings();
   renderPurposeCards();
   renderGameCards();
 }
@@ -2720,6 +2795,8 @@ function recentSelfRatings(cardId) {
     const record = day?.selfRatings?.[cardId];
     if (record && Number.isFinite(record.rating)) {
       byDate.set(date, { date, rating: record.rating, ageDays: dateKeyAgeDays(date) });
+    } else if (record && record.rating === null) {
+      byDate.delete(date); // cleared rating; journal history stays append-only
     }
   }
   const all = [...byDate.values()];
@@ -3114,7 +3191,6 @@ function openEditor(card, preset) {
   renderLinkEditor('f', card, f.category, preset);
   $('dialog-journal').innerHTML = card ? journalHtml(card)
     : `<p class="muted small">${esc(t('journal.afterSave'))}</p>`;
-  $('btn-delete-card').hidden = !card;
   $('card-dialog').showModal();
   $('f-title').focus();
 }
@@ -3170,21 +3246,6 @@ async function submitCard(ev) {
   renderDeck(); renderRoles(); renderToday();
   focusNextWaiting(scrollState, kind === 'game' ? 'game' : 'purpose');
 }
-async function deleteCard() {
-  const id = $('f-id').value;
-  if (!id || !confirm(t('deck.confirmDelete'))) return;
-  state.cards = state.cards.filter((c) => c.id !== id);
-  pruneLinks(state.cards);
-  if (selectedRoleId === id) selectedRoleId = null;
-  if (selectedPurposeId === id) selectedPurposeId = null;
-  if (selectedGameId === id) selectedGameId = null;
-  sortedCards().forEach((c, i) => { c.order = i; });
-  await save();
-  $('card-dialog').close();
-  toast(t('toast.deleted'));
-  renderDeck(); renderRoles(); renderToday();
-}
-
 /* ---------- print ---------- */
 const LAYOUTS = { wallet: { perPage: 8, cols: 2 }, notebook: { perPage: 4, cols: 2 }, a6: { perPage: 4, cols: 2 } };
 function printCards() {
@@ -3416,7 +3477,8 @@ function wireTooltips() {
     if (!el) return;
     showTooltip(el);
     clearTimeout(tipHideTimer);
-    tipHideTimer = setTimeout(hideTooltip, 2800);
+    tipHideTimer = setTimeout(hideTooltip,
+      Math.min(12000, Math.max(5000, ($('tooltip').textContent || '').length * 45)));
   }, { passive: true });
   window.addEventListener('scroll', hideTooltip, { passive: true, capture: true });
   window.addEventListener('resize', () => { hideTooltip(); if (guide) positionGuide(); });
@@ -3647,6 +3709,8 @@ function wire() {
   }, { passive: true });
 
   const typeCardClick = async (e) => {
+    const copyBtn = e.target.closest('button[data-copy-card]');
+    if (copyBtn) { copyCardMarkdown(cardById(copyBtn.dataset.copyCard)); return; }
     const rateBtn = e.target.closest('button[data-attention-self-rate]');
     if (rateBtn) {
       const rateCard = cardById(rateBtn.dataset.attentionSelfRate);
@@ -3659,6 +3723,9 @@ function wire() {
       if (row && !e.target.closest('button,input,textarea,select,a,label,summary')) {
         const rowCard = cardById(row.dataset.cardRow);
         if (rowCard) {
+          if (rowCard.archived || categoryKind(rowCard) === 'other') {
+            selectedArchivedId = rowCard.id; renderArchivedSettings(); return;
+          }
           if (isPurposeCard(rowCard)) selectedPurposeId = rowCard.id;
           if (isGameCard(rowCard)) selectedGameId = rowCard.id;
           if (isRoleCard(rowCard)) { gotoCard(rowCard); return; }
@@ -3674,6 +3741,11 @@ function wire() {
     const act = btn.dataset.typeAct;
     if (act === 'goto') gotoCard(card);
     else if (act === 'detail') {
+      if (card.archived || categoryKind(card) === 'other') {
+        selectedArchivedId = card.id; renderArchivedSettings();
+        document.querySelector(`[data-card-detail="${CSS.escape(card.id)}"]`)
+          ?.scrollIntoView({ block: 'start' }); return;
+      }
       if (isPurposeCard(card)) selectedPurposeId = card.id;
       else if (isGameCard(card)) selectedGameId = card.id;
       else { openEditor(card); return; }
@@ -3682,6 +3754,7 @@ function wire() {
         ?.scrollIntoView({ block: 'start' });
     } else if (act === 'close-detail') {
       await flushDetailDraft(card.id);
+      if (selectedArchivedId === card.id) selectedArchivedId = null;
       if (isPurposeCard(card)) selectedPurposeId = null;
       if (isGameCard(card)) selectedGameId = null;
       renderRpg();
@@ -3691,12 +3764,12 @@ function wire() {
         toast(limitMessage('roleFull')); return;
       }
       card.archived = act === 'archive'; touchCard(card);
-      await save(); renderRpg(); renderToday();
+      await save(); renderRpg(); renderToday(); renderArchivedSettings();
     }
   };
   $('rpg-purpose-panel').addEventListener('click', typeCardClick);
   $('rpg-game-panel').addEventListener('click', typeCardClick);
-  $('archived-roles').addEventListener('click', typeCardClick);
+  $('settings-archived').addEventListener('click', typeCardClick);
   $('btn-add-purpose').addEventListener('click', () => openPicker('standalone-purpose'));
   $('btn-add-game').addEventListener('click', () => openPicker('standalone-game'));
   $('btn-picker-add-new').addEventListener('click', pickerAddNew);
@@ -3707,6 +3780,10 @@ function wire() {
     if (btn && !btn.disabled) pickerChoose(btn.dataset.pickerOption);
   });
   document.addEventListener('click', (e) => {
+    const copyBtn = e.target.closest?.('button[data-copy-card]');
+    if (copyBtn && !e.target.closest('#rpg-purpose-panel,#rpg-game-panel,#settings-archived')) {
+      copyCardMarkdown(cardById(copyBtn.dataset.copyCard)); return;
+    }
     const btn = e.target.closest?.('[data-open-picker]');
     if (btn) openPicker(btn.dataset.openPicker, btn.dataset.parentId);
   });
@@ -3839,53 +3916,21 @@ function wire() {
     await save(); renderRpg(); renderToday();
     focusNextWaiting(scrollState, isGameCard(card) ? 'game' : 'purpose');
   });
-  /* Journal: add / edit / delete / search, wherever the form appears. */
+  /* Journal is append-only: add new entries and search; existing
+     entries are read-only and are never edited or deleted. */
   document.addEventListener('submit', async (e) => {
     const addForm = e.target.closest?.('.journal-form');
-    const editForm = e.target.closest?.('.journal-edit-form');
-    if (!addForm && !editForm) return;
+    if (!addForm) return;
     e.preventDefault();
-    const form = addForm || editForm;
-    const card = cardById(form.dataset.cardId);
+    const card = cardById(addForm.dataset.cardId);
     if (!card) return;
-    const data = new FormData(form);
-    const text = String(data.get('text') || '').trim();
+    const text = String(new FormData(addForm).get('text') || '').trim();
     if (!text) return;
-    if (addForm) {
-      await addJournalEntry(card, text);
-      toast(t('journal.added'));
-          } else {
-      const entry = (card.journal || []).find((x) => x.id === form.dataset.entryId);
-      if (!entry) return;
-      entry.texts[entry.sourceLocale] = { text: text.slice(0, 2000),
-        origin: 'original', stale: entry.texts[entry.sourceLocale]?.stale === true,
-        updatedAt: new Date().toISOString() };
-      entry.updatedAt = new Date().toISOString();
-      touchCard(card, entry.updatedAt);
-      journalEditingId = null;
-      await save();
-      toast(t('toast.saved'));
-    }
+    await addJournalEntry(card, text);
+    toast(t('journal.added'));
     const scrollState = captureScrollState();
     rerenderJournalHosts();
     restoreScrollState(scrollState);
-  });
-  document.addEventListener('click', async (e) => {
-    const btn = e.target.closest?.('button[data-journal-act]');
-    if (!btn) return;
-    const act = btn.dataset.journalAct;
-    if (act === 'cancel-edit') { journalEditingId = null; rerenderJournalHosts(); return; }
-    const card = cardById(btn.dataset.cardId);
-    if (!card) return;
-    if (act === 'edit') { journalEditingId = btn.dataset.entryId; rerenderJournalHosts(); }
-    else if (act === 'delete') {
-      if (!confirm(t('journal.confirmDelete'))) return;
-      card.journal = (card.journal || []).filter((x) => x.id !== btn.dataset.entryId);
-      touchCard(card);
-      await save();
-      toast(t('journal.deleted'));
-      rerenderJournalHosts();
-    }
   });
   document.addEventListener('input', (e) => {
     const input = e.target.closest?.('.journal-search');
@@ -3904,7 +3949,6 @@ function wire() {
   $('f-category').addEventListener('input', updateWhyEditorVisibility);
   $('ie-category').addEventListener('input', updateWhyEditorVisibility);
   $('btn-cancel-card').addEventListener('click', () => $('card-dialog').close());
-  $('btn-delete-card').addEventListener('click', deleteCard);
 
   for (const id of ['print-layout', 'print-scope', 'print-sides']) {
     $(id).addEventListener('change', renderPrintSummary);
