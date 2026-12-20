@@ -52,16 +52,16 @@ const driver=`
   if (ids.slice(-3).join(',')!=='arch-r,arch-p,arch-g') throw new Error('archived not last '+ids);
   // Stored order preserved (only a sibling tie-break: g2 order 0 before g1 order 5).
   if (cardById('g2').order!==0 || cardById('r1').order!==4) throw new Error('stored order changed');
-  // Rendered rows: Open/Restore + Edit, no arrows / up / down actions.
+  // Rendered rows: click card for detail; no View/Edit/Journal buttons,
+  // no arrows / up / down actions.
   renderDeck();
   const listHtml=document.getElementById('purpose-list').innerHTML+document.getElementById('game-list').innerHTML;
   if (/data-act="(up|down)"/.test(listHtml) || listHtml.includes('↑') || listHtml.includes('↓'))
     throw new Error('move arrows still rendered');
-  const edits=(listHtml.match(/data-type-act="edit"/g)||[]).length;
-  const typeCards=cards.filter(c=>['Purpose','Game'].includes(c.category)).length;
-  if (edits!==typeCards) throw new Error('edit buttons '+edits+' != '+typeCards);
-  if (!listHtml.includes('data-type-act="restore"') || !listHtml.includes('data-type-act="open"'))
-    throw new Error('restore/open actions missing');
+  if (/data-type-act="(edit|journal|open|restore|archive)"/.test(listHtml))
+    throw new Error('row action buttons still rendered');
+  if (!listHtml.includes('data-type-act="detail"'))
+    throw new Error('click-to-detail missing');
   // Legacy settings migrate: manual role sort -> attention,
   // deck session order -> hierarchy (settings + resumed session).
   const legacy=normalizeState({cards, onboarded:true,

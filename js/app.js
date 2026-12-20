@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.12.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.14.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.12.0';
+const APP_VERSION = '3.14.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -804,10 +804,8 @@ function renderCardFace(card) {
   const fields = isEditingThis ? editing.draft : displayText(card).fields;
   $('card-category').textContent = fields.category || '';
   const structureEl = $('card-structure');
-  const structure = structureText(card);
-  structureEl.textContent = structure;
-  structureEl.hidden = !structure;
-  structureEl.classList.toggle('over-limit', isOverLimit(card));
+  structureEl.textContent = '';
+  structureEl.hidden = true;
   $('card-title').textContent = fields.title;
   const isPurpose = categoryKind({ category: fields.category, texts: {} }) === 'purpose';
   $('card-why-wrap').hidden = !isPurpose;
@@ -1650,17 +1648,22 @@ function deckHierarchyCards(cards = state.cards) {
   return [...traverse(cards.filter((c) => !c.archived)),
     ...traverse(cards.filter((c) => c.archived))];
 }
+function relativeUpdateLabel(info) {
+  if (!info?.lastUpdateAt || info.lastUpdateDays == null) return t('attention.updatedNever');
+  if (info.lastUpdateDays === 0) return t('attention.updatedToday');
+  if (info.lastUpdateDays === 1) return t('attention.updatedYesterday');
+  return t('attention.updatedDaysAgo', { days: info.lastUpdateDays });
+}
+function cardUpdateTitle(card) {
+  const info = attentionInfo(card);
+  return info.lastUpdateAt ? fmtDateTime(info.lastUpdateAt) : '';
+}
 function cardUpdateMeta(card) {
   const info = attentionInfo(card);
-  const updated = info.lastUpdateAt
-    ? t('attention.lastUpdated', { date: fmtDateTime(info.lastUpdateAt) })
-    : t('attention.neverUpdated');
   const rotation = categoryKind(card) === 'game' && !card.archived
-    ? ' · ' + (info.cooling
-      ? t('attention.coolingUntil', { date: fmtDateTime(info.lastUpdateAt), next: info.nextEligibleKey })
-      : t('attention.waiting'))
+    ? ' · ' + t(info.cooling ? 'attention.cooling' : 'attention.waiting')
     : '';
-  return updated + rotation;
+  return relativeUpdateLabel(info) + rotation;
 }
 function isUnattached(card) {
   return (isPurposeCard(card) && !card.links.roleIds.length) ||
@@ -1685,6 +1688,82 @@ function typeCardLinks(card) {
   }
   return '';
 }
+
+function detailLinkOptions(card) {
+  const kind = categoryKind(card);
+  const group = (label, cards, linkKind, checkedIds, disabledIds = new Set(), fullNote = '') => `
+    <fieldset class="link-editor detail-links"><legend>${esc(label)}</legend>
+      <div class="link-list">${cards.map((c) => `<label class="link-option">
+        <input type="checkbox" data-detail-link="${linkKind}" data-card-id="${esc(card.id)}"
+          value="${esc(c.id)}" ${checkedIds.includes(c.id) ? 'checked' : ''}
+          ${disabledIds.has(c.id) ? 'disabled' : ''}>
+        <span>${esc(displayText(c).fields.title)}${c.archived ? ' · ' + esc(t('deck.archived')) : ''}</span>
+      </label>`).join('') || `<span class="muted">${esc(t('hierarchy.none'))}</span>`}</div>
+      ${fullNote ? `<p class="muted small">${esc(fullNote)}</p>` : ''}
+    </fieldset>`;
+  if (kind === 'role') {
+    const purposes = state.cards.filter(isPurposeCard);
+    const checked = purposes.filter((c) => c.links.roleIds.includes(card.id)).map((c) => c.id);
+    const disabled = new Set(checked.length >= MAX_PURPOSES_PER_ROLE
+      ? purposes.filter((c) => !checked.includes(c.id)).map((c) => c.id) : []);
+    return group(t('hierarchy.linkPurposesToRole'), purposes, 'role-purpose', checked, disabled,
+      checked.length >= MAX_PURPOSES_PER_ROLE ? limitMessage('purposeFull') : '');
+  }
+  if (kind === 'purpose') {
+    const roles = state.cards.filter(isRoleCard);
+    const games = state.cards.filter(isGameCard);
+    const checkedGames = games.filter((c) => c.links.purposeIds.includes(card.id)).map((c) => c.id);
+    const disabledGames = new Set(checkedGames.length >= MAX_GAMES_PER_PURPOSE
+      ? games.filter((c) => !checkedGames.includes(c.id)).map((c) => c.id) : []);
+    return group(t('hierarchy.linkRoles'), roles, 'purpose-role', card.links.roleIds || []) +
+      group(t('hierarchy.linkGamesToPurpose'), games, 'purpose-game', checkedGames, disabledGames,
+        checkedGames.length >= MAX_GAMES_PER_PURPOSE ? limitMessage('gameFull') : '');
+  }
+  if (kind === 'game') {
+    const purposes = state.cards.filter(isPurposeCard);
+    const disabled = new Set(purposes.filter((c) =>
+      !card.links.purposeIds.includes(c.id) &&
+      gameCountForPurpose(c.id) >= MAX_GAMES_PER_PURPOSE).map((c) => c.id));
+    return group(t('hierarchy.linkPurposes'), purposes, 'game-purpose',
+      card.links.purposeIds || [], disabled,
+      disabled.size ? limitMessage('gameFull') : '');
+  }
+  return '';
+}
+function cardDetailFieldsHtml(card) {
+  const f = displayText(card).fields;
+  const kind = categoryKind(card);
+  const field = (name, label, value, rows = 2) => `<label><span>${esc(label)}</span>
+    <textarea rows="${rows}" data-detail-card="${esc(card.id)}" data-detail-field="${name}">${esc(value || '')}</textarea></label>`;
+  return `<div class="card-detail-fields">
+    <label><span>${esc(t('card.title'))}</span>
+      <input data-detail-card="${esc(card.id)}" data-detail-field="title" value="${esc(f.title)}"></label>
+    ${kind === 'purpose' ? field('whyMatters', t('card.whyMatters'), f.whyMatters) : ''}
+    ${field('front', t('card.front'), f.front)}
+    ${field('back', t('card.backText'), f.back)}
+    ${field('obstacle', t('card.obstacle'), f.obstacle, 1)}
+    ${field('ifThen', t('card.ifThen'), f.ifThen, 1)}
+  </div>
+  <details class="card-detail-links"><summary>${esc(t('hierarchy.linkHint'))}</summary>
+    ${detailLinkOptions(card)}</details>`;
+}
+function cardDetailHtml(card) {
+  if (!card) return '';
+  const f = displayText(card).fields;
+  return `<section class="panel card-detail" data-card-detail="${esc(card.id)}">
+    <div class="row between wrap"><h3>${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}</h3>
+      <span class="muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span></div>
+    ${cardDetailFieldsHtml(card)}
+    <div class="row wrap card-detail-actions">
+      ${card.archived
+        ? `<button data-type-act="restore" data-id="${esc(card.id)}">${esc(t('deck.restore'))}</button>`
+        : `<button data-type-act="open" data-id="${esc(card.id)}">${esc(t('roles.openToday'))}</button>
+           <button data-type-act="archive" data-id="${esc(card.id)}">${esc(t('deck.archive'))}</button>`}
+      <button data-type-act="close-detail" data-id="${esc(card.id)}">${esc(t('common.cancel'))}</button>
+    </div>
+    ${journalHtml(card)}
+  </section>`;
+}
 function renderTypeCards(kind) {
   const list = $(kind + '-list');
   if (!state || !list) return;
@@ -1697,6 +1776,10 @@ function renderTypeCards(kind) {
     .sort((a, b) => displayText(a.card).fields.title
       .localeCompare(displayText(b.card).fields.title, localeCode));
   const items = [...live, ...archived];
+  const detailCard = cardById(kind === 'purpose' ? selectedPurposeId : selectedGameId);
+  const detailEl = $(kind + '-detail');
+  if (detailEl) detailEl.innerHTML = detailCard && categoryKind(detailCard) === kind
+    ? cardDetailHtml(detailCard) : '';
   const rotation = rotationInfo();
   $(kind + '-summary').textContent = items.length
     ? t('rpg.typeSummary', { live: live.length, archived: archived.length,
@@ -1712,19 +1795,16 @@ function renderTypeCards(kind) {
       (info.journalInclChildren ? ' · ' + t('attention.journalInclChildren') : '');
     const selfLabel = info.selfAverage == null
       ? (info.latestSelf
-          ? t('attention.selfStale', { date: info.latestSelf.date })
+          ? t('attention.selfStale')
           : t('attention.selfNone'))
       : info.selfDerived
         ? t('attention.selfDerived', { average: fmtAttention(info.selfAverage),
             count: info.selfChildCount })
         : t('attention.selfAverage', { average: fmtAttention(info.selfAverage),
             count: info.selfCount });
-    const updateLabel = !info.lastUpdateKey
-      ? t('attention.neverUpdated')
-      : info.cooling
-        ? t('attention.coolingUntil', { date: fmtDateTime(info.lastUpdateAt),
-            next: info.nextEligibleKey })
-        : t('attention.lastUpdated', { date: fmtDateTime(info.lastUpdateAt) });
+    const updateLabel = relativeUpdateLabel(info) +
+      (kind === 'game' && !card.archived
+        ? ' · ' + t(info.cooling ? 'attention.cooling' : 'attention.waiting') : '');
     const todayRating = selfRatingRecord(card.id)?.rating;
     const selfRateRow = kind === 'game' && !card.archived ? `
       <div class="attention-self-rate" role="group"
@@ -1738,11 +1818,10 @@ function renderTypeCards(kind) {
       </div>` : '';
     const selected = (kind === 'purpose' && selectedPurposeId === card.id) ||
       (kind === 'game' && selectedGameId === card.id);
-    const journalOpen = attentionJournalId === card.id;
     return `<li class="attention-item type-card${selected ? ' top' : ''}" data-card-row="${esc(card.id)}">
       <div class="attention-rank" aria-hidden="true">${i + 1}</div>
       <div class="attention-main">
-        <button class="attention-title" data-type-act="open" data-id="${esc(card.id)}"
+        <button class="attention-title" data-type-act="detail" data-id="${esc(card.id)}"
           data-tip="tip.attentionOpen">${esc(f.title)}${journalBadge(card)}</button>
         <span class="badge">${esc(attentionKindLabel(info.kind))}</span>
         ${card.archived ? `<span class="badge archived">${esc(t('deck.archived'))}</span>` : ''}
@@ -1750,7 +1829,6 @@ function renderTypeCards(kind) {
         ${kind === 'game' && !card.archived
           ? `<span class="badge attention-flag">${esc(t(info.cooling ? 'attention.cooling' : 'attention.waiting'))}</span>` : ''}
         ${overLimitBadge(card)}
-        ${structureText(card) ? `<span class="muted small"> ${esc(structureText(card))}</span>` : ''}
         ${kind === 'purpose'
           ? (f.whyMatters
               ? `<p class="why-matters"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>`
@@ -1761,23 +1839,13 @@ function renderTypeCards(kind) {
         <p class="attention-breakdown">
           <span>${esc(selfLabel)}</span>
           <span>${esc(journalLabel)}</span>
-          <span>${esc(updateLabel)}</span>
+          <span title="${esc(info.lastUpdateAt ? fmtDateTime(info.lastUpdateAt) : '')}">${esc(updateLabel)}</span>
         </p>
         ${latestJournalHtml(card)}
       </div>
       <div class="attention-score" aria-label="${esc(t('attention.scoreLabel', {
           score: fmtAttention(info.score) }))}">${esc(fmtAttention(info.score))}</div>
-      <div class="attention-actions">
-        ${card.archived
-          ? `<button data-type-act="restore" data-id="${esc(card.id)}">${esc(t('deck.restore'))}</button>`
-          : `<button data-type-act="open" data-id="${esc(card.id)}">${esc(t('roles.openToday'))}</button>
-             <button data-type-act="archive" data-id="${esc(card.id)}">${esc(t('deck.archive'))}</button>`}
-        <button data-type-act="edit" data-id="${esc(card.id)}">${esc(t('deck.editBtn'))}</button>
-        <button data-type-act="journal" data-id="${esc(card.id)}"
-          aria-expanded="${journalOpen}">${esc(t('journal.title'))} (${(card.journal || []).length})</button>
-      </div>
       ${selfRateRow}
-      ${journalOpen ? `<div class="attention-journal">${journalHtml(card, { search: false })}</div>` : ''}
     </li>`;
   }).join('');
 }
@@ -1789,10 +1857,11 @@ function renderArchivedRoles() {
   if (!el || !state) return;
   const archived = state.cards.filter((c) => c.archived && isRoleCard(c));
   const other = state.cards.filter((c) => categoryKind(c) === 'other');
-  const row = (c) => `<li class="hierarchy-row"><span class="hierarchy-title">${esc(displayText(c).fields.title)}${journalBadge(c)}</span>
-    <span class="muted small">${esc(cardUpdateMeta(c))}</span>
-    <div class="row wrap"><button data-type-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button>
-    <button data-type-act="edit" data-id="${esc(c.id)}">${esc(t('deck.editBtn'))}</button></div></li>`;
+  const row = (c) => `<li class="hierarchy-row" data-card-row="${esc(c.id)}">
+    <button class="hierarchy-main" data-type-act="detail" data-id="${esc(c.id)}">
+      <span class="hierarchy-title">${esc(displayText(c).fields.title)}${journalBadge(c)}</span>
+      <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(c))}">${esc(cardUpdateMeta(c))}</span></button>
+    ${c.archived ? `<div class="row wrap"><button data-type-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button></div>` : ''}</li>`;
   el.innerHTML = (archived.length
       ? `<h4>${esc(t('rpg.archivedRoles'))}</h4><ol class="hierarchy-list">${archived.map(row).join('')}</ol>` : '') +
     (other.length
@@ -1942,16 +2011,6 @@ function limitMessage(kind) {
   if (kind === 'purposeFull') return t('limits.purposeFull', { max: MAX_PURPOSES_PER_ROLE });
   return t('limits.gameFull', { max: MAX_GAMES_PER_PURPOSE });
 }
-/* Counter shown on cards/rows, e.g. "Purposes 3/4" / "Games 2/2". */
-function structureText(card) {
-  if (!card || card.archived) return '';
-  const kind = categoryKind(card);
-  if (kind === 'role') return t('limits.purposes', {
-    count: purposeCountForRole(card.id), max: MAX_PURPOSES_PER_ROLE });
-  if (kind === 'purpose') return t('limits.games', {
-    count: gameCountForPurpose(card.id), max: MAX_GAMES_PER_PURPOSE });
-  return '';
-}
 function formatRatingValue(value) {
   if (!Number.isFinite(value)) return '';
   return value.toLocaleString(localeCode, { maximumFractionDigits: 2 });
@@ -2029,7 +2088,7 @@ function latestJournalHtml(card) {
   const latest = latestJournal(card);
   if (!latest) return '';
   const text = journalText(latest).text;
-  return `<p class="journal-latest"><span class="muted">${esc(t('journal.latest'))} · ${esc(journalDate(latest.createdAt))}</span><br>${esc(text.length > 140 ? text.slice(0, 140) + '…' : text)}</p>`;
+  return `<p class="journal-latest"><span class="muted">${esc(t('journal.latest'))} · ${esc(relativeUpdateLabel({ lastUpdateAt: latest.createdAt, lastUpdateDays: Math.max(0, Math.floor((Date.now() - new Date(latest.createdAt)) / 86400000)) }))}</span><br>${esc(text.length > 140 ? text.slice(0, 140) + '…' : text)}</p>`;
 }
 function journalEntryHtml(card, entry) {
   const disp = journalText(entry);
@@ -2113,22 +2172,16 @@ function overLimitBadge(card) {
 }
 function hierarchyRow(card, act, extra = '') {
   const f = displayText(card).fields;
-  return `<li class="hierarchy-row">
+  return `<li class="hierarchy-row" data-card-row="${esc(card.id)}">
     <button class="hierarchy-main" data-hier-act="${act}" data-id="${esc(card.id)}"
       data-tip="tip.hierarchyOpen">
       <span class="hierarchy-title">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
-      ${structureText(card) ? `<span class="hierarchy-rating${isOverLimit(card) ? ' over-limit' : ''}">${esc(structureText(card))}</span>` : ''}
       ${extra}
       ${isPurposeCard(card) && f.whyMatters ? `<span class="hierarchy-why"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</span>` : ''}
       ${f.front ? `<span class="hierarchy-front">${esc(f.front)}</span>` : ''}
-      <span class="hierarchy-meta muted small">${esc(cardUpdateMeta(card))}</span>
+      <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span>
     </button>
     ${latestJournalHtml(card)}
-    <div class="row wrap hierarchy-row-actions">
-      <button data-hier-act="view-card" data-id="${esc(card.id)}">${esc(t('rpg.viewCard'))}</button>
-      <button data-hier-act="edit" data-id="${esc(card.id)}">${esc(t('deck.editBtn'))}</button>
-      <button data-hier-act="journal" data-id="${esc(card.id)}">${esc(t('journal.title'))} (${(card.journal || []).length})</button>
-    </div>
   </li>`;
 }
 function renderHierarchy(roles) {
@@ -2143,14 +2196,16 @@ function renderHierarchy(roles) {
   chips.innerHTML = visibleRoles.map((r) => {
     const f = displayText(r).fields;
     const count = purposesForRole(r.id).length;
+    const meta = [selfRatingBadge(r).replace(/<[^>]+>/g, '').trim(),
+      (r.journal || []).length ? `✎ ${(r.journal || []).length}` : '',
+      cardUpdateMeta(r)].filter(Boolean).join(' · ');
     return `<button class="role-chip${r.id === selectedRoleId ? ' selected' : ''}"
       data-hier-act="select-role" data-id="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
-      data-tip="tip.roleSelect">${esc(f.title)}${selfRatingBadge(r)}
-      <span class="chip-count${count > MAX_PURPOSES_PER_ROLE ? ' over-limit' : ''}">${esc(t('hierarchy.purposeCount', { count, max: MAX_PURPOSES_PER_ROLE }))}</span>${journalBadge(r)}${overLimitBadge(r)}<span class="role-chip-meta muted small">${esc(cardUpdateMeta(r))}</span></button>`;
+      data-tip="tip.roleSelect"><span class="role-chip-title">${esc(f.title)}${overLimitBadge(r)}</span>
+      <span class="role-chip-meta muted small${count > MAX_PURPOSES_PER_ROLE ? ' over-limit' : ''}" title="${esc(cardUpdateTitle(r))}">${esc(meta)}</span></button>`;
   }).join('');
   const purposes = purposesForRole(role.id);
   const allPurposes = purposesForRole(role.id);
-  const gameCount = allPurposes.reduce((n, p) => n + gamesForPurpose(p.id).length, 0);
   const purpose = selectedPurposeId ? cardById(selectedPurposeId) : null;
   const rf = displayText(role).fields;
   let html = `<div class="panel hierarchy-detail">
@@ -2161,33 +2216,28 @@ function renderHierarchy(roles) {
     </nav>
     <div class="row between wrap">
       <h3>${esc(rf.title)}${selfRatingBadge(role)}${journalBadge(role)}</h3>
-      <span class="role-score${isOverLimit(role) ? ' over-limit' : ''}">${esc(structureText(role))}</span>
     </div>
-    ${rf.front ? `<p>${esc(rf.front)}</p>` : ''}
-    <p class="muted">${esc(t('hierarchy.roleCounts', { purposes: allPurposes.length, maxPurposes: MAX_PURPOSES_PER_ROLE, games: gameCount }))}</p>
     <p class="muted small">${esc(t('today.derivedHelp'))}</p>
     ${isOverLimit(role) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
     <div class="row wrap">
       <button data-hier-act="open" data-id="${esc(role.id)}">${esc(t('roles.openToday'))}</button>
-      <button data-hier-act="edit" data-id="${esc(role.id)}">${esc(t('roles.editRole'))}</button>
       <button data-hier-act="add-purpose" data-id="${esc(role.id)}" class="primary"
         ${allPurposes.length >= MAX_PURPOSES_PER_ROLE ? `disabled title="${esc(limitMessage('purposeFull'))}"` : ''}>${esc(t('hierarchy.addPurpose'))}</button>
-    </div>`;
+    </div>${cardDetailFieldsHtml(role)}`;
   if (!purpose) {
     html += `<h4>${esc(t('hierarchy.purposesOf', { title: rf.title }))}</h4>`;
     html += purposes.length
-      ? `<ol class="hierarchy-list">${purposes.map((p) => hierarchyRow(p, 'select-purpose',
-          `<span class="chip-count${gamesForPurpose(p.id).length > MAX_GAMES_PER_PURPOSE ? ' over-limit' : ''}">${esc(t('hierarchy.gameCount', { count: gamesForPurpose(p.id).length, max: MAX_GAMES_PER_PURPOSE }))}</span>`)).join('')}</ol>`
+      ? `<ol class="hierarchy-list">${purposes.map((p) => hierarchyRow(p, 'select-purpose')).join('')}</ol>`
       : `<p class="muted">${esc(t('hierarchy.noPurposes'))}</p>`;
     const un = unattachedPurposes();
     if (un.length) {
       html += `<h4>${esc(t('hierarchy.unattachedPurposes'))}</h4>
         <ol class="hierarchy-list">${un.map((p) => `<li class="hierarchy-row">
-          <span class="hierarchy-title">${esc(displayText(p).fields.title)}${selfRatingBadge(p)}${journalBadge(p)}</span>
-          <span>${esc(structureText(p))}</span>
+          <button class="hierarchy-main" data-hier-act="view-purpose" data-id="${esc(p.id)}">
+            <span class="hierarchy-title">${esc(displayText(p).fields.title)}${selfRatingBadge(p)}${journalBadge(p)}</span>
+</button>
           <button data-hier-act="attach-purpose" data-id="${esc(p.id)}"
             ${allPurposes.length >= MAX_PURPOSES_PER_ROLE ? `disabled title="${esc(limitMessage('purposeFull'))}"` : ''}>${esc(t('hierarchy.attach'))}</button>
-          <button data-hier-act="edit" data-id="${esc(p.id)}">${esc(t('deck.editBtn'))}</button>
         </li>`).join('')}</ol>`;
     }
     html += journalHtml(role);
@@ -2198,43 +2248,40 @@ function renderHierarchy(roles) {
     html += `<div class="purpose-detail">
       <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
       <div class="row between wrap"><h4>${esc(pf.title)}${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
-      <span class="role-score${isOverLimit(purpose) ? ' over-limit' : ''}">${esc(structureText(purpose))}</span></div>
-      ${pf.whyMatters ? `<p class="why-matters"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(pf.whyMatters)}</p>` : `<p class="why-matters muted"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(t('card.whyMattersPlaceholder'))}</p>`}
-      ${pf.front ? `<p>${esc(pf.front)}</p>` : ''}
+</div>
       <p class="muted small">${esc(t('today.derivedHelp'))}</p>
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
         ${rolesForPurpose(purpose).map((r) =>
           `<button class="role-chip small" data-hier-act="goto-role" data-id="${esc(r.id)}">${esc(displayText(r).fields.title)}</button>`).join(' ') || esc(t('hierarchy.none'))}</p>
       <div class="row wrap">
-        <button data-hier-act="edit" data-id="${esc(purpose.id)}">${esc(t('deck.editBtn'))}</button>
         <button data-hier-act="detach-purpose" data-id="${esc(purpose.id)}">${esc(t('hierarchy.detachFromRole'))}</button>
         <button data-hier-act="add-game" data-id="${esc(purpose.id)}" class="primary"
           ${allGames.length >= MAX_GAMES_PER_PURPOSE ? `disabled title="${esc(limitMessage('gameFull'))}"` : ''}>${esc(t('hierarchy.addGame'))}</button>
-      </div>
-      <h4>${esc(t('hierarchy.gamesOf', { title: pf.title }))} (${allGames.length}/${MAX_GAMES_PER_PURPOSE})</h4>`;
+      </div>${cardDetailFieldsHtml(purpose)}
+      <h4>${esc(t('hierarchy.gamesOf', { title: pf.title }))}</h4>`;
     html += games.length
-      ? `<ol class="hierarchy-list">${games.map((g) => hierarchyRow(g, 'open-game')).join('')}</ol>`
+      ? `<ol class="hierarchy-list">${games.map((g) => hierarchyRow(g, 'select-game')).join('')}</ol>`
       : `<p class="muted">${esc(t('hierarchy.noGames'))}</p>`;
     html += journalHtml(purpose);
     const game = selectedGameId ? cardById(selectedGameId) : null;
     if (game && allGames.some((g) => g.id === game.id)) {
       html += `<div class="panel game-journal">
         <div class="row between wrap"><h4>${esc(displayText(game).fields.title)}${selfRatingBadge(game)}</h4>
-        <span>${esc(structureText(game))}</span></div>
+</div>
         <div class="row wrap">
           <button data-hier-act="open-game" data-id="${esc(game.id)}">${esc(t('roles.openToday'))}</button>
           <button data-hier-act="detach-game" data-id="${esc(game.id)}">${esc(t('hierarchy.detachFromPurpose'))}</button>
-        </div>${journalHtml(game)}</div>`;
+        </div>${cardDetailFieldsHtml(game)}${journalHtml(game)}</div>`;
     }
     const un = unattachedGames();
     if (un.length) {
       html += `<h4>${esc(t('hierarchy.unattachedGames'))}</h4>
         <ol class="hierarchy-list">${un.map((g) => `<li class="hierarchy-row">
-          <span class="hierarchy-title">${esc(displayText(g).fields.title)}${selfRatingBadge(g)}${journalBadge(g)}</span>
+          <button class="hierarchy-main" data-hier-act="view-game" data-id="${esc(g.id)}">
+            <span class="hierarchy-title">${esc(displayText(g).fields.title)}${selfRatingBadge(g)}${journalBadge(g)}</span></button>
           <button data-hier-act="attach-game" data-id="${esc(g.id)}"
             ${allGames.length >= MAX_GAMES_PER_PURPOSE ? `disabled title="${esc(limitMessage('gameFull'))}"` : ''}>${esc(t('hierarchy.attach'))}</button>
-          <button data-hier-act="edit" data-id="${esc(g.id)}">${esc(t('deck.editBtn'))}</button>
         </li>`).join('')}</ol>`;
     }
     html += '</div>';
@@ -2273,10 +2320,8 @@ function renderRpg() {
   // over. Purpose/Game over-limit is flagged on those cards, not here.
   const rolesOver = roles.length > MAX_ROLES;
   const summaryEl = $('roles-summary');
-  summaryEl.textContent = t('roles.summary', {
-    count: roles.length, max: MAX_ROLES,
-    over: rolesOver ? ' · ' + t('limits.overLimit')
-      : roles.length === MAX_ROLES ? ' · ' + t('limits.full') : '' });
+  summaryEl.textContent = rolesOver ? t('limits.overLimit')
+    : roles.length === MAX_ROLES ? limitMessage('roleFull') : '';
   summaryEl.classList.toggle('over-limit', rolesOver);
   const addRoleBtn = $('btn-add-role');
   addRoleBtn.disabled = roles.length >= MAX_ROLES;
@@ -2825,7 +2870,7 @@ function printCardHtml(card, side) {
   const foot = '<p class="foot">RPG Deck</p>';
   if (side === 'front') {
     return `<div class="print-card"><p class="pk"><span>${esc(f.category)}</span>` +
-      `<span>${esc(structureText(card))}</span></p>` +
+      `</p>` +
       `<h4>${esc(f.title)}</h4>` +
       (isPurposeCard(card) && f.whyMatters
         ? `<p><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>` : '') +
@@ -3260,19 +3305,38 @@ function wire() {
       return;
     }
     const btn = e.target.closest('button[data-type-act]');
-    if (!btn) return;
+    if (!btn) {
+      const row = e.target.closest('[data-card-row]');
+      if (row && !e.target.closest('button,input,textarea,select,a,label,summary')) {
+        const rowCard = cardById(row.dataset.cardRow);
+        if (rowCard) {
+          if (isPurposeCard(rowCard)) selectedPurposeId = rowCard.id;
+          if (isGameCard(rowCard)) selectedGameId = rowCard.id;
+          if (isRoleCard(rowCard)) { gotoCard(rowCard); return; }
+          renderRpg();
+          document.querySelector(`[data-card-detail="${CSS.escape(rowCard.id)}"]`)
+            ?.scrollIntoView({ block: 'start' });
+        }
+      }
+      return;
+    }
     const card = cardById(btn.dataset.id);
     if (!card) return;
     const act = btn.dataset.typeAct;
-    if (act === 'goto') gotoCard(card); else if (act === 'open') openCardInTodayOrEditor(card);
-    else if (act === 'edit') openEditor(card);
-    else if (act === 'journal') {
-      attentionJournalId = attentionJournalId === card.id ? null : card.id;
+    if (act === 'goto') gotoCard(card);
+    else if (act === 'detail') {
+      if (isPurposeCard(card)) selectedPurposeId = card.id;
+      else if (isGameCard(card)) selectedGameId = card.id;
+      else { openEditor(card); return; }
       renderRpg();
-      if (attentionJournalId) {
-        document.querySelector('.attention-journal .journal-form textarea')?.focus();
-      }
-    } else if (act === 'archive' || act === 'restore') {
+      document.querySelector(`[data-card-detail="${CSS.escape(card.id)}"]`)
+        ?.scrollIntoView({ block: 'start' });
+    } else if (act === 'close-detail') {
+      if (isPurposeCard(card)) selectedPurposeId = null;
+      if (isGameCard(card)) selectedGameId = null;
+      renderRpg();
+    } else if (act === 'open') openCardInTodayOrEditor(card);
+    else if (act === 'archive' || act === 'restore') {
       if (act === 'restore' && isRoleCard(card) && roleCount() >= MAX_ROLES) {
         toast(limitMessage('roleFull')); return;
       }
@@ -3303,7 +3367,15 @@ function wire() {
   });
   $('role-detail').addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-hier-act]');
-    if (!btn) return;
+    if (!btn) {
+      const row = e.target.closest('[data-card-row]');
+      if (row && !e.target.closest('button,input,textarea,select,a,label,summary')) {
+        const rowCard = cardById(row.dataset.cardRow);
+        if (isPurposeCard(rowCard)) { selectedPurposeId = rowCard.id; selectedGameId = null; renderRoles(); }
+        else if (isGameCard(rowCard)) { selectedGameId = rowCard.id; renderRoles(); }
+      }
+      return;
+    }
     const card = cardById(btn.dataset.id);
     const act = btn.dataset.hierAct;
     if (act === 'select-role') selectRole(btn.dataset.id);
@@ -3313,15 +3385,11 @@ function wire() {
       selectedPurposeId = btn.dataset.id; selectedGameId = null; renderRoles();
     } else if (act === 'back-purposes') {
       selectedPurposeId = null; selectedGameId = null; renderRoles();
-    } else if (act === 'view-card' && card) gotoCard(card);
-    else if (act === 'goto-role' && card) gotoCard(card); else if (act === 'open' || act === 'open-game') openCardInTodayOrEditor(card);
-    else if (act === 'edit') openEditor(card);
-    else if (act === 'journal') {
-      if (isGameCard(card)) { selectedGameId = card.id; renderRoles(); }
-      else if (isPurposeCard(card)) { selectedPurposeId = card.id; renderRoles(); }
-      else renderRoles();
-      document.querySelector('#role-detail .journal-form textarea')?.focus();
-    } else if (act === 'add-purpose') {
+    } else if ((act === 'view-purpose' || act === 'view-game') && card) gotoCard(card);
+    else if (act === 'select-game' && card) { selectedGameId = card.id; renderRoles(); }
+    else if (act === 'goto-role' && card) gotoCard(card);
+    else if (act === 'open' || act === 'open-game') openCardInTodayOrEditor(card);
+ else if (act === 'add-purpose') {
       openEditor(null, { fields: { category: 'Purpose' },
         linkRoleId: btn.dataset.id });
     } else if (act === 'add-game') {
@@ -3363,6 +3431,40 @@ function wire() {
       });
     }
   }
+
+  document.addEventListener('change', async (e) => {
+    const fieldEl = e.target.closest?.('[data-detail-field]');
+    if (fieldEl) {
+      const card = cardById(fieldEl.dataset.detailCard);
+      if (!card) return;
+      const fields = { ...displayText(card).fields,
+        [fieldEl.dataset.detailField]: fieldEl.value.trim() };
+      commitCardText(card, fields);
+      await save(); renderRpg(); renderToday();
+      return;
+    }
+    const linkEl = e.target.closest?.('[data-detail-link]');
+    if (!linkEl) return;
+    const card = cardById(linkEl.dataset.cardId);
+    const other = cardById(linkEl.value);
+    if (!card || !other) return;
+    const mode = linkEl.dataset.detailLink;
+    if (linkEl.checked) {
+      if ((mode === 'role-purpose' || mode === 'purpose-role') &&
+          purposeCountForRole(mode === 'role-purpose' ? card.id : other.id) >= MAX_PURPOSES_PER_ROLE) {
+        toast(limitMessage('purposeFull')); renderRpg(); return;
+      }
+      if ((mode === 'purpose-game' || mode === 'game-purpose') &&
+          gameCountForPurpose(mode === 'purpose-game' ? card.id : other.id) >= MAX_GAMES_PER_PURPOSE) {
+        toast(limitMessage('gameFull')); renderRpg(); return;
+      }
+    }
+    if (mode === 'role-purpose') await setLink(other, 'roleIds', card.id, linkEl.checked);
+    else if (mode === 'purpose-role') await setLink(card, 'roleIds', other.id, linkEl.checked);
+    else if (mode === 'purpose-game') await setLink(other, 'purposeIds', card.id, linkEl.checked);
+    else if (mode === 'game-purpose') await setLink(card, 'purposeIds', other.id, linkEl.checked);
+    await save(); renderRpg(); renderToday();
+  });
   /* Journal: add / edit / delete / search, wherever the form appears. */
   document.addEventListener('submit', async (e) => {
     const addForm = e.target.closest?.('.journal-form');

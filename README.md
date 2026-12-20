@@ -740,3 +740,32 @@ MIT — do what you like with it.
   Purposes — many-to-many within the 8 / 4 / 2 limits. Legacy
   `rpg` / `roles` / `attention` / `deck` destinations migrate to
   the matching tab.
+
+## Version 3.13.0 changes
+
+- **Click a card to view it.** Card rows in Role / Purpose / Game no
+  longer carry View / Edit / Journal buttons. Clicking a Purpose or
+  Game opens its detail panel; clicking a hierarchy Purpose/Game opens
+  that card's detail in the Role view. Title, Why this matters, front,
+  back, obstacle and if–then edit inline in the detail (autosaved on
+  change), links edit there too, and the journal lives in the detail.
+  Open in Today / Archive / Restore also moved into the detail.
+- Fixed duplicated labels: zh-TW app title is now 「RPG 卡片」 (was
+  「RPG RPG 卡片」), and Purpose rows show `Games n/2` once.
+- Left Role list widened (340–430px) with title on one line and a
+  simplified one-line meta (score · Purposes n/4 · journal count ·
+  last update), so English words no longer split mid-word.
+- Service-worker cache `rpg-deck-v3-13-0`.
+  `tests/click-detail-regression.mjs` covers click-to-detail, inline
+  fields, journal in detail, removed row buttons and the label fixes.
+
+## Version 3.14.0 changes
+
+- Limit counts (`Roles 8/8`, `Purposes 4/4`, `Games 2/2`) no longer
+  appear in card lists or detail headers. They remain only in editor
+  link lists and in disabled Add/Attach explanations when a limit is
+  full.
+- Last update in lists/detail is short relative text only — Today,
+  Yesterday, N days ago, or Never updated (plus Waiting/Cooling for
+  Games). The exact timestamp is available as the element tooltip.
+- Service-worker cache `rpg-deck-v3-14-0`.

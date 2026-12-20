@@ -48,7 +48,7 @@ const driver=`
   if (document.getElementById('view-role').hidden) throw new Error('role view hidden');
   if (!document.getElementById('view-purpose').hidden) throw new Error('purpose view visible');
   const detail=document.getElementById('role-detail').innerHTML;
-  if (!detail.includes('difference') || !detail.includes('Game One') || !detail.includes('reflection'))
+  if (!detail.includes('difference') || !detail.includes('Game One') || !detail.includes('reflection') || /data-hier-act="(view-card|edit|journal)"/.test(detail) || detail.includes('Games 1/2'))
     throw new Error('role detail incomplete');
   if (!document.getElementById('role-chips').innerHTML.includes('Role One'))
     throw new Error('left roles missing');
@@ -65,9 +65,13 @@ const driver=`
     throw new Error('legacy attention did not open Game cards');
   const games=document.getElementById('game-list').innerHTML;
   if (!games.includes('data-attention-self-rate') || !games.includes('data-kind="purpose"') ||
-      !games.includes('data-type-act="restore"') || !games.includes('Unattached') ||
-      !games.includes('Archived') || !games.includes('Waiting'))
+      /data-type-act="(edit|journal|open|restore|archive)"/.test(games) ||
+      !games.includes('Unattached') || !games.includes('Archived') || !games.includes('Waiting'))
     throw new Error('game view incomplete');
+  selectedGameId='arch'; renderGameCards();
+  if (!document.getElementById('game-detail').innerHTML.includes('data-type-act="restore"'))
+    throw new Error('restore missing from detail');
+  selectedGameId=null;
   showView('deck');
   if (rpgMode!=='role' || document.getElementById('view-role').hidden) throw new Error('legacy deck did not open Role tab');
   showView('roles');

@@ -362,7 +362,6 @@ body.guide-open .app-header{z-index:71}
 .hierarchy-front{display:block;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
 .hierarchy-why{display:block;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
 .hierarchy-why strong{color:var(--accent)}
-.hierarchy-row-actions{margin-top:8px}
 .link-editor{border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:12px 0}
 .link-list{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto}
 .link-option{min-height:44px;display:flex;align-items:center;gap:8px}
@@ -528,8 +527,6 @@ body.guide-open .app-header{z-index:71}
 .attention-breakdown strong{color:var(--text)}
 .attention-score{flex:0 0 auto;font-weight:800;font-size:1.5rem;color:var(--accent);min-width:56px;text-align:right}
 .attention-score.unrated{color:var(--muted)}
-.attention-actions{display:flex;gap:8px;flex-wrap:wrap}
-.attention-actions button{min-height:44px;padding:6px 14px}
 .attention-journal{flex-basis:100%;border-top:1px solid var(--border)}
 .attention-journal .journal{border-top:0;margin-top:4px;max-height:52dvh;overflow:auto}
 @media (min-height:620px){
@@ -541,12 +538,9 @@ body.guide-open .app-header{z-index:71}
 }
 @media(max-width:699px){
   .attention-main{flex-basis:calc(100% - 110px)}
-  .attention-actions{flex-basis:100%}
-  .attention-actions button{flex:1}
   .attention-filters button{flex:1}
 }
 @media (forced-colors:active){.attention-item{border:1px solid CanvasText}}
-@media print{.attention-toolbar,.attention-actions,.attention-journal{display:none !important}}
 
 /* ---------- v2.9: open-ended session (no fixed daily set) ---------- */
 .session-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
@@ -673,10 +667,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .attention-self-rate{display:grid;grid-template-columns:auto repeat(10,minmax(0,1fr));gap:4px;align-items:center}
 .attention-self-rate>span{white-space:nowrap}
 .attention-rate-btn{min-width:0;min-height:44px}
-.attention-actions{flex-wrap:nowrap;width:100%}
-.attention-actions button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hierarchy-row-actions{flex-wrap:nowrap}
-.hierarchy-row-actions button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .today-summary .row{flex-wrap:nowrap}
 .today-summary .row button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
 @media (max-width:560px){
@@ -906,3 +896,31 @@ button:disabled{opacity:.45;cursor:not-allowed}
     grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title add"}
 }
 @media print{.rpg-add-actions{display:none !important}}
+
+/* v3.13: click a card to view it; editing + journal live in detail.
+   No View/Edit/Journal buttons on card rows. */
+.type-card,.hierarchy-row{cursor:pointer}
+.card-detail{margin:0 0 14px}
+.card-detail-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.card-detail-fields label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.card-detail-fields textarea{min-height:52px;resize:vertical}
+.card-detail-links{margin:10px 0}
+.card-detail-links>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+.card-detail-actions{margin:10px 0}
+@media(max-width:699px){.card-detail-fields{grid-template-columns:minmax(0,1fr)}}
+/* Left Role list: title on one line, simplified meta on the next.
+   Wider column + normal word wrapping stops "gentleman"/"Purposes"
+   splitting mid-word. */
+.roles-layout{grid-template-columns:minmax(340px,430px) minmax(0,1fr)}
+.roles-left .role-chip{display:flex;flex-direction:column;align-items:flex-start;
+  justify-content:center;gap:2px;border-radius:16px;padding:10px 14px;
+  white-space:normal;overflow-wrap:normal;word-break:normal}
+.role-chip-title{font-weight:700;line-height:1.3;overflow-wrap:normal;word-break:normal}
+.role-chip-meta{display:block;margin:0;line-height:1.35;white-space:normal;
+  overflow-wrap:normal;word-break:normal}
+@media(min-width:700px) and (max-width:899px){
+  .roles-layout{grid-template-columns:minmax(300px,340px) minmax(0,1fr)}}
+@media(max-width:699px){
+  .roles-layout{grid-template-columns:minmax(0,1fr)}
+  .roles-left .role-chip{flex:1 1 100%;width:100%}}
+@media print{.card-detail-actions,.card-detail-links{display:none !important}}
