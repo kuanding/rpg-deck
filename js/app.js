@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.3.2 — local-first open-ended index-card sessions.
+/* RPG Deck v3.4.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.3.2';
+const APP_VERSION = '3.4.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -267,7 +267,7 @@ function cleanJournal(raw) {
       ...(JOURNAL_MOODS.includes(e.mood) && e.mood ? { mood: e.mood } : {}),
       ...(Number.isFinite(e.progress)
         ? { progress: Math.min(100, Math.max(0, Math.round(e.progress))) } : {}),
-      kind: e.kind === 'daily-self-rating' ? e.kind : '',
+      kind: ['daily-self-rating', 'reflection'].includes(e.kind) ? e.kind : '',
       dateKey: /^\d{4}-\d{2}-\d{2}$/.test(e.dateKey || '') ? e.dateKey : '',
       selfRating: Number.isFinite(e.selfRating)
         ? Math.min(9, Math.max(0, e.selfRating)) : null,
@@ -320,9 +320,10 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 7, cards: [], checkins: {}, onboarded: false, session: null,
+  return { schemaVersion: 8, cards: [], checkins: {}, onboarded: false, session: null,
     settings: { autoAdvance: true, roleSort: 'attention',
-      attentionFilter: 'game', sessionOrder: 'attention', sessionScope: 'all' } };
+      attentionFilter: 'game', sessionOrder: 'attention', sessionScope: 'game',
+      gamesDefaultV34: true } };
 }
 function normalizeSession(raw, cards = []) {
   if (!raw || typeof raw !== 'object') return null;
@@ -337,7 +338,7 @@ function normalizeSession(raw, cards = []) {
     endedAt: String(raw.endedAt || '').slice(0, 40) || '',
     exhaustedAt: String(raw.exhaustedAt || '').slice(0, 40) || '',
     order: SESSION_ORDERS.includes(raw.order) ? raw.order : 'attention',
-    scope: SESSION_SCOPES.includes(raw.scope) ? raw.scope : 'all',
+    scope: SESSION_SCOPES.includes(raw.scope) ? raw.scope : 'game',
     queueIds,
     index: Number.isFinite(raw.index)
       ? Math.min(queueIds.length - 1, Math.max(0, Math.round(raw.index))) : 0,
@@ -370,7 +371,22 @@ function normalizeState(raw) {
   if (SESSION_SCOPES.includes(raw.settings?.sessionScope)) {
     s.settings.sessionScope = raw.settings.sessionScope;
   }
+  // v3.4 one-time migration: Games are the default rating queue.
+  // Older data had no explicit-default marker, so move it to Games once;
+  // after that, any scope the user picks (including All) is preserved.
+  const gamesDefaultMigrated = raw.settings?.gamesDefaultV34 !== true;
+  if (gamesDefaultMigrated) s.settings.sessionScope = 'game';
+  s.settings.gamesDefaultV34 = true;
   s.session = normalizeSession(raw.session, s.cards);
+  if (gamesDefaultMigrated && s.session) {
+    const gameIds = new Set(s.cards.filter((c) => !c.archived && isGameCard(c))
+      .map((c) => c.id));
+    s.session.scope = 'game';
+    s.session.queueIds = s.session.queueIds.filter((id) => gameIds.has(id));
+    s.session.index = Math.min(s.session.index || 0,
+      Math.max(0, s.session.queueIds.length - 1));
+    if (!s.session.queueIds.length) s.session = null; // rebuilt as Games
+  }
   return s;
 }
 function templateCards() {
@@ -391,11 +407,12 @@ const dailyCards = () => liveCards().filter((c) => c.active);
 
 /* ---------- open-ended Today session ----------
    There is no fixed daily set and no finish line: a session is a queue
-   built from the chosen scope/order (all cards by default). The user goes
+   built from the chosen scope/order (Games by default). The user goes
    through as many cards as they feel like, ends any time, and can resume
    later — the queue and session counts persist in state.session. The
    daily/parking flag is only a preference used by the Daily-only scope
-   (and print); it never limits the default session. */
+   (and print); it never limits the default Games session. Purpose/Role
+   cards are reflection cards, not part of the default rating queue. */
 function sessionScopeCards(scope = sessionScopeMode()) {
   const cards = liveCards();
   if (scope === 'daily') return cards.filter((c) => c.active);
@@ -577,6 +594,8 @@ function jumpToCardInSession(card, flip = false) {
   }
   currentIndex = idx; flipped = flip; reviewingSummary = false;
   sessionResumePending = false; // explicit open wins over resume rotation
+  touchSession(); // before ensureSession in markSessionSeen, or an
+  // out-of-scope Role/Purpose insert would be pruned as not desired
   markSessionSeen(card); touchSession();
   return true;
 }
@@ -636,6 +655,16 @@ function latestSelfRating(cardId) {
     rating: entry.selfRating, journalEntryId: entry.id } : null;
 }
 function selfRatingBadge(card) {
+  const kind = categoryKind(card);
+  if (kind === 'purpose' || kind === 'role') {
+    // Derived only: legacy direct Purpose/Role ratings stay in storage
+    // but never drive the displayed score.
+    const info = attentionSelfInfo(card);
+    if (info.average == null) return '';
+    const rating = formatRatingValue(info.average, true);
+    return ` <span class="badge self-badge" title="${esc(t('self.derivedBadgeTitle',
+      { rating, count: info.childCount }))}">${esc(t('self.derivedBadge', { rating }))}</span>`;
+  }
   const latest = latestSelfRating(card.id);
   if (!latest) return '';
   const rating = formatRatingValue(latest.rating, false);
@@ -651,7 +680,7 @@ const attentionFilterMode = () => ATTENTION_FILTERS.includes(state?.settings?.at
 const sessionOrderMode = () => SESSION_ORDERS.includes(state?.settings?.sessionOrder)
   ? state.settings.sessionOrder : 'attention';
 const sessionScopeMode = () => SESSION_SCOPES.includes(state?.settings?.sessionScope)
-  ? state.settings.sessionScope : 'all';
+  ? state.settings.sessionScope : 'game';
 
 /* Display text: user cards/journal always show the source/original
    exactly as written, whatever the UI language. Only untouched
@@ -745,16 +774,54 @@ function selfDraft(card) {
   if (!selfDrafts.has(card.id)) {
     const record = selfRatingRecord(card.id);
     const entry = todayJournalEntry(card);
+    const reflection = ['role', 'purpose'].includes(categoryKind(card))
+      ? todayReflectionEntry(card) : null;
     selfDrafts.set(card.id, {
-      rating: record?.rating ?? null,
-      text: entry ? journalText(entry).text : '',
+      rating: ['role', 'purpose'].includes(categoryKind(card)) ? null : (record?.rating ?? null),
+      text: reflection ? journalText(reflection).text
+        : entry ? journalText(entry).text : '',
       dirty: false,
     });
   }
   return selfDrafts.get(card.id);
 }
+function todayReflectionEntry(card) {
+  return (card.journal || []).find((entry) =>
+    entry.kind === 'reflection' && entry.dateKey === todayKey()) || null;
+}
+function renderDerivedPanel(card, panel) {
+  const info = attentionSelfInfo(card);
+  const entry = todayReflectionEntry(card);
+  const draft = selfDraft(card);
+  if (!draft.dirty) draft.text = entry ? journalText(entry).text : '';
+  const score = info.average == null ? '—' : formatRatingValue(info.average, true);
+  const sig = ['derived', card.id, localeCode, entry?.updatedAt || '',
+    info.average ?? '', info.childCount, draft.dirty ? 'dirty' : 'clean'].join(':');
+  if (panel.dataset.sig === sig && panel.innerHTML) return;
+  panel.dataset.sig = sig;
+  panel.innerHTML = `
+    <div class="self-head"><div>
+      <h3 id="today-self-title">${esc(t('today.derivedTitle'))}</h3>
+      <p class="muted small">${esc(t('today.derivedHelp'))}</p>
+    </div></div>
+    <p class="derived-score"><strong>${esc(score)} / 9</strong>
+      <span class="muted small">${esc(info.average == null
+        ? t('today.derivedNone') : t('today.derivedFrom', { count: info.childCount }))}</span></p>
+    <details class="self-journal-details" open>
+      <summary>${esc(t('today.reflectionLabel'))}</summary>
+      <label class="self-journal-label"><span class="sr-only">${esc(t('today.reflectionLabel'))}</span>
+        <textarea id="self-journal-text" rows="3" maxlength="2000"
+          placeholder="${esc(t('today.reflectionPlaceholder'))}">${esc(draft.text)}</textarea></label>
+    </details>
+    <div class="row wrap self-actions">
+      <button type="button" id="btn-save-self" class="primary" data-tip="tip.saveReflection">${esc(t('today.saveReflectionNext'))}</button>
+    </div>`;
+}
 function renderSelfPanel(card) {
   const panel = $('today-self');
+  if (['role', 'purpose'].includes(categoryKind(card))) {
+    renderDerivedPanel(card, panel); return;
+  }
   const record = selfRatingRecord(card.id);
   const entry = todayJournalEntry(card);
   const draft = selfDraft(card);
@@ -1030,7 +1097,7 @@ function flushInlineEditorForToday() {
    saves the optional journal text and advances. A pre-tap snapshot is
    kept on the draft so Undo after Save still restores the prior state. */
 async function persistDraftRating(card, rating) {
-  if (!card || rating == null) return false;
+  if (!card || rating == null || ['role', 'purpose'].includes(categoryKind(card))) return false;
   if (pendingAdvance?.cardId === card.id) cancelPendingAdvance();
   const wasSameRating = selfRatingRecord(card.id)?.rating === rating;
   const draft = selfDraft(card);
@@ -1054,6 +1121,7 @@ async function persistDraftRating(card, rating) {
   return wasSameRating;
 }
 function scheduleRatingAdvance(card, force = false) {
+  if (['role', 'purpose'].includes(categoryKind(card))) return;
   if ((!autoAdvance() && !force) || editing) return;
   const draft = selfDraft(card);
   clearTimeout(draft.advanceTimer);
@@ -1072,24 +1140,27 @@ async function saveSelfRating() {
   const draft = selfDraft(card);
   clearTimeout(draft.advanceTimer);
   const snapshot = draft.snapshot || selfSnapshot(card);
+  const isDerivedCard = ['role', 'purpose'].includes(categoryKind(card));
+  if (isDerivedCard) draft.rating = null; // reflection only, never direct rating
   const day = checkin();
   const now = new Date().toISOString();
-  let entry = todayJournalEntry(card);
+  let entry = isDerivedCard ? todayReflectionEntry(card) : todayJournalEntry(card);
   const text = String(draft.text || '').trim().slice(0, 2000);
   if (text) {
     if (!entry) {
       entry = { id: uid(), createdAt: now, updatedAt: now, sourceLocale: localeCode,
-        texts: {}, kind: 'daily-self-rating',
-        dateKey: todayKey(), selfRating: draft.rating ?? null };
+        texts: {}, kind: isDerivedCard ? 'reflection' : 'daily-self-rating',
+        dateKey: todayKey(), selfRating: isDerivedCard ? null : (draft.rating ?? null) };
       card.journal = card.journal || [];
       card.journal.unshift(entry);
     }
     entry.texts[entry.sourceLocale] = { text, origin: 'original',
       stale: entry.texts[entry.sourceLocale]?.stale === true, updatedAt: now };
-    entry.kind = 'daily-self-rating'; entry.dateKey = todayKey();
-    entry.selfRating = draft.rating ?? null;
+    entry.kind = isDerivedCard ? 'reflection' : 'daily-self-rating';
+    entry.dateKey = todayKey();
+    entry.selfRating = isDerivedCard ? null : (draft.rating ?? null);
     entry.updatedAt = now;
-  } else if (entry && draft.rating != null) {
+  } else if (entry && (draft.rating != null || isDerivedCard)) {
     card.journal = (card.journal || []).filter((x) => x.id !== entry.id);
     entry = null;
   }
@@ -1132,7 +1203,7 @@ async function saveSelfRating() {
   renderToday(); renderDeck(); renderRoles(); renderAttention();
   $('flip-card').classList.add('just-rated');
   $('rating-feedback').hidden = false;
-  toast(queueDone ? t('session.savedQueueDone') : t('today.savedNext'),
+  toast(queueDone ? t(isDerivedCard ? 'today.reflectionSavedQueueDone' : 'session.savedQueueDone') : t(isDerivedCard ? 'today.reflectionSavedNext' : 'today.savedNext'),
     { label: t('today.undo'), run: () => undoSelfRating(snapshot) });
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   pendingAdvance.timer = setTimeout(finishPendingAdvance, reduced ? 300 : 650);
@@ -1140,7 +1211,7 @@ async function saveSelfRating() {
 async function clearSelfRating() {
   if (pendingAdvance) cancelPendingAdvance();
   const card = currentSessionCard();
-  if (!card || !selfRatingRecord(card.id)) return;
+  if (!card || ['role', 'purpose'].includes(categoryKind(card)) || !selfRatingRecord(card.id)) return;
   const snapshot = selfSnapshot(card);
   delete checkin().selfRatings[card.id];
   const entry = todayJournalEntry(card);
@@ -1247,6 +1318,7 @@ async function changeSessionSetting() {
   if (editing) closeInlineEditor(true);
   state.settings.sessionOrder = $('session-order').value;
   state.settings.sessionScope = $('session-scope').value;
+  state.settings.gamesDefaultV34 = true; // explicit choice from now on
   startSession(sessionOrderMode(), sessionScopeMode());
   await save(); renderToday(); toast(t('session.changed'));
 }
@@ -1781,6 +1853,7 @@ function renderHierarchy(roles) {
     </div>
     ${rf.front ? `<p>${esc(rf.front)}</p>` : ''}
     <p class="muted">${esc(t('hierarchy.roleCounts', { purposes: allPurposes.length, maxPurposes: MAX_PURPOSES_PER_ROLE, games: gameCount }))}</p>
+    <p class="muted small">${esc(t('today.derivedHelp'))}</p>
     ${isOverLimit(role) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
     <div class="row wrap">
       <button data-hier-act="open" data-id="${esc(role.id)}">${esc(t('roles.openToday'))}</button>
@@ -1815,6 +1888,7 @@ function renderHierarchy(roles) {
       <div class="row between wrap"><h4>${esc(pf.title)}${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
       <span class="role-score${isOverLimit(purpose) ? ' over-limit' : ''}">${esc(structureText(purpose))}</span></div>
       ${pf.front ? `<p>${esc(pf.front)}</p>` : ''}
+      <p class="muted small">${esc(t('today.derivedHelp'))}</p>
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
         ${rolesForPurpose(purpose).map((r) =>
@@ -1947,8 +2021,8 @@ function openRole(card) {
    recent. Purpose/Role self-rating is DERIVED: a Purpose averages its
    child Games' recent self-rating averages; a Role averages its child
    Purposes' derived values (mean of means, only children with recent
-   data count; a direct recent self-rating is used only when no child
-   has recent data). Journal recency for a Purpose/Role is the latest
+   data count; legacy direct Purpose/Role ratings are preserved but
+   never used). Journal recency for a Purpose/Role is the latest
    journal among the card itself and its descendants.
    Staleness bonus = min(days since latest journal / 30, 2); never
    journaled counts as the full 2. No recent self-rating yet:
@@ -2008,19 +2082,13 @@ function attentionSelfInfo(card, memo = new Map()) {
     const children = childrenOf(card, state?.cards || []);
     const childInfos = children.map((child) => attentionSelfInfo(child, memo));
     const contributing = childInfos.filter((ci) => ci.average != null);
-    const direct = recentSelfRatings(card.id);
-    const directAverage = direct.recent.length
-      ? direct.recent.reduce((sum, r) => sum + r.rating, 0) / direct.recent.length
-      : null;
-    const latestDates = [...childInfos.map((ci) => ci.latest?.date),
-      direct.latest?.date].filter(Boolean).sort();
+    const latestDates = childInfos.map((ci) => ci.latest?.date)
+      .filter(Boolean).sort();
     const latest = latestDates.length
       ? { date: latestDates[latestDates.length - 1] } : null;
-    // A direct recent self-rating on the Role/Purpose itself counts as
-    // one more source beside the derived child values, so rating the
-    // card itself always clears the provisional flag immediately.
+    // Derived from Games only (mean of means). Legacy direct ratings on
+    // the Purpose/Role are preserved in storage/export, never used here.
     const sources = contributing.map((ci) => ci.average);
-    if (directAverage != null) sources.push(directAverage);
     info = {
       average: sources.length
         ? sources.reduce((sum, v) => sum + v, 0) / sources.length : null,
@@ -2054,10 +2122,9 @@ function journalScopeCards(card) {
   return out;
 }
 
-/* Direct last update for the 2-day rotation: this card's own latest
-   self-rating or journal entry. Descendant updates do NOT cool a
-   Purpose/Role — otherwise a parent could never get its own turn
-   while its Games rotate. Eligible again 2 calendar days after the
+/* Direct last update for the 2-day Game rotation: this Game's own
+   latest self-rating or journal entry. Purpose/Role reflection never
+   cools a parent. Eligible again 2 calendar days after the
    update date (updated Mon -> waiting again Wed). */
 function localDateKey(date) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') +
@@ -2092,7 +2159,9 @@ function directLastUpdate(card, now = new Date()) {
   const age = Math.round((Date.parse(localDateKey(now) + 'T00:00:00Z') -
     Date.parse(lastUpdateKey + 'T00:00:00Z')) / 86400000);
   const lastUpdateDays = Math.max(0, age);
-  const cooling = lastUpdateDays < COOLDOWN_DAYS;
+  // 2-day rotation applies to Games. Purpose/Role journal reflection is
+  // occasional and never cools them out of an explicit review queue.
+  const cooling = categoryKind(card) === 'game' && lastUpdateDays < COOLDOWN_DAYS;
   return { lastUpdateAt: latest.toISOString(), lastUpdateKey, lastUpdateDays,
     cooling, nextEligibleKey: cooling ? addDaysKey(lastUpdateKey, COOLDOWN_DAYS) : '' };
 }
@@ -2146,6 +2215,7 @@ function attentionItems(filter = attentionFilterMode(), now = new Date()) {
 /* Self-rate a Game from its Attention row: saves today's self-rating
    only — no journal entry required, daily/parking flag untouched. */
 async function selfRateFromAttention(card, rating) {
+  if (categoryKind(card) !== 'game') return;
   const day = checkin();
   const existing = day.selfRatings[card.id];
   day.selfRatings[card.id] = {
@@ -2528,7 +2598,7 @@ function buildPrintArea() {
 /* ---------- export / import ---------- */
 function exportBackup() {
   const payload = {
-    app: 'rpg-deck', schemaVersion: 7, appVersion: APP_VERSION,
+    app: 'rpg-deck', schemaVersion: 8, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     cards: sortedCards(), checkins: state.checkins, settings: state.settings,
     session: state.session,

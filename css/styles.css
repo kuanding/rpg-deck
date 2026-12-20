@@ -781,3 +781,5 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #role-detail .hierarchy-row{padding:10px}
 #role-detail .hierarchy-main{cursor:pointer}
 #role-detail .journal{margin-top:12px}
+
+.derived-score{display:flex;align-items:baseline;gap:10px;margin:8px 0}.derived-score strong{font-size:1.6rem}

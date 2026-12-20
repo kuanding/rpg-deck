@@ -59,25 +59,25 @@ const driver = `
   const mk = (id,title,order,category='Game') => normalizeCard({id,order,active:true,
     sourceLocale:'en', texts:{en:{title,category,front:'front '+title,back:'',obstacle:'',ifThen:''}},
     links:{roleIds:[],purposeIds:[]}, journal:[]});
-  const cards = [mk('graceful','graceful gentleman',0,'Role')];
+  const cards = [mk('graceful','Gentle Role',0,'Role')];
   for (let i=1;i<40;i++) cards.push(mk('c'+i,'Card '+i,i));
   state = emptyState(); state.onboarded = true; state.cards = cards;
   const today = todayKey();
   state.checkins[today] = {reviewed:[],done:[],skipped:[],selfRatings:{}};
-  // Screenshot state: graceful already rated 6 today + 6 other cooling,
-  // 33 waiting. Session queue starts on graceful.
+  // v3.4: Games are the rating queue. Graceful (Role) has a legacy direct
+  // rating (preserved, not cooling/derived); 6 Games cooling, 33 waiting.
   for (const id of ['graceful','c1','c2','c3','c4','c5','c6']) {
     state.checkins[today].selfRatings[id] = {rating:6,journalEntryId:'',updatedAt:new Date().toISOString()};
   }
   state.session = {id:'s',startedAt:'',updatedAt:'',endedAt:'',exhaustedAt:'',
-    order:'attention',scope:'all',queueIds:cards.map(c=>c.id),index:0,
+    order:'attention',scope:'game',queueIds:cards.slice(1).map(c=>c.id),index:0,
     seenIds:[],ratedIds:['graceful'],skippedIds:[],journalEntryIds:[]};
   currentIndex = 0; sessionResumePending = true;
   const counts = rotationCounts();
-  if (counts.waiting !== 33 || counts.cooling !== 7) throw new Error('counts '+JSON.stringify(counts));
+  if (counts.waiting !== 33 || counts.cooling !== 6) throw new Error('counts '+JSON.stringify(counts));
   renderToday();
   const first = currentSessionCard();
-  if (!first || first.id === 'graceful') throw new Error('resume stranded on cooling graceful: '+first?.id);
+  if (!first || categoryKind(first) !== 'game') throw new Error('default queue not Games: '+first?.id);
   if (attentionInfo(first).cooling) throw new Error('resume landed on cooling card '+first.id);
   const panelHtml = $('today-self').innerHTML;
   if (/id="btn-save-self"[^>]*disabled/.test(panelHtml)) throw new Error('Save & next rendered disabled');
@@ -89,24 +89,27 @@ const driver = `
   if (currentIndex === beforeNext) throw new Error('Next did not advance');
   move(-1);
   if (currentIndex !== beforeNext) throw new Error('Prev did not return');
-  // Save & next with no change on a pre-rated card advances.
+  // Explicitly opening a Role shows derived/reflection panel (no rating
+  // buttons) and Save reflection & next advances without direct rating.
   jumpToCardInSession(cardById('graceful'), false); renderToday();
+  if ($('today-self').innerHTML.includes('data-self-rating')) throw new Error('Role panel still has rating buttons '+currentSessionCard().id+' '+categoryKind(currentSessionCard())+' '+$('today-self').innerHTML.slice(0,300));
+  if (!$('today-self').innerHTML.includes('Derived from your Games')) throw new Error('Role derived panel missing');
   if (/id="btn-save-self"[^>]*disabled/.test($('today-self').innerHTML)) {
     throw new Error('Save & next disabled on pre-rated card');
   }
   await saveSelfRating();
   if (!pendingAdvance) throw new Error('Save & next created no pending advance');
   finishPendingAdvance();
-  if (currentSessionCard().id === 'graceful') throw new Error('Save & next stayed on graceful');
+  if (currentSessionCard().id === 'graceful') throw new Error('Save reflection & next stayed on graceful');
   // Tapping the same rating advances (force), even if auto-advance off.
   state.settings.autoAdvance = false;
-  jumpToCardInSession(cardById('graceful'), false); renderToday();
-  const wasSame = await persistDraftRating(cardById('graceful'), 6);
+  jumpToCardInSession(cardById('c1'), false); renderToday();
+  const wasSame = await persistDraftRating(cardById('c1'), 6);
   if (!wasSame) throw new Error('same-rating not detected');
-  scheduleRatingAdvance(cardById('graceful'), wasSame);
+  scheduleRatingAdvance(cardById('c1'), wasSame);
   await new Promise(r=>setTimeout(r,1000));
   if (pendingAdvance) finishPendingAdvance();
-  if (currentSessionCard().id === 'graceful') throw new Error('same-rating tap did not advance');
+  if (currentSessionCard().id === 'c1') throw new Error('same-rating tap did not advance');
   // Skip always rotates.
   const beforeSkip = currentSessionCard().id;
   await skipToday();

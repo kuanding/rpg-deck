@@ -3,7 +3,8 @@
 A local-first open-ended index-card deck for your **Role, Purpose and Games**.
 Start with your cards and go through as many as you feel like — who you
 want to be, why it matters, and the games you are playing — then self-rate
-how you lived each card today and optionally journal about it. There is no
+how you lived each Game today and optionally journal about it. Purpose
+and Role scores derive from their Games. There is no
 fixed daily set, no completion checkbox, and no finish line.
 
 One public page for everyone; **each person's data stays in their own
@@ -25,19 +26,22 @@ browser**. No account, no server, no analytics, no build step.
   A legacy `rating` field on old cards is preserved in storage/export
   but never shown or used.
 - **Today (open-ended session)** — no fixed daily set. A session starts
-  with **all cards** by default, ordered by **Needs Attention**; choose
+  with **Games only** by default, ordered by **Needs Attention**; choose
   instead Role → Purpose → Game hierarchy, Deck order, or Shuffle, and
-  scope All / Daily only / Games / Roles / Purposes. **2-day rotation:**
-  every card gets a turn — waiting cards come first, and a card directly
-  updated by self-rating or journal rests for 2 calendar days, then
-  returns (the default Needs Attention queue holds only waiting cards;
-  explicit orders/scopes put cooling cards at the end, and opening a
-  card directly always works). Today and Attention show waiting vs
-  cooling counts and each card's last update / return date. Descendant
-  updates do not cool a Purpose/Role. Go through as many
-  cards as you feel like (tap / Space to flip, swipe or ← → to move),
-  self-rate **“How did I live this today?”** (0–9) with an optional
-  journal, **Skip** freely, **End session** any time for a summary, then
+  scope Games / All / Roles / Purposes / Daily only for review.
+  **2-day rotation applies to Games:** every Game gets a turn — waiting
+  Games come first, and a Game directly updated by self-rating or
+  journal rests for 2 calendar days, then returns (the default queue
+  holds only waiting Games; explicit orders/scopes put cooling Games
+  at the end, and opening any card directly always works). Purpose/Role
+  cards are not in the default rating queue and never cool down; opening
+  one shows its **derived score** (mean-of-means from its Games) plus an
+  optional **reflection journal** instead of rating buttons. Legacy
+  direct Purpose/Role ratings are preserved in storage/export but never
+  shown or used. Go through as many Games as you feel like
+  (tap / Space to flip, swipe or ← → to move), self-rate
+  **“How did I live this today?”** (0–9) with an optional journal,
+  **Skip** freely, **End session** any time for a summary, then
   **Resume**, **Go through again**, start a **new session**, or review.
   **Save & next always advances** to the next waiting card with Undo,
   even with no change; tapping a rating number also advances after a
@@ -54,7 +58,7 @@ browser**. No account, no server, no analytics, no build step.
   drawer, and short viewports / large text / zoom fall back to normal
   page scrolling instead of clipping.
 - **Roles** — every Role card in one list with its Purposes counter
-  (n/4), recent self-rating and attention score, **sorted by Needs
+  (n/4), derived self-rating and attention score, **sorted by Needs
   Attention** by default. Sort instead by self-rating low → high,
   journal quietest first, name, or manual Deck order (remembered, in
   backups). Any role opens in Today, daily or parked.
@@ -83,10 +87,11 @@ browser**. No account, no server, no analytics, no build step.
   remain). Score = **(9 − average self-rating over the last 30 days, up
   to the 7 most recent) + journal bonus**, where journal bonus =
   min(days since latest journal / 30, 2), never journaled = 2.
-  Purpose/Role self-rating is **derived mean-of-means** from child
-  cards, and their journal recency counts descendants, so Role/Purpose
-  and parked Games are never pinned provisional just because self-rating
-  is collected on Games. With no recent self-rating the score is
+  Purpose/Role self-rating is **derived mean-of-means from Games only**
+  (legacy direct parent ratings preserved, unused), and their journal
+  recency counts descendants, so Role/Purpose and parked Games are
+  never pinned provisional just because self-rating is collected on
+  Games. With no recent self-rating the score is
   provisional — midpoint assumption **4.5 + journal bonus**, flagged
   “needs first self-rating” — so a genuinely neglected no-data card
   outranks a scored card near 0 (lived well, journaled today), while a
@@ -553,3 +558,26 @@ MIT — do what you like with it.
   7 cooling) and asserts resume target, enabled controls, Next/Prev,
   Save & next, same-rating tap, Skip, and Next-during-feedback.
 - Service-worker cache `rpg-deck-v3-3-2` (forced update).
+
+## Version 3.4.0 changes
+
+- **Games are the default rating queue**: Today defaults to Games only
+  (scope selector still offers All / Roles / Purposes / Daily only for
+  review). Existing data/backups without the new marker migrate once to
+  Games, including filtering a resumed session queue to Games; after
+  that, an explicit scope choice (including All) is preserved.
+- **Purpose/Role are derived + reflection, not rated directly**: opening
+  a Purpose/Role in Today or the hierarchy shows its derived
+  mean-of-means score from its Games and an optional reflection journal
+  (Save reflection & next), with no 0–9 rating buttons. Badges likewise
+  show the derived score. Legacy direct Purpose/Role self-ratings are
+  preserved in storage/export but never shown or used in calculations.
+- **2-day rotation applies to Games only**; Purpose/Role reflection
+  never cools a parent out of an explicit review queue. Needs Attention
+  remains Games by default, with Purpose/Role derived.
+- Schema 8 (`settings.gamesDefaultV34` migration marker; reflection
+  journal entries use `kind: "reflection"`). Guide, tooltips and all new
+  strings localized in the five languages; service-worker cache
+  `rpg-deck-v3-4-0`. Regression tests:
+  `tests/games-default-regression.mjs` and updated
+  `tests/rotation-regression.mjs`.
