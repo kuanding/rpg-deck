@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.14.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.18.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.14.0';
+const APP_VERSION = '3.18.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -39,6 +39,7 @@ let reviewingSummary = false; // user chose Review on the session summary
 let explicitOpenCardId = ''; // one card opened directly from the RPG tab
 let reviewCooling = false; // explicit opt-in only: cycle cooling Games
 let selfDrafts = new Map(); // cardId -> unsaved Today self-rating/journal draft
+let detailDrafts = new Map(); // cardId -> explicit-save detail draft {snapshot,draft,dirty,savedAt,saving}
 let rpgMode = 'role'; // last Role/Purpose/Game top tab (legacy RPG destination)
 const RPG_MODES = ['role', 'purpose', 'game'];
 let selectedRoleId = null;     // hierarchy navigation: chosen Role
@@ -133,9 +134,24 @@ async function storageSet(value) {
   }
 }
 async function save() {
+  let ok = true;
   try { await storageSet(state); }
-  catch { toast(t('error.storage')); }
+  catch { ok = false; toast(t('error.storage')); }
   renderStorageInfo();
+  return ok;
+}
+function formatSavedTime(iso) {
+  try {
+    return new Intl.DateTimeFormat(localeCode,
+      { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(iso));
+  } catch { return iso; }
+}
+function saveStateText({ dirty, saving, savedAt, error }) {
+  if (error) return t('edit.saveFailed');
+  if (saving) return t('edit.saving');
+  if (dirty) return t('edit.unsaved');
+  if (savedAt) return t('edit.savedAt', { time: formatSavedTime(savedAt) });
+  return t('edit.noChanges');
 }
 async function storageClear() {
   try {
@@ -756,6 +772,7 @@ function commitCardText(card, fields) {
 
 /* ---------- views ---------- */
 function showView(name) {
+  flushAllDetailDrafts();
   // Legacy Print destination opens Settings at the Print section.
   const focusPrint = name === 'print';
   if (focusPrint) name = 'settings';
@@ -791,6 +808,52 @@ function gotoCard(card) {
   showView(kind);
   document.querySelector(`[data-card-row="${CSS.escape(card.id)}"]`)
     ?.scrollIntoView({ block: 'center' });
+}
+
+/* Updating a card re-sorts it to the bottom (last-update order). Keep
+   the viewport where the user was — the top of the list/queue — and
+   focus the next waiting card there, never the updated bottom card. */
+function captureScrollState() {
+  const els = [document.scrollingElement, ...document.querySelectorAll(
+    '.roles-right,.roles-left,.rpg-panel,main')].filter(Boolean);
+  return { x: window.scrollX || 0, y: window.scrollY || 0,
+    els: els.map((el) => [el, el.scrollTop || 0, el.scrollLeft || 0]) };
+}
+function restoreScrollState(state) {
+  if (!state) return;
+  for (const [el, top, left] of state.els) {
+    try { el.scrollTop = top; el.scrollLeft = left; } catch {}
+  }
+  try { window.scrollTo(state.x, state.y); } catch {}
+}
+function focusNoScroll(el, scrollState) {
+  if (el?.focus) { try { el.focus({ preventScroll: true }); } catch { el.focus(); } }
+  restoreScrollState(scrollState);
+}
+function firstWaitingGame() {
+  const memo = new Map();
+  return liveCards().filter(isGameCard)
+    .map((card) => attentionInfo(card, new Date(), memo))
+    .filter((info) => !info.cooling).sort(compareAttention)[0]?.card || null;
+}
+function focusNextWaiting(scrollState, kind = 'game') {
+  let el = null;
+  if (kind === 'today') {
+    el = document.querySelector('#today-self [data-self-rating]') || $('flip-card');
+  } else if (kind === 'purpose') {
+    el = (!$('view-purpose').hidden &&
+        document.querySelector('#purpose-list [data-type-act="detail"]')) ||
+      document.querySelector('#role-detail [data-hier-act="add-purpose"]') ||
+      $('btn-add-purpose');
+  } else {
+    const next = firstWaitingGame();
+    el = (!$('view-game').hidden && next && document.querySelector(
+        `[data-attention-self-rate="${CSS.escape(next.id)}"]`)) ||
+      document.querySelector('#role-detail [data-hier-act="add-game"]') ||
+      document.querySelector('#game-list [data-type-act="detail"]') ||
+      $('btn-add-game');
+  }
+  focusNoScroll(el, scrollState);
 }
 function setRpgMode(mode, persist = true) {
   if (!RPG_MODES.includes(mode)) mode = 'role';
@@ -871,12 +934,12 @@ function renderDerivedPanel(card, panel) {
       <h3 id="today-self-title">${esc(t('today.derivedTitle'))}</h3>
       <p class="muted small">${esc(t('today.derivedHelp'))}</p>
     </div></div>
-    <p class="derived-score"><strong>${esc(score)} / 9</strong>
+    <p class="derived-score" data-tip="tip.fieldDerivedScore"><strong>${esc(score)} / 9</strong>
       <span class="muted small">${esc(info.average == null
         ? t('today.derivedNone') : t('today.derivedFrom', { count: info.childCount }))}</span></p>
     <details class="self-journal-details" open>
-      <summary>${esc(t('today.reflectionLabel'))}</summary>
-      <label class="self-journal-label"><span class="sr-only">${esc(t('today.reflectionLabel'))}</span>
+      <summary data-tip="tip.fieldReflection">${esc(t('today.reflectionLabel'))}</summary>
+      <label class="self-journal-label" data-tip="tip.fieldReflection"><span class="sr-only">${esc(t('today.reflectionLabel'))}</span>
         <textarea id="self-journal-text" rows="3" maxlength="2000"
           placeholder="${esc(t('today.reflectionPlaceholder'))}">${esc(draft.text)}</textarea></label>
     </details>
@@ -917,8 +980,8 @@ function renderSelfPanel(card) {
       data-tip="tip.selfRating">${ratingButtons}</div>
     <div class="self-scale muted small"><span>${esc(t('today.selfLow'))}</span><span>${esc(t('today.selfHigh'))}</span></div>
     <details class="self-journal-details"${draft.text || window.matchMedia('(min-width:700px)').matches ? ' open' : ''}>
-      <summary>${esc(t('today.selfJournalLabel'))}</summary>
-      <label class="self-journal-label"><span class="sr-only">${esc(t('today.selfJournalLabel'))}</span>
+      <summary data-tip="tip.fieldJournal">${esc(t('today.selfJournalLabel'))}</summary>
+      <label class="self-journal-label" data-tip="tip.fieldJournal"><span class="sr-only">${esc(t('today.selfJournalLabel'))}</span>
         <textarea id="self-journal-text" rows="2" maxlength="2000"
           placeholder="${esc(t('today.selfJournalPlaceholder'))}">${esc(draft.text)}</textarea></label>
     </details>
@@ -1097,7 +1160,9 @@ function move(delta) {
   }
   if (editing) closeInlineEditor(true);
   explicitOpenCardId = '';
+  const scrollState = captureScrollState();
   currentIndex = next; flipped = false; touchSession(); save(); renderToday();
+  focusNextWaiting(scrollState, 'today');
 }
 /* Next card in this session not yet self-rated in the session, wrapping
    around. Skipped-for-now cards are avoided first; -1 when the whole
@@ -1168,9 +1233,12 @@ function finishPendingAdvance() {
       session.exhaustedAt = new Date().toISOString(); touchSession(); save();
     }
   } finally {
+    const scrollState = captureScrollState();
     renderToday();
     if (pending.queueDone && !$('today-summary').hidden) {
-      $('today-summary-title').focus();
+      focusNoScroll($('today-summary-title'), scrollState);
+    } else {
+      focusNextWaiting(scrollState, 'today');
     }
   }
   return true;
@@ -1387,7 +1455,9 @@ async function skipToday() {
     explicitOpenCardId = '';
     session.exhaustedAt = new Date().toISOString(); touchSession(); save();
   }
+  const scrollState = captureScrollState();
   renderToday();
+  focusNextWaiting(scrollState, 'today');
   toast(t(onlySkipped ? 'today.skippedLast' : 'today.skipped'));
 }
 async function restartToday() {
@@ -1420,7 +1490,7 @@ async function endSession() {
   session.endedAt = new Date().toISOString(); touchSession();
   reviewingSummary = false;
   await save(); renderToday();
-  $('today-summary-title').focus();
+  focusNoScroll($('today-summary-title'), captureScrollState());
 }
 async function reviewCoolingCards() {
   if (pendingAdvance) cancelPendingAdvance();
@@ -1435,7 +1505,7 @@ async function reviewCoolingCards() {
   session.queueIds = cooling.map((c) => c.id);
   currentIndex = 0; session.index = 0; flipped = false;
   touchSession(); save(); renderToday();
-  $('flip-card').focus();
+  focusNoScroll($('flip-card'), captureScrollState());
 }
 async function resumeSession() {
   const session = ensureSession();
@@ -1509,7 +1579,7 @@ function openInlineEditor(focusField = 'title') {
       linksById: Object.fromEntries(state.cards.map((c) => [c.id, c.links])) }),
     draft: { ...cleanFields(disp.fields) },
     draftArchived: card.archived,
-    timer: null,
+    timer: null, dirty: false, saving: false, savedAt: '', savedSignature: '',
   };
   $('ie-title').value = editing.draft.title;
   $('ie-category').value = editing.draft.category;
@@ -1521,7 +1591,8 @@ function openInlineEditor(focusField = 'title') {
   $('ie-ifthen').value = editing.draft.ifThen;
   $('ie-archived').checked = card.archived;
   renderLinkEditor('ie', card, editing.draft.category);
-  $('inline-save-state').textContent = '';
+  editing.savedSignature = inlineSignature();
+  updateInlineSaveUi();
   renderToday();
   focusEditField(focusField);
 }
@@ -1534,11 +1605,33 @@ function readInlineDraft() {
   };
   editing.draftArchived = $('ie-archived').checked;
 }
-async function autosaveInline(final = false) {
+function inlineSignature() {
+  if (!editing) return '';
+  return JSON.stringify([editing.draft, editing.draftArchived, readLinkEditor('ie')]);
+}
+function updateInlineSaveUi() {
   if (!editing) return;
+  const text = saveStateText(editing);
+  for (const id of ['inline-save-state', 'inline-save-state-bar']) {
+    const el = $(id); if (el) el.textContent = text;
+  }
+  const cancel = $('btn-inline-cancel');
+  if (cancel) cancel.disabled = editing.saving;
+}
+async function saveInlineEditor() {
+  if (!editing || editing.saving) return false;
+  clearTimeout(editing.timer);
+  readInlineDraft();
+  const ok = await autosaveInline(true);
+  if (ok && editing) toast(saveStateText(editing));
+  return ok;
+}
+async function autosaveInline(final = false) {
+  if (!editing) return false;
   const card = state.cards.find((c) => c.id === editing.cardId);
-  if (!card) return;
-  $('inline-save-state').textContent = t('today.saving');
+  if (!card) return false;
+  editing.saving = true; updateInlineSaveUi();
+  const signatureAtStart = inlineSignature();
   const draftKind = categoryKind({ category: editing.draft.category, texts: {} });
   const wasKind = categoryKind(card);
   // Structure limit: turning a card into a Role needs a free Role slot
@@ -1548,7 +1641,6 @@ async function autosaveInline(final = false) {
   if (becomesRole && roleCount() >= MAX_ROLES) {
     editing.draft.category = displayText(card).fields.category;
     $('ie-category').value = editing.draft.category;
-    $('inline-save-state').textContent = limitMessage('roleFull');
     toast(limitMessage('roleFull'));
   }
   const beforeMeta = JSON.stringify([card.archived, card.links]);
@@ -1557,7 +1649,6 @@ async function autosaveInline(final = false) {
   const linkError = validateLinkSelection(card, selection);
   if (linkError) {
     // Text still saves; the link change that would break a limit does not.
-    $('inline-save-state').textContent = linkError;
     toast(linkError);
     renderLinkEditor('ie', card, editing.draft.category);
   } else {
@@ -1565,9 +1656,17 @@ async function autosaveInline(final = false) {
   }
   if (final) { card.archived = editing.draftArchived; }
   if (beforeMeta !== JSON.stringify([card.archived, card.links])) touchCard(card);
-  await save();
-  if (editing && !linkError) $('inline-save-state').textContent = t('today.autosaved');
- 
+  const ok = await save();
+  if (editing) {
+    editing.saving = false;
+    if (ok && !linkError) {
+      editing.savedAt = new Date().toISOString();
+      editing.savedSignature = signatureAtStart;
+    }
+    editing.dirty = inlineSignature() !== editing.savedSignature;
+    updateInlineSaveUi();
+  }
+  return ok && !linkError;
 }
 function onInlineInput() {
   if (!editing) return;
@@ -1580,6 +1679,8 @@ function onInlineInput() {
   } else if (prevChecked) {
     // keep checkbox state as-is; autosave applies it below
   }
+  editing.dirty = inlineSignature() !== editing.savedSignature;
+  updateInlineSaveUi();
   const card = currentSessionCard();
   if (card && card.id === editing.cardId) renderCardFace(card); // live preview
   clearTimeout(editing.timer);
@@ -1672,7 +1773,7 @@ function isUnattached(card) {
 function linkedChips(cards, kind) {
   if (!cards.length) return `<span class="muted">${esc(t('hierarchy.none'))}</span>`;
   return cards.map((c) => `<button class="role-chip small" data-type-act="goto"
-    data-kind="${kind}" data-id="${esc(c.id)}">${esc(displayText(c).fields.title)}${c.archived ? ' · ' + esc(t('deck.archived')) : ''}</button>`).join(' ');
+    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks">${esc(displayText(c).fields.title)}${c.archived ? ' · ' + esc(t('deck.archived')) : ''}</button>`).join(' ');
 }
 function typeCardLinks(card) {
   const kind = categoryKind(card);
@@ -1692,8 +1793,10 @@ function typeCardLinks(card) {
 function detailLinkOptions(card) {
   const kind = categoryKind(card);
   const group = (label, cards, linkKind, checkedIds, disabledIds = new Set(), fullNote = '') => `
-    <fieldset class="link-editor detail-links"><legend>${esc(label)}</legend>
-      <div class="link-list">${cards.map((c) => `<label class="link-option">
+    <fieldset class="link-editor detail-links" data-tip="tip.fieldLinks"><legend>${esc(label)}</legend>
+      <button type="button" class="primary picker-open" data-open-picker="${linkKind}"
+        data-parent-id="${esc(card.id)}" data-tip="tip.fieldPickerAdd">${esc(t('picker.addExistingOrNew'))}</button>
+      <div class="link-list">${cards.map((c) => `<label class="link-option" data-tip="tip.fieldLinks">
         <input type="checkbox" data-detail-link="${linkKind}" data-card-id="${esc(card.id)}"
           value="${esc(c.id)}" ${checkedIds.includes(c.id) ? 'checked' : ''}
           ${disabledIds.has(c.id) ? 'disabled' : ''}>
@@ -1730,13 +1833,112 @@ function detailLinkOptions(card) {
   }
   return '';
 }
+function detailDraft(card) {
+  let draft = detailDrafts.get(card.id);
+  const current = cleanFields(displayText(card).fields);
+  if (!draft) {
+    draft = { snapshot: { ...current }, draft: { ...current },
+      dirty: false, saving: false, savedAt: '', error: false, timer: null };
+    detailDrafts.set(card.id, draft);
+  } else if (!draft.dirty && !draft.saving) {
+    draft.snapshot = { ...current }; draft.draft = { ...current };
+  }
+  return draft;
+}
+function updateDetailDraftField(cardId, field, value) {
+  const card = cardById(cardId); if (!card) return null;
+  const draft = detailDraft(card);
+  draft.draft = { ...draft.draft, [field]: String(value ?? '') };
+  draft.dirty = JSON.stringify(cleanFields(draft.draft)) !==
+    JSON.stringify(cleanFields(draft.snapshot));
+  draft.error = false;
+  updateDetailSaveBars(cardId);
+  scheduleDetailAutosave(cardId);
+  return draft;
+}
+function updateDetailSaveBars(cardId) {
+  const draft = detailDrafts.get(cardId); if (!draft) return;
+  document.querySelectorAll(`[data-detail-save-bar="${CSS.escape(cardId)}"]`)
+    .forEach((bar) => {
+      const stateEl = bar.querySelector('[data-detail-save-state]');
+      if (stateEl) stateEl.textContent = saveStateText(draft);
+      const retryBtn = bar.querySelector('[data-detail-retry]');
+      if (retryBtn) retryBtn.hidden = !draft.error;
+      bar.classList.toggle('is-dirty', draft.dirty);
+    });
+  document.querySelectorAll(`[data-detail-title="${CSS.escape(cardId)}"]`)
+    .forEach((el) => { el.textContent = draft.draft.title || ''; });
+}
+function scheduleDetailAutosave(cardId) {
+  const draft = detailDrafts.get(cardId); if (!draft) return;
+  clearTimeout(draft.timer);
+  if (!draft.dirty) return;
+  draft.timer = setTimeout(() => { saveDetailCard(cardId); }, 600);
+}
+async function flushDetailDraft(cardId) {
+  const draft = detailDrafts.get(cardId);
+  if (!draft) return true;
+  clearTimeout(draft.timer);
+  if (draft.saving) return draft.pendingSave || true;
+  if (!draft.dirty) return !draft.error;
+  return saveDetailCard(cardId);
+}
+function flushAllDetailDrafts() {
+  for (const cardId of detailDrafts.keys()) flushDetailDraft(cardId);
+}
+async function saveDetailCard(cardId) {
+  const card = cardById(cardId); if (!card) return false;
+  const draft = detailDraft(card);
+  clearTimeout(draft.timer);
+  if (!draft.dirty) return !draft.error;
+  if (draft.saving) return draft.pendingSave || false;
+  draft.saving = true; draft.error = false; updateDetailSaveBars(cardId);
+  const fieldsAtStart = { ...draft.draft };
+  commitCardText(card, fieldsAtStart);
+  draft.pendingSave = save();
+  const ok = await draft.pendingSave;
+  draft.pendingSave = null;
+  draft.saving = false;
+  if (ok) {
+    draft.snapshot = cleanFields(displayText(card).fields);
+    draft.savedAt = new Date().toISOString();
+    draft.dirty = JSON.stringify(cleanFields(draft.draft)) !==
+      JSON.stringify(cleanFields(draft.snapshot));
+  } else {
+    draft.error = true; // draft kept; Retry button appears in the status bar
+  }
+  updateDetailSaveBars(cardId);
+  if (ok && draft.dirty) scheduleDetailAutosave(cardId); // typed while saving
+  // No rerender here: blur/click-out flush must not replace the element
+  // the user is clicking next. Lists refresh on navigation/close;
+  // the detail title updates in place via updateDetailSaveBars.
+  return ok;
+}
+function revertDetailCard(cardId) {
+  const card = cardById(cardId); if (!card) return false;
+  const draft = detailDraft(card);
+  clearTimeout(draft.timer); draft.draft = { ...draft.snapshot }; draft.dirty = false; draft.error = false;
+  const scrollState = captureScrollState();
+  renderRpg(); renderToday(); restoreScrollState(scrollState);
+  updateDetailSaveBars(cardId);
+  return true;
+}
+function detailSaveBarHtml(card) {
+  const draft = detailDraft(card);
+  return `<div class="detail-save-bar${draft.dirty ? ' is-dirty' : ''}" data-detail-save-bar="${esc(card.id)}" data-tip="tip.fieldAutosave">
+    <span class="save-state" data-detail-save-state aria-live="polite">${esc(saveStateText(draft))}</span>
+    <button type="button" data-detail-retry="${esc(card.id)}" ${draft.error ? '' : 'hidden'}>${esc(t('edit.retry'))}</button>
+  </div>`;
+}
 function cardDetailFieldsHtml(card) {
-  const f = displayText(card).fields;
+  const f = detailDraft(card).draft;
   const kind = categoryKind(card);
-  const field = (name, label, value, rows = 2) => `<label><span>${esc(label)}</span>
+  const fieldTips = { whyMatters: 'tip.fieldWhy', front: 'tip.fieldFront', back: 'tip.fieldBack',
+    obstacle: 'tip.fieldObstacle', ifThen: 'tip.fieldIfThen' };
+  const field = (name, label, value, rows = 2) => `<label data-tip="${fieldTips[name] || 'tip.editField'}"><span>${esc(label)}</span>
     <textarea rows="${rows}" data-detail-card="${esc(card.id)}" data-detail-field="${name}">${esc(value || '')}</textarea></label>`;
   return `<div class="card-detail-fields">
-    <label><span>${esc(t('card.title'))}</span>
+    <label data-tip="tip.fieldTitle"><span>${esc(t('card.title'))}</span>
       <input data-detail-card="${esc(card.id)}" data-detail-field="title" value="${esc(f.title)}"></label>
     ${kind === 'purpose' ? field('whyMatters', t('card.whyMatters'), f.whyMatters) : ''}
     ${field('front', t('card.front'), f.front)}
@@ -1744,22 +1946,23 @@ function cardDetailFieldsHtml(card) {
     ${field('obstacle', t('card.obstacle'), f.obstacle, 1)}
     ${field('ifThen', t('card.ifThen'), f.ifThen, 1)}
   </div>
-  <details class="card-detail-links"><summary>${esc(t('hierarchy.linkHint'))}</summary>
-    ${detailLinkOptions(card)}</details>`;
+  <details class="card-detail-links"><summary data-tip="tip.fieldLinks">${esc(t('hierarchy.linkHint'))}</summary>
+    ${detailLinkOptions(card)}</details>
+  ${detailSaveBarHtml(card)}`;
 }
 function cardDetailHtml(card) {
   if (!card) return '';
   const f = displayText(card).fields;
   return `<section class="panel card-detail" data-card-detail="${esc(card.id)}">
-    <div class="row between wrap"><h3>${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}</h3>
+    <div class="row between wrap"><h3><span data-detail-title="${esc(card.id)}">${esc(f.title)}</span>${selfRatingBadge(card)}${journalBadge(card)}</h3>
       <span class="muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span></div>
     ${cardDetailFieldsHtml(card)}
     <div class="row wrap card-detail-actions">
       ${card.archived
-        ? `<button data-type-act="restore" data-id="${esc(card.id)}">${esc(t('deck.restore'))}</button>`
-        : `<button data-type-act="open" data-id="${esc(card.id)}">${esc(t('roles.openToday'))}</button>
-           <button data-type-act="archive" data-id="${esc(card.id)}">${esc(t('deck.archive'))}</button>`}
-      <button data-type-act="close-detail" data-id="${esc(card.id)}">${esc(t('common.cancel'))}</button>
+        ? `<button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(card.id)}">${esc(t('deck.restore'))}</button>`
+        : `<button data-tip="tip.fieldOpenToday" data-type-act="open" data-id="${esc(card.id)}">${esc(t('roles.openToday'))}</button>
+           <button data-tip="tip.fieldArchive" data-type-act="archive" data-id="${esc(card.id)}">${esc(t('deck.archive'))}</button>`}
+      <button data-tip="tip.fieldCloseDetail" data-type-act="close-detail" data-id="${esc(card.id)}">${esc(t('edit.close'))}</button>
     </div>
     ${journalHtml(card)}
   </section>`;
@@ -1858,10 +2061,10 @@ function renderArchivedRoles() {
   const archived = state.cards.filter((c) => c.archived && isRoleCard(c));
   const other = state.cards.filter((c) => categoryKind(c) === 'other');
   const row = (c) => `<li class="hierarchy-row" data-card-row="${esc(c.id)}">
-    <button class="hierarchy-main" data-type-act="detail" data-id="${esc(c.id)}">
+    <button class="hierarchy-main" data-tip="tip.attentionOpen" data-type-act="detail" data-id="${esc(c.id)}">
       <span class="hierarchy-title">${esc(displayText(c).fields.title)}${journalBadge(c)}</span>
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(c))}">${esc(cardUpdateMeta(c))}</span></button>
-    ${c.archived ? `<div class="row wrap"><button data-type-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button></div>` : ''}</li>`;
+    ${c.archived ? `<div class="row wrap"><button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button></div>` : ''}</li>`;
   el.innerHTML = (archived.length
       ? `<h4>${esc(t('rpg.archivedRoles'))}</h4><ol class="hierarchy-list">${archived.map(row).join('')}</ol>` : '') +
     (other.length
@@ -2049,6 +2252,153 @@ async function setLink(child, field, parentId, on) {
   await save();
   return true;
 }
+
+/* ---------- add-card picker: existing options + Add new ----------
+   Adding a Purpose/Game (or linking Roles/Games from a Purpose, or
+   Purposes from a Game) first shows the existing cards, searchable,
+   with linked/full/archived state. "Add new" sits on top, above the
+   search bar; it creates a card already linked to the parent. */
+let pickerContext = null;
+const PICKER_CONFIG = {
+  'role-purpose': { target: 'purpose', title: 'picker.choosePurpose' },
+  'purpose-game': { target: 'game', title: 'picker.chooseGame' },
+  'purpose-role': { target: 'role', title: 'picker.chooseRole' },
+  'game-purpose': { target: 'purpose', title: 'picker.choosePurpose' },
+  'standalone-purpose': { target: 'purpose', title: 'picker.chooseExistingPurpose' },
+  'standalone-game': { target: 'game', title: 'picker.chooseExistingGame' },
+};
+function pickerParent() {
+  return pickerContext?.parentId ? cardById(pickerContext.parentId) : null;
+}
+function pickerLinked(option) {
+  const parent = pickerParent();
+  if (!parent) return false;
+  switch (pickerContext.relation) {
+    case 'role-purpose': return option.links.roleIds.includes(parent.id);
+    case 'purpose-game': return option.links.purposeIds.includes(parent.id);
+    case 'purpose-role': return parent.links.roleIds.includes(option.id);
+    case 'game-purpose': return parent.links.purposeIds.includes(option.id);
+    default: return false;
+  }
+}
+function pickerParentFull() {
+  const parent = pickerParent();
+  if (!parent) return false;
+  if (pickerContext.relation === 'role-purpose') {
+    return purposeCountForRole(parent.id) >= MAX_PURPOSES_PER_ROLE;
+  }
+  if (pickerContext.relation === 'purpose-game') {
+    return gameCountForPurpose(parent.id) >= MAX_GAMES_PER_PURPOSE;
+  }
+  return false;
+}
+function pickerOptionDisabled(option) {
+  if (option.archived || pickerLinked(option)) return true;
+  const parent = pickerParent();
+  if (!parent) return false;
+  if (pickerParentFull()) return true;
+  if (pickerContext.relation === 'purpose-role') {
+    return purposeCountForRole(option.id) >= MAX_PURPOSES_PER_ROLE;
+  }
+  if (pickerContext.relation === 'game-purpose') {
+    return gameCountForPurpose(option.id) >= MAX_GAMES_PER_PURPOSE;
+  }
+  return false;
+}
+function pickerAddNewDisabled() {
+  if (pickerParentFull()) return true;
+  return pickerContext?.relation === 'purpose-role' && roleCount() >= MAX_ROLES;
+}
+function pickerOptions(query = '') {
+  const cfg = PICKER_CONFIG[pickerContext.relation];
+  const q = query.trim().toLowerCase();
+  const rank = (c) => c.archived ? 2 : pickerLinked(c) ? 1 : 0;
+  return state.cards.filter((c) => categoryKind(c) === cfg.target)
+    .filter((c) => {
+      if (!q) return true;
+      const f = displayText(c).fields;
+      return [f.title, f.front, f.whyMatters]
+        .some((x) => String(x || '').toLowerCase().includes(q));
+    })
+    .sort((a, b) => rank(a) - rank(b) || compareRoles(a, b, 'attention'));
+}
+function renderPickerList() {
+  const query = $('picker-search').value || '';
+  const options = pickerOptions(query);
+  $('btn-picker-add-new').disabled = pickerAddNewDisabled();
+  $('btn-picker-add-new').title = pickerAddNewDisabled()
+    ? limitMessage(pickerContext.relation === 'purpose-game' ? 'gameFull'
+      : pickerContext.relation === 'purpose-role' ? 'roleFull' : 'purposeFull') : '';
+  $('picker-note').textContent = pickerParentFull()
+    ? limitMessage(pickerContext.relation === 'purpose-game' ? 'gameFull' : 'purposeFull')
+    : t('picker.existingHint');
+  $('picker-list').innerHTML = options.length ? options.map((c) => {
+    const f = displayText(c).fields;
+    const linked = pickerLinked(c);
+    const disabled = pickerOptionDisabled(c);
+    const stateLabel = c.archived ? t('deck.archived')
+      : linked ? t('picker.linked')
+      : disabled ? t('picker.full') : t('hierarchy.attach');
+    return `<button type="button" class="picker-option" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}"
+      ${disabled ? 'disabled' : ''}>
+      <span class="picker-option-main"><strong>${esc(f.title)}</strong>
+      ${f.whyMatters ? `<span class="muted small">${esc(f.whyMatters)}</span>` : ''}
+      ${f.front ? `<span class="muted small">${esc(f.front)}</span>` : ''}</span>
+      <span class="badge${linked ? ' picker-linked' : ''}">${esc(stateLabel)}</span>
+    </button>`;
+  }).join('') : `<p class="muted">${esc(t('picker.noResults'))}</p>`;
+}
+function openPicker(relation, parentId = '') {
+  if (!PICKER_CONFIG[relation]) return;
+  pickerContext = { relation, parentId };
+  $('picker-title').textContent = t(PICKER_CONFIG[relation].title);
+  $('picker-search').value = '';
+  renderPickerList();
+  const dlg = $('picker-dialog');
+  if (!dlg.open) dlg.showModal();
+  $('picker-search').focus();
+}
+function closePicker() {
+  pickerContext = null;
+  if ($('picker-dialog').open) $('picker-dialog').close();
+}
+async function pickerChoose(optionId) {
+  const option = cardById(optionId);
+  const ctx = pickerContext;
+  if (!option || !ctx || pickerOptionDisabled(option)) return;
+  const parent = pickerParent();
+  const scrollState = captureScrollState();
+  closePicker();
+  if (!parent) { gotoCard(option); return; }
+  let ok = true;
+  if (ctx.relation === 'role-purpose') ok = await setLink(option, 'roleIds', parent.id, true);
+  else if (ctx.relation === 'purpose-game') ok = await setLink(option, 'purposeIds', parent.id, true);
+  else if (ctx.relation === 'purpose-role') ok = await setLink(parent, 'roleIds', option.id, true);
+  else if (ctx.relation === 'game-purpose') ok = await setLink(parent, 'purposeIds', option.id, true);
+  if (!ok) return;
+  if (ctx.relation === 'role-purpose') selectedPurposeId = option.id;
+  if (ctx.relation === 'purpose-game') selectedGameId = option.id;
+  renderRpg(); renderToday();
+  focusNextWaiting(scrollState, ctx.relation === 'purpose-game' ? 'game' : 'purpose');
+  toast(t('picker.attached', { title: displayText(option).fields.title }));
+}
+function pickerAddNew() {
+  const ctx = pickerContext;
+  if (!ctx || pickerAddNewDisabled()) return;
+  const parent = pickerParent();
+  closePicker();
+  if (ctx.relation === 'role-purpose' || ctx.relation === 'standalone-purpose') {
+    openEditor(null, { fields: { category: 'Purpose' },
+      ...(parent ? { linkRoleId: parent.id } : {}) });
+  } else if (ctx.relation === 'purpose-game' || ctx.relation === 'standalone-game') {
+    openEditor(null, { fields: { category: 'Game' },
+      ...(parent ? { linkPurposeId: parent.id } : {}) });
+  } else if (ctx.relation === 'purpose-role') {
+    openEditor(null, { fields: { category: 'Role' }, linkPurposeIds: [parent.id] });
+  } else if (ctx.relation === 'game-purpose') {
+    openEditor(null, { fields: { category: 'Purpose' }, linkGameIds: [parent.id] });
+  }
+}
 /* ---------- Roles view: toggle Roles, drill Purpose -> Games ---------- */
 function compareRoles(a, b, mode) {
   const byOrder = a.order - b.order;
@@ -2095,7 +2445,7 @@ function journalEntryHtml(card, entry) {
   if (journalEditingId === entry.id) {
     return `<li class="journal-entry editing">
       <form class="journal-edit-form" data-card-id="${esc(card.id)}" data-entry-id="${esc(entry.id)}">
-        <label><span>${esc(t('journal.entryText'))}</span>
+        <label data-tip="tip.fieldJournal"><span>${esc(t('journal.entryText'))}</span>
           <textarea name="text" rows="3" maxlength="2000" required>${esc(disp.text)}</textarea></label>
         <p class="muted small">${esc(t('journal.editLang'))}</p>
         <div class="row">
@@ -2127,12 +2477,12 @@ function journalHtml(card, { search = true, form = true } = {}) {
   return `<section class="journal" aria-label="${esc(t('journal.title'))}">
     <div class="row between wrap">
       <h4>${esc(t('journal.title'))} <span class="badge journal-badge">${all.length}</span></h4>
-      ${search && all.length > 3 ? `<label class="journal-search-wrap"><span class="sr-only">${esc(t('journal.search'))}</span>
+      ${search && all.length > 3 ? `<label class="journal-search-wrap" data-tip="tip.fieldJournalSearch"><span class="sr-only">${esc(t('journal.search'))}</span>
         <input type="search" class="journal-search" data-card-id="${esc(card.id)}"
           placeholder="${esc(t('journal.search'))}" value="${esc(journalQuery)}"></label>` : ''}
     </div>
     ${form ? `<form class="journal-form" data-card-id="${esc(card.id)}">
-      <label><span>${esc(t('journal.addLabel'))}</span>
+      <label data-tip="tip.fieldJournal"><span>${esc(t('journal.addLabel'))}</span>
         <textarea name="text" rows="2" maxlength="2000" required
           placeholder="${esc(t('journal.placeholder'))}"></textarea></label>
       <button type="submit" class="primary" data-tip="tip.journalAdd">${esc(t('journal.add'))}</button>
@@ -2220,26 +2570,14 @@ function renderHierarchy(roles) {
     <p class="muted small">${esc(t('today.derivedHelp'))}</p>
     ${isOverLimit(role) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
     <div class="row wrap">
-      <button data-hier-act="open" data-id="${esc(role.id)}">${esc(t('roles.openToday'))}</button>
-      <button data-hier-act="add-purpose" data-id="${esc(role.id)}" class="primary"
-        ${allPurposes.length >= MAX_PURPOSES_PER_ROLE ? `disabled title="${esc(limitMessage('purposeFull'))}"` : ''}>${esc(t('hierarchy.addPurpose'))}</button>
+      <button data-tip="tip.fieldOpenToday" data-hier-act="open" data-id="${esc(role.id)}">${esc(t('roles.openToday'))}</button>
+      <button data-tip="tip.fieldAddPurpose" data-hier-act="add-purpose" data-id="${esc(role.id)}" class="primary">${esc(t('hierarchy.addPurpose'))}</button>
     </div>${cardDetailFieldsHtml(role)}`;
   if (!purpose) {
     html += `<h4>${esc(t('hierarchy.purposesOf', { title: rf.title }))}</h4>`;
     html += purposes.length
       ? `<ol class="hierarchy-list">${purposes.map((p) => hierarchyRow(p, 'select-purpose')).join('')}</ol>`
       : `<p class="muted">${esc(t('hierarchy.noPurposes'))}</p>`;
-    const un = unattachedPurposes();
-    if (un.length) {
-      html += `<h4>${esc(t('hierarchy.unattachedPurposes'))}</h4>
-        <ol class="hierarchy-list">${un.map((p) => `<li class="hierarchy-row">
-          <button class="hierarchy-main" data-hier-act="view-purpose" data-id="${esc(p.id)}">
-            <span class="hierarchy-title">${esc(displayText(p).fields.title)}${selfRatingBadge(p)}${journalBadge(p)}</span>
-</button>
-          <button data-hier-act="attach-purpose" data-id="${esc(p.id)}"
-            ${allPurposes.length >= MAX_PURPOSES_PER_ROLE ? `disabled title="${esc(limitMessage('purposeFull'))}"` : ''}>${esc(t('hierarchy.attach'))}</button>
-        </li>`).join('')}</ol>`;
-    }
     html += journalHtml(role);
   } else {
     const pf = displayText(purpose).fields;
@@ -2253,11 +2591,11 @@ function renderHierarchy(roles) {
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
         ${rolesForPurpose(purpose).map((r) =>
-          `<button class="role-chip small" data-hier-act="goto-role" data-id="${esc(r.id)}">${esc(displayText(r).fields.title)}</button>`).join(' ') || esc(t('hierarchy.none'))}</p>
+          `<button class="role-chip small" data-tip="tip.fieldLinks" data-hier-act="goto-role" data-id="${esc(r.id)}">${esc(displayText(r).fields.title)}</button>`).join(' ') || esc(t('hierarchy.none'))}</p>
       <div class="row wrap">
-        <button data-hier-act="detach-purpose" data-id="${esc(purpose.id)}">${esc(t('hierarchy.detachFromRole'))}</button>
-        <button data-hier-act="add-game" data-id="${esc(purpose.id)}" class="primary"
-          ${allGames.length >= MAX_GAMES_PER_PURPOSE ? `disabled title="${esc(limitMessage('gameFull'))}"` : ''}>${esc(t('hierarchy.addGame'))}</button>
+        <button data-tip="tip.fieldLinks" data-hier-act="detach-purpose" data-id="${esc(purpose.id)}">${esc(t('hierarchy.detachFromRole'))}</button>
+        <button data-tip="tip.fieldPickerAdd" data-hier-act="add-role" data-id="${esc(purpose.id)}">${esc(t('picker.addRole'))}</button>
+        <button data-tip="tip.fieldAddGame" data-hier-act="add-game" data-id="${esc(purpose.id)}" class="primary">${esc(t('hierarchy.addGame'))}</button>
       </div>${cardDetailFieldsHtml(purpose)}
       <h4>${esc(t('hierarchy.gamesOf', { title: pf.title }))}</h4>`;
     html += games.length
@@ -2270,19 +2608,9 @@ function renderHierarchy(roles) {
         <div class="row between wrap"><h4>${esc(displayText(game).fields.title)}${selfRatingBadge(game)}</h4>
 </div>
         <div class="row wrap">
-          <button data-hier-act="open-game" data-id="${esc(game.id)}">${esc(t('roles.openToday'))}</button>
-          <button data-hier-act="detach-game" data-id="${esc(game.id)}">${esc(t('hierarchy.detachFromPurpose'))}</button>
+          <button data-tip="tip.fieldOpenToday" data-hier-act="open-game" data-id="${esc(game.id)}">${esc(t('roles.openToday'))}</button>
+          <button data-tip="tip.fieldLinks" data-hier-act="detach-game" data-id="${esc(game.id)}">${esc(t('hierarchy.detachFromPurpose'))}</button>
         </div>${cardDetailFieldsHtml(game)}${journalHtml(game)}</div>`;
-    }
-    const un = unattachedGames();
-    if (un.length) {
-      html += `<h4>${esc(t('hierarchy.unattachedGames'))}</h4>
-        <ol class="hierarchy-list">${un.map((g) => `<li class="hierarchy-row">
-          <button class="hierarchy-main" data-hier-act="view-game" data-id="${esc(g.id)}">
-            <span class="hierarchy-title">${esc(displayText(g).fields.title)}${selfRatingBadge(g)}${journalBadge(g)}</span></button>
-          <button data-hier-act="attach-game" data-id="${esc(g.id)}"
-            ${allGames.length >= MAX_GAMES_PER_PURPOSE ? `disabled title="${esc(limitMessage('gameFull'))}"` : ''}>${esc(t('hierarchy.attach'))}</button>
-        </li>`).join('')}</ol>`;
     }
     html += '</div>';
   }
@@ -2290,6 +2618,7 @@ function renderHierarchy(roles) {
   detail.innerHTML = html;
 }
 function selectRole(id, keepPurpose = false) {
+  flushAllDetailDrafts();
   selectedRoleId = id;
   if (!keepPurpose) { selectedPurposeId = null; selectedGameId = null; }
   renderRoles();
@@ -2307,7 +2636,7 @@ function openCardInTodayOrEditor(card) {
   jumpToCardInSession(card, true); // any live card
   save();
   showView('today');
-  $('flip-card').focus();
+  focusNoScroll($('flip-card'), captureScrollState());
 }
 
 function renderRpg() {
@@ -2338,7 +2667,7 @@ function openRole(card) {
   jumpToCardInSession(card, false);
   save();
   showView('today');
-  $('flip-card').focus();
+  focusNoScroll($('flip-card'), captureScrollState());
 }
 
 
@@ -2566,12 +2895,14 @@ async function selfRateFromAttention(card, rating) {
     session.skippedIds = session.skippedIds.filter((id) => id !== card.id);
   }
   selfDrafts.delete(card.id);
+  const scrollState = captureScrollState();
   await save();
   renderAttention(); renderDeck(); renderRoles();
   toast(t('attention.selfRatedToast',
     { title: displayText(card).fields.title, rating }));
-  document.querySelector(
-    `[data-attention-self-rate="${CSS.escape(card.id)}"][data-rating="${rating}"]`)?.focus();
+  // Updated card sank to the bottom; stay at the top and focus the
+  // next waiting Game for rating instead of following it down.
+  focusNextWaiting(scrollState, 'game');
 }
 const fmtDateTime = (iso) => {
   if (!iso) return '';
@@ -2683,7 +3014,7 @@ function renderLinkList(prefix, mode, card, preset) {
         count: (o.card.links.purposeIds || []).length, max: MAX_PURPOSES_PER_ROLE });
       disabled = !o.checked && checkedCount >= MAX_GAMES_PER_PURPOSE;
     }
-    return `<label class="check link-option"><input type="checkbox" value="${esc(o.id)}"${
+    return `<label class="check link-option" data-tip="tip.fieldLinks"><input type="checkbox" value="${esc(o.id)}"${
       o.checked ? ' checked' : ''}${disabled ? ' disabled' : ''}> <span>${esc(displayText(o.card).fields.title)}${
       meta ? ` (${esc(meta)})` : ''}</span></label>`;
   }).join('')
@@ -2832,10 +3163,12 @@ async function submitCard(ev) {
     }
   }
   state.onboarded = true;
+  const scrollState = captureScrollState();
   await save();
   $('card-dialog').close();
   toast(t('toast.saved'));
   renderDeck(); renderRoles(); renderToday();
+  focusNextWaiting(scrollState, kind === 'game' ? 'game' : 'purpose');
 }
 async function deleteCard() {
   const id = $('f-id').value;
@@ -3022,16 +3355,17 @@ async function startWith(cards) {
 
 
 /* ---------- tooltips ---------- */
-let tipTimer = null, tipHideTimer = null;
+let tipTimer = null, tipHideTimer = null, tipDescribedEl = null;
 function positionTooltip(target) {
   const tip = $('tooltip');
   const r = target.getBoundingClientRect();
   tip.hidden = false;
   const w = tip.offsetWidth, h = tip.offsetHeight;
   let left = r.left + r.width / 2 - w / 2;
-  left = Math.min(Math.max(left, 8), window.innerWidth - w - 8);
+  left = Math.min(Math.max(left, 8), Math.max(8, window.innerWidth - w - 8));
   let top = r.top - h - 8;
   if (top < 8) top = r.bottom + 8;
+  top = Math.min(top, Math.max(8, window.innerHeight - h - 8));
   tip.style.left = left + 'px';
   tip.style.top = top + 'px';
 }
@@ -3039,10 +3373,20 @@ function showTooltip(target) {
   if (guide || !target?.dataset?.tip) return;
   const tip = $('tooltip');
   tip.textContent = t(target.dataset.tip);
+  // Associate the tooltip with the focusable control for screen readers.
+  // Field tooltips live on the <label>, so describe its control instead.
+  const control = target.matches('label')
+    ? target.querySelector('input,textarea,select,button') : target;
+  if (tipDescribedEl && tipDescribedEl !== control)
+    tipDescribedEl.removeAttribute('aria-describedby');
+  tipDescribedEl = control || null;
+  if (tipDescribedEl) tipDescribedEl.setAttribute('aria-describedby', 'tooltip');
   positionTooltip(target);
 }
 function hideTooltip() {
   clearTimeout(tipTimer); clearTimeout(tipHideTimer);
+  if (tipDescribedEl) tipDescribedEl.removeAttribute('aria-describedby');
+  tipDescribedEl = null;
   $('tooltip').hidden = true;
 }
 function wireTooltips() {
@@ -3053,23 +3397,28 @@ function wireTooltips() {
     tipTimer = setTimeout(() => showTooltip(el), 350);
   });
   document.addEventListener('mouseout', (e) => {
-    if (e.target.closest?.('[data-tip]')) hideTooltip();
+    const el = e.target.closest?.('[data-tip]');
+    if (el && !el.contains(e.relatedTarget)) hideTooltip();
   });
   document.addEventListener('focusin', (e) => {
     const el = e.target.closest?.('[data-tip]');
     if (el) showTooltip(el);
   });
   document.addEventListener('focusout', hideTooltip);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') hideTooltip();
+  });
   document.addEventListener('pointerdown', (e) => {
-    // Touch: brief tooltip alongside the tap, so the control explains itself.
+    // Touch: show the field explanation alongside the tap. Editable card
+    // text still opens its editor; the tooltip just explains the field.
     if (e.pointerType !== 'touch') return;
     const el = e.target.closest?.('[data-tip]');
-    if (!el || el.dataset.editField) return; // tapping text opens the editor
+    if (!el) return;
     showTooltip(el);
     clearTimeout(tipHideTimer);
-    tipHideTimer = setTimeout(hideTooltip, 1400);
+    tipHideTimer = setTimeout(hideTooltip, 2800);
   }, { passive: true });
-  window.addEventListener('scroll', hideTooltip, { passive: true });
+  window.addEventListener('scroll', hideTooltip, { passive: true, capture: true });
   window.addEventListener('resize', () => { hideTooltip(); if (guide) positionGuide(); });
 }
 
@@ -3208,7 +3557,7 @@ function wire() {
       const rating = Number(ratingBtn.dataset.selfRating);
       persistDraftRating(card, rating).then((wasSameRating) => {
         $('today-self').dataset.sig = ''; renderToday();
-        document.querySelector(`[data-self-rating="${rating}"]`)?.focus();
+        focusNoScroll(document.querySelector(`[data-self-rating="${rating}"]`), captureScrollState());
         scheduleRatingAdvance(card, wasSameRating);
       });
       return;
@@ -3235,7 +3584,7 @@ function wire() {
   $('btn-review-summary').addEventListener('click', () => {
     reviewingSummary = true;
     currentIndex = 0; flipped = false; touchSession(); renderToday();
-    $('flip-card').focus();
+    focusNoScroll($('flip-card'), captureScrollState());
   });
   $('btn-restart-today').addEventListener('click', restartToday);
   $('btn-end-session').addEventListener('click', endSession);
@@ -3262,9 +3611,9 @@ function wire() {
       return;
     }
     if (e.key === 'Escape') hideTooltip();
-    if ($('card-dialog').open) return;
+    if ($('card-dialog').open || $('picker-dialog').open) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && editing) {
-      e.preventDefault(); closeInlineEditor(true); return;
+      e.preventDefault(); saveInlineEditor(); return;
     }
     if (e.key === 'Escape' && editing) { closeInlineEditor(false); return; }
     if ($('view-today').hidden) return;
@@ -3332,6 +3681,7 @@ function wire() {
       document.querySelector(`[data-card-detail="${CSS.escape(card.id)}"]`)
         ?.scrollIntoView({ block: 'start' });
     } else if (act === 'close-detail') {
+      await flushDetailDraft(card.id);
       if (isPurposeCard(card)) selectedPurposeId = null;
       if (isGameCard(card)) selectedGameId = null;
       renderRpg();
@@ -3347,10 +3697,19 @@ function wire() {
   $('rpg-purpose-panel').addEventListener('click', typeCardClick);
   $('rpg-game-panel').addEventListener('click', typeCardClick);
   $('archived-roles').addEventListener('click', typeCardClick);
-  $('btn-add-purpose').addEventListener('click', () =>
-    openEditor(null, { fields: { category: 'Purpose' } }));
-  $('btn-add-game').addEventListener('click', () =>
-    openEditor(null, { fields: { category: 'Game' } }));
+  $('btn-add-purpose').addEventListener('click', () => openPicker('standalone-purpose'));
+  $('btn-add-game').addEventListener('click', () => openPicker('standalone-game'));
+  $('btn-picker-add-new').addEventListener('click', pickerAddNew);
+  $('btn-picker-cancel').addEventListener('click', closePicker);
+  $('picker-search').addEventListener('input', renderPickerList);
+  $('picker-list').addEventListener('click', (e) => {
+    const btn = e.target.closest?.('[data-picker-option]');
+    if (btn && !btn.disabled) pickerChoose(btn.dataset.pickerOption);
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('[data-open-picker]');
+    if (btn) openPicker(btn.dataset.openPicker, btn.dataset.parentId);
+  });
   $('btn-add-role').addEventListener('click', () => {
     if (roleCount() >= MAX_ROLES) { toast(limitMessage('roleFull')); return; }
     openEditor(null, { fields: { category: 'Role' } });
@@ -3389,13 +3748,9 @@ function wire() {
     else if (act === 'select-game' && card) { selectedGameId = card.id; renderRoles(); }
     else if (act === 'goto-role' && card) gotoCard(card);
     else if (act === 'open' || act === 'open-game') openCardInTodayOrEditor(card);
- else if (act === 'add-purpose') {
-      openEditor(null, { fields: { category: 'Purpose' },
-        linkRoleId: btn.dataset.id });
-    } else if (act === 'add-game') {
-      openEditor(null, { fields: { category: 'Game' },
-        linkPurposeId: btn.dataset.id });
-    } else if (act === 'attach-purpose' && card) {
+ else if (act === 'add-purpose') openPicker('role-purpose', btn.dataset.id);
+    else if (act === 'add-game') openPicker('purpose-game', btn.dataset.id);
+    else if (act === 'add-role') openPicker('purpose-role', btn.dataset.id); else if (act === 'attach-purpose' && card) {
       await setLink(card, 'roleIds', selectedRoleId, true); renderRoles();
     } else if (act === 'detach-purpose' && card) {
       await setLink(card, 'roleIds', selectedRoleId, false);
@@ -3432,15 +3787,32 @@ function wire() {
     }
   }
 
+  document.addEventListener('input', (e) => {
+    const fieldEl = e.target.closest?.('[data-detail-field]');
+    if (fieldEl) updateDetailDraftField(fieldEl.dataset.detailCard,
+      fieldEl.dataset.detailField, fieldEl.value);
+  });
+  document.addEventListener('click', async (e) => {
+    const retryBtn = e.target.closest?.('[data-detail-retry]');
+    if (retryBtn) { await saveDetailCard(retryBtn.dataset.detailRetry); return; }
+    // Click/tap outside a detail field flushes its pending autosave.
+    if (!e.target.closest?.('[data-detail-field]')) flushAllDetailDrafts();
+  });
+  document.addEventListener('focusout', (e) => {
+    const fieldEl = e.target.closest?.('[data-detail-field]');
+    if (fieldEl) flushDetailDraft(fieldEl.dataset.detailCard);
+  });
+  window.addEventListener('beforeunload', flushAllDetailDrafts);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushAllDetailDrafts();
+  });
   document.addEventListener('change', async (e) => {
     const fieldEl = e.target.closest?.('[data-detail-field]');
     if (fieldEl) {
-      const card = cardById(fieldEl.dataset.detailCard);
-      if (!card) return;
-      const fields = { ...displayText(card).fields,
-        [fieldEl.dataset.detailField]: fieldEl.value.trim() };
-      commitCardText(card, fields);
-      await save(); renderRpg(); renderToday();
+      // Blur/change flushes the autosave immediately.
+      updateDetailDraftField(fieldEl.dataset.detailCard,
+        fieldEl.dataset.detailField, fieldEl.value);
+      await flushDetailDraft(fieldEl.dataset.detailCard);
       return;
     }
     const linkEl = e.target.closest?.('[data-detail-link]');
@@ -3463,7 +3835,9 @@ function wire() {
     else if (mode === 'purpose-role') await setLink(card, 'roleIds', other.id, linkEl.checked);
     else if (mode === 'purpose-game') await setLink(other, 'purposeIds', card.id, linkEl.checked);
     else if (mode === 'game-purpose') await setLink(card, 'purposeIds', other.id, linkEl.checked);
+    const scrollState = captureScrollState();
     await save(); renderRpg(); renderToday();
+    focusNextWaiting(scrollState, isGameCard(card) ? 'game' : 'purpose');
   });
   /* Journal: add / edit / delete / search, wherever the form appears. */
   document.addEventListener('submit', async (e) => {
@@ -3492,7 +3866,9 @@ function wire() {
       await save();
       toast(t('toast.saved'));
     }
+    const scrollState = captureScrollState();
     rerenderJournalHosts();
+    restoreScrollState(scrollState);
   });
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest?.('button[data-journal-act]');

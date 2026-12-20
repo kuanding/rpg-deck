@@ -40,7 +40,7 @@
       <div class="stack">
         <button id="btn-start-template" class="primary" data-i18n="onboarding.template">Start with the example deck</button>
         <button id="btn-start-blank" data-i18n="onboarding.blank">Start blank</button>
-        <label class="file-btn">
+        <label class="file-btn" data-tip="tip.fieldImportFile">
           <span data-i18n="onboarding.import">Import a backup (JSON)</span>
           <input type="file" id="import-file-onboarding" accept="application/json,.json" hidden>
         </label>
@@ -56,13 +56,13 @@
         <p id="today-progress" class="muted" aria-live="polite"></p>
       </div>
       <div class="session-controls">
-        <label><span data-i18n="session.order">Order</span>
+        <label data-tip="tip.sessionOrder"><span data-i18n="session.order">Order</span>
           <select id="session-order" data-tip="tip.sessionOrder">
             <option value="attention" data-i18n="session.orderAttention">Needs attention</option>
             <option value="hierarchy" data-i18n="session.orderHierarchy">Role → Purpose → Game</option>
             <option value="random" data-i18n="session.orderRandom">Shuffle</option>
           </select></label>
-        <label><span data-i18n="session.scope">Cards</span>
+        <label data-tip="tip.sessionScope"><span data-i18n="session.scope">Cards</span>
           <select id="session-scope" data-tip="tip.sessionScope">
             <option value="game" data-i18n="session.scopeGames">Games only</option>
             <option value="all" data-i18n="session.scopeAll">All cards</option>
@@ -81,17 +81,17 @@
       <article id="flip-card" class="flip-card" tabindex="0">
         <div class="flip-inner">
           <div class="card-face card-front">
-            <p class="card-kicker"><span id="card-category" class="editable-field" data-edit-field="category" data-tip="tip.editField" tabindex="0" role="button"></span><span id="card-structure" class="rating" hidden></span></p>
-            <h3 id="card-title" class="editable-field" data-edit-field="title" data-tip="tip.editField" tabindex="0" role="button"></h3>
-            <p id="card-why-wrap" class="card-why" hidden><strong data-i18n="card.whyMatters">Why this matters / difference I want to make</strong><br><span id="card-why-text" class="editable-field" data-edit-field="whyMatters" data-tip="tip.editField" tabindex="0" role="button"></span></p>
-            <p id="card-front-text" class="card-text editable-field" data-edit-field="front" data-tip="tip.editField" tabindex="0" role="button"></p>
+            <p class="card-kicker"><span id="card-category" class="editable-field" data-edit-field="category" data-tip="tip.fieldCategory" tabindex="0" role="button"></span><span id="card-structure" class="rating" hidden></span></p>
+            <h3 id="card-title" class="editable-field" data-edit-field="title" data-tip="tip.fieldTitle" tabindex="0" role="button"></h3>
+            <p id="card-why-wrap" class="card-why" hidden><strong data-i18n="card.whyMatters">Why this matters / difference I want to make</strong><br><span id="card-why-text" class="editable-field" data-edit-field="whyMatters" data-tip="tip.fieldWhy" tabindex="0" role="button"></span></p>
+            <p id="card-front-text" class="card-text editable-field" data-edit-field="front" data-tip="tip.fieldFront" tabindex="0" role="button"></p>
             <p class="flip-hint" data-i18n="today.flipHint">Tap the card to flip</p>
           </div>
           <div class="card-face card-back">
             <p class="card-kicker" data-i18n="card.back">Back</p>
-            <p id="card-back-text" class="card-text editable-field" data-edit-field="back" data-tip="tip.editField" tabindex="0" role="button"></p>
-            <p id="card-obstacle-wrap" class="card-extra"><strong data-i18n="card.obstacle">Obstacle</strong><br><span id="card-obstacle" class="editable-field" data-edit-field="obstacle" data-tip="tip.editField" tabindex="0" role="button"></span></p>
-            <p id="card-ifthen-wrap" class="card-extra"><strong data-i18n="card.ifThen">If–then</strong><br><span id="card-ifthen" class="editable-field" data-edit-field="ifThen" data-tip="tip.editField" tabindex="0" role="button"></span></p>
+            <p id="card-back-text" class="card-text editable-field" data-edit-field="back" data-tip="tip.fieldBack" tabindex="0" role="button"></p>
+            <p id="card-obstacle-wrap" class="card-extra"><strong data-i18n="card.obstacle">Obstacle</strong><br><span id="card-obstacle" class="editable-field" data-edit-field="obstacle" data-tip="tip.fieldObstacle" tabindex="0" role="button"></span></p>
+            <p id="card-ifthen-wrap" class="card-extra"><strong data-i18n="card.ifThen">If–then</strong><br><span id="card-ifthen" class="editable-field" data-edit-field="ifThen" data-tip="tip.fieldIfThen" tabindex="0" role="button"></span></p>
           </div>
         </div>
       </article>
@@ -102,33 +102,36 @@
           <span id="inline-save-state" class="muted small" aria-live="polite"></span>
         </div>
         <p id="inline-lang-note" class="muted small"></p>
-        <label><span data-i18n="card.title">Title</span><input id="ie-title" maxlength="120"></label>
+        <label data-tip="tip.fieldTitle"><span data-i18n="card.title">Title</span><input id="ie-title" maxlength="120"></label>
         <div class="form-grid two">
-          <label><span data-i18n="card.category">Category</span><input id="ie-category" maxlength="40"></label>
-          <label class="check"><input type="checkbox" id="ie-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
+          <label data-tip="tip.fieldCategory"><span data-i18n="card.category">Category</span><input id="ie-category" maxlength="40"></label>
+          <label class="check" data-tip="tip.fieldArchive"><input type="checkbox" id="ie-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
         </div>
-        <label id="ie-why-wrap" hidden><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><textarea id="ie-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
-        <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="ie-front" rows="3" maxlength="600"></textarea></label>
-        <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="ie-back" rows="3" maxlength="600"></textarea></label>
+        <label id="ie-why-wrap" hidden data-tip="tip.fieldWhy"><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><textarea id="ie-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
+        <label data-tip="tip.fieldFront"><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="ie-front" rows="3" maxlength="600"></textarea></label>
+        <label data-tip="tip.fieldBack"><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="ie-back" rows="3" maxlength="600"></textarea></label>
         <div class="form-grid two">
-          <label><span data-i18n="card.obstacle">Obstacle</span><input id="ie-obstacle" maxlength="200"></label>
-          <label><span data-i18n="card.ifThen">If–then plan</span><input id="ie-ifthen" maxlength="200"></label>
+          <label data-tip="tip.fieldObstacle"><span data-i18n="card.obstacle">Obstacle</span><input id="ie-obstacle" maxlength="200"></label>
+          <label data-tip="tip.fieldIfThen"><span data-i18n="card.ifThen">If–then plan</span><input id="ie-ifthen" maxlength="200"></label>
         </div>
-        <fieldset id="ie-links-wrap" class="link-editor" hidden>
+        <fieldset id="ie-links-wrap" class="link-editor" data-tip="tip.fieldLinks" hidden>
           <legend id="ie-links-legend"></legend>
           <p class="muted small" data-i18n="hierarchy.linkHint"></p>
           <p id="ie-links-note" class="muted small" aria-live="polite"></p>
           <div id="ie-links" class="link-list"></div>
         </fieldset>
-        <fieldset id="ie-game-links-wrap" class="link-editor" hidden>
+        <fieldset id="ie-game-links-wrap" class="link-editor" data-tip="tip.fieldLinks" hidden>
           <legend id="ie-game-links-legend"></legend>
           <p class="muted small" data-i18n="hierarchy.linkHint"></p>
           <p id="ie-game-links-note" class="muted small" aria-live="polite"></p>
           <div id="ie-game-links" class="link-list"></div>
         </fieldset>
-        <div class="row between wrap editor-actions">
-          <button type="button" id="btn-inline-cancel" data-i18n="common.cancel">Cancel</button>
-          <button type="submit" class="primary" data-i18n="today.editDone">Done editing</button>
+        <div class="row between wrap editor-actions inline-save-bar">
+          <span id="inline-save-state-bar" class="save-state" aria-live="polite"></span>
+          <div class="row wrap">
+            <button type="button" id="btn-inline-cancel" data-tip="tip.fieldRevert" data-i18n="edit.revert">Cancel changes</button>
+            <button type="submit" data-i18n="today.editDone">Done editing</button>
+          </div>
         </div>
       </form>
      </div>
@@ -170,7 +173,7 @@
         <h2 data-i18n="rpg.roleCards">Role cards</h2>
         <p id="roles-summary" class="muted" aria-live="polite"></p>
       </div>
-      <label class="roles-sort-wrap" id="roles-sort-wrap"><span data-i18n="roles.sort">Sort roles</span>
+      <label class="roles-sort-wrap" id="roles-sort-wrap" data-tip="tip.fieldRoleSort"><span data-i18n="roles.sort">Sort roles</span>
         <select id="roles-sort">
           <option value="attention" data-i18n="roles.sortAttention">Needs attention</option>
           <option value="self-asc" data-i18n="roles.sortSelfAsc">Self-rating: low → high</option>
@@ -202,7 +205,7 @@
   <section id="view-purpose" class="view" hidden>
     <div class="roles-head">
       <div class="roles-titleblock"><h2 data-i18n="rpg.purposeCards">Purpose cards</h2></div>
-      <div class="row wrap rpg-add-actions"><button id="btn-add-purpose" class="primary" data-i18n="hierarchy.addPurpose">+ Add purpose</button></div>
+      <div class="row wrap rpg-add-actions"><button id="btn-add-purpose" class="primary" data-tip="tip.fieldAddPurpose" data-i18n="hierarchy.addPurpose">+ Add purpose</button></div>
     </div>
     <div id="rpg-purpose-panel" class="rpg-panel">
       <p class="muted" data-i18n="rpg.purposeBody"></p>
@@ -216,7 +219,7 @@
   <section id="view-game" class="view" hidden>
     <div class="roles-head">
       <div class="roles-titleblock"><h2 data-i18n="rpg.gameCards">Game cards</h2></div>
-      <div class="row wrap rpg-add-actions"><button id="btn-add-game" class="primary" data-i18n="hierarchy.addGame">+ Add game</button></div>
+      <div class="row wrap rpg-add-actions"><button id="btn-add-game" class="primary" data-tip="tip.fieldAddGame" data-i18n="hierarchy.addGame">+ Add game</button></div>
     </div>
     <div id="rpg-game-panel" class="rpg-panel">
       <p class="muted" data-i18n="rpg.gameBody"></p>
@@ -233,14 +236,14 @@
   <section id="view-settings" class="view" hidden>
     <h2 data-i18n="settings.title">Settings</h2>
     <div class="panel form-grid">
-      <label><span data-i18n="settings.theme">Theme</span>
+      <label data-tip="tip.fieldTheme"><span data-i18n="settings.theme">Theme</span>
         <select id="setting-theme">
           <option value="system" data-i18n="settings.system">Follow system</option>
           <option value="light" data-i18n="settings.light">Light</option>
           <option value="dark" data-i18n="settings.dark">Dark</option>
         </select>
       </label>
-      <label><span data-i18n="settings.language">Language</span>
+      <label data-tip="tip.language"><span data-i18n="settings.language">Language</span>
         <select id="setting-language" data-tip="tip.language">
           <option value="system" data-i18n="settings.system">Follow system</option>
           <option value="en">English</option>
@@ -253,7 +256,7 @@
     </div>
     <div class="panel stack">
       <h3 data-i18n="settings.todayBehavior">Today</h3>
-      <label class="check"><input type="checkbox" id="setting-auto-advance" checked>
+      <label class="check" data-tip="tip.fieldAutoAdvance"><input type="checkbox" id="setting-auto-advance" checked>
         <span data-i18n="settings.autoAdvance">Automatically advance after tapping a rating</span></label>
       <p class="muted" data-i18n="settings.autoAdvanceBody">After you tap a self-rating number, the app briefly confirms it, then moves to the next waiting card. Save & next always advances; turn this off to stay after tapping a number until you press Save & next.</p>
     </div>
@@ -261,20 +264,20 @@
     <h3 data-i18n="print.title">Print your deck on A4</h3>
     <p class="muted print-body" data-i18n="print.body">Print at 100% (actual size), cut along the dashed lines, and carry the cards in your wallet or notebook. For double-sided printing choose “flip on long edge”.</p>
     <div class="form-grid">
-      <label><span data-i18n="print.layout">Layout</span>
+      <label data-tip="tip.fieldPrintLayout"><span data-i18n="print.layout">Layout</span>
         <select id="print-layout">
           <option value="wallet" data-i18n="print.wallet">Wallet cards 85 × 55 mm (8 per page)</option>
           <option value="notebook" data-i18n="print.notebook">Notebook inserts 92 × 135 mm (4 per page)</option>
           <option value="a6" data-i18n="print.a6">Large cards 98 × 141 mm (4 per page)</option>
         </select>
       </label>
-      <label><span data-i18n="print.scope">Cards</span>
+      <label data-tip="tip.fieldPrintScope"><span data-i18n="print.scope">Cards</span>
         <select id="print-scope">
           <option value="all" data-i18n="print.all">All live cards</option>
           <option value="game" data-i18n="session.scopeGames">Games only</option>
         </select>
       </label>
-      <label><span data-i18n="print.sides">Sides</span>
+      <label data-tip="tip.fieldPrintSides"><span data-i18n="print.sides">Sides</span>
         <select id="print-sides">
           <option value="both" data-i18n="print.both">Front + back (double-sided)</option>
           <option value="front" data-i18n="print.frontOnly">Front only</option>
@@ -288,19 +291,19 @@
       <h3 data-i18n="settings.data">Your data</h3>
       <p class="muted" data-i18n="settings.dataBody">Stored only in this browser (IndexedDB). Export a JSON backup to move to another device or keep a copy.</p>
       <div class="row wrap">
-        <button id="btn-export" class="primary" data-i18n="settings.export">Export backup (JSON)</button>
-        <label class="file-btn">
+        <button id="btn-export" class="primary" data-tip="tip.fieldExport" data-i18n="settings.export">Export backup (JSON)</button>
+        <label class="file-btn" data-tip="tip.fieldImportFile">
           <span data-i18n="settings.import">Import backup</span>
           <input type="file" id="import-file" accept="application/json,.json" hidden>
         </label>
-        <select id="import-mode" aria-label="Import mode">
+        <select id="import-mode" aria-label="Import mode" data-tip="tip.fieldImportMode">
           <option value="replace" data-i18n="settings.importReplace">Replace current deck</option>
           <option value="merge" data-i18n="settings.importMerge">Merge into current deck</option>
         </select>
       </div>
       <div class="row wrap danger-zone">
-        <button id="btn-reset-template" data-i18n="settings.resetTemplate">Restore example deck</button>
-        <button id="btn-clear" class="danger" data-i18n="settings.clear">Delete all my data</button>
+        <button id="btn-reset-template" data-tip="tip.fieldResetTemplate" data-i18n="settings.resetTemplate">Restore example deck</button>
+        <button id="btn-clear" class="danger" data-tip="tip.fieldClearData" data-i18n="settings.clear">Delete all my data</button>
       </div>
       <p id="storage-info" class="muted small"></p>
     </div>
@@ -308,11 +311,11 @@
       <h3 data-i18n="guide.helpTitle">Help</h3>
       <p class="muted" data-i18n="guide.helpBody"></p>
       <div class="row wrap">
-        <button id="btn-replay-guide" class="primary" data-i18n="guide.replay">Replay guided tour</button>
+        <button id="btn-replay-guide" class="primary" data-tip="tip.fieldReplayGuide" data-i18n="guide.replay">Replay guided tour</button>
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.14.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.18.0</p>
   </section>
 </main>
 
@@ -325,23 +328,23 @@
     <h3 id="dialog-title" data-i18n="deck.edit">Edit card</h3>
     <p id="dialog-lang-note" class="muted small"></p>
     <input type="hidden" id="f-id">
-    <label><span data-i18n="card.title">Title</span><input id="f-title" required maxlength="120"></label>
+    <label data-tip="tip.fieldTitle"><span data-i18n="card.title">Title</span><input id="f-title" required maxlength="120"></label>
     <div class="form-grid two">
-      <label><span data-i18n="card.category">Category</span><input id="f-category" maxlength="40" placeholder="Role / Purpose / Game"></label>
-      <label class="check"><input type="checkbox" id="f-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
+      <label data-tip="tip.fieldCategory"><span data-i18n="card.category">Category</span><input id="f-category" maxlength="40" placeholder="Role / Purpose / Game"></label>
+      <label class="check" data-tip="tip.fieldArchive"><input type="checkbox" id="f-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
     </div>
-    <label id="f-why-wrap" hidden><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><textarea id="f-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
-    <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="f-front" rows="3" maxlength="600"></textarea></label>
-    <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="f-back" rows="3" maxlength="600"></textarea></label>
-    <label><span data-i18n="card.obstacle">Obstacle</span><input id="f-obstacle" maxlength="200"></label>
-    <label><span data-i18n="card.ifThen">If–then plan</span><input id="f-ifthen" maxlength="200" placeholder="If …, then I will …"></label>
-    <fieldset id="f-links-wrap" class="link-editor" hidden>
+    <label id="f-why-wrap" hidden data-tip="tip.fieldWhy"><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><textarea id="f-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
+    <label data-tip="tip.fieldFront"><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="f-front" rows="3" maxlength="600"></textarea></label>
+    <label data-tip="tip.fieldBack"><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="f-back" rows="3" maxlength="600"></textarea></label>
+    <label data-tip="tip.fieldObstacle"><span data-i18n="card.obstacle">Obstacle</span><input id="f-obstacle" maxlength="200"></label>
+    <label data-tip="tip.fieldIfThen"><span data-i18n="card.ifThen">If–then plan</span><input id="f-ifthen" maxlength="200" placeholder="If …, then I will …"></label>
+    <fieldset id="f-links-wrap" class="link-editor" data-tip="tip.fieldLinks" hidden>
       <legend id="f-links-legend"></legend>
       <p class="muted small" data-i18n="hierarchy.linkHint"></p>
       <p id="f-links-note" class="muted small" aria-live="polite"></p>
       <div id="f-links" class="link-list"></div>
     </fieldset>
-    <fieldset id="f-game-links-wrap" class="link-editor" hidden>
+    <fieldset id="f-game-links-wrap" class="link-editor" data-tip="tip.fieldLinks" hidden>
       <legend id="f-game-links-legend"></legend>
       <p class="muted small" data-i18n="hierarchy.linkHint"></p>
       <p id="f-game-links-note" class="muted small" aria-live="polite"></p>
@@ -356,6 +359,17 @@
     </div>
   </form>
   <div id="dialog-journal"></div>
+</dialog>
+
+
+<dialog id="picker-dialog" aria-labelledby="picker-title">
+  <h3 id="picker-title"></h3>
+  <button type="button" id="btn-picker-add-new" class="primary picker-add-new" data-tip="tip.fieldPickerAdd" data-i18n="picker.addNew">+ Add new</button>
+  <label class="picker-search-wrap" data-tip="tip.fieldPickerSearch"><span data-i18n="picker.search">Search existing</span>
+    <input type="search" id="picker-search" data-i18n-placeholder="picker.search" placeholder="Search existing"></label>
+  <p id="picker-note" class="muted small" aria-live="polite"></p>
+  <div id="picker-list" class="picker-list"></div>
+  <div class="row"><button type="button" id="btn-picker-cancel" data-i18n="common.cancel">Cancel</button></div>
 </dialog>
 
 <div id="guide" class="guide" hidden>

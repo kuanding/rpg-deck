@@ -172,7 +172,8 @@ MIT — do what you like with it.
 ## Version 2.0 changes
 
 - Inline editing in Today: edit the current card while flipping, live
-  preview on the card, autosave, Cancel restores the pre-edit version.
+  preview on the card, autosave with a visible Saving… / Saved ✓ time
+  status, Cancel changes restores the pre-edit version.
 - Per-language card text (`card.texts[locale]`, schema v2; v1 data and
   backups migrate automatically, example cards recognised and seeded with
   all five bundled translations).
@@ -195,10 +196,15 @@ MIT — do what you like with it.
   Clicking empty space on the card — or the new Flip button / Space —
   flips it, so editing and flipping don't fight. Empty front/back text
   shows a "click to add" placeholder.
-- Tooltips on key controls (tabs, Prev/Flip/Edit/Done/Next, editable card
-  text, Add card, Print, language): hover or keyboard focus on desktop,
-  a brief tooltip alongside the tap on touch. All tour and tooltip text
-  is localized in the five UI languages.
+- Field tooltips explain the purpose of every field — title, category,
+  front, back, Why this matters, obstacle, if–then, links, archive,
+  self-rating, journal/reflection, session order/scope, role sort, and
+  the Settings/print fields — in the inline editor, card dialog, card
+  detail, and on the card face itself. Hover or keyboard focus on
+  desktop, tap on touch; Escape dismisses, and the tooltip is associated
+  with the focused control for screen readers. All tooltip text is
+  localized in the five UI languages; card/journal text is never
+  translated.
 
 ## Version 2.2 changes
 
@@ -769,3 +775,57 @@ MIT — do what you like with it.
   Yesterday, N days ago, or Never updated (plus Waiting/Cooling for
   Games). The exact timestamp is available as the element tooltip.
 - Service-worker cache `rpg-deck-v3-14-0`.
+
+## Version 3.15.0 changes
+
+- **Add-card picker.** Adding a Purpose to a Role, a Game to a Purpose,
+  Roles/Games from a Purpose detail, or Purposes from a Game detail now
+  opens a picker: **+ Add new on top, above the search bar**, then the
+  existing cards, searchable by title/front/why. Existing options show
+  Linked / Full / Archived state; full and archived options are disabled,
+  clicking an available one links it (many-to-many, 8/4/2 limits kept).
+  Add new creates the card already linked to its parent. The Purpose/Game
+  tab Add buttons open the same picker over existing cards.
+- **Focus/scroll after updates.** An updated card re-sorts to the bottom,
+  but the viewport stays at the top of the list/queue and focus goes to
+  the next waiting card for rating (Today, Purpose and Game lists) —
+  never scrolling/focusing down to the updated card or bottom controls.
+- Service-worker cache `rpg-deck-v3-15-0`.
+  `tests/picker-focus-regression.mjs` covers picker order/search/linked/
+  full/archived/add-new linking and the no-scroll-to-bottom focus rule.
+
+## Version 3.16.0 changes
+
+- **Field-purpose tooltips everywhere.** Every field now explains what
+  it is for, in the current UI language (en / zh-TW / ja / ko / th):
+  title, category, front, back, Why this matters, obstacle, if–then,
+  links, archive, self-rating, journal/reflection and journal search,
+  session order/scope, role sort, theme, language, auto-advance, print
+  layout/scope/sides, import mode/file, picker search/add, and the
+  add/restore/open/close actions. They appear in the inline editor,
+  card dialog, card detail, hierarchy, picker, Settings, and on the
+  Today card face. Hover, keyboard focus, or touch shows them; Escape
+  dismisses; the tooltip is tied to the focused control with
+  `aria-describedby` for screen readers, and long explanations stay
+  on-screen. No new visible clutter — labels are unchanged.
+- Service-worker cache `rpg-deck-v3-16-0`.
+  `tests/field-tooltips-regression.mjs` covers locale parity for every
+  tooltip key, field coverage in HTML/generated markup, and the
+  hover/focus/touch/Escape/aria behavior.
+
+## Version 3.18.0 changes
+
+- **Reliable autosave in card detail — no Save button.** Editing a Game
+  (or Role/Purpose) detail autosaves while typing (600 ms debounce) and
+  flushes immediately on blur / click-outside, navigation, closing the
+  detail, tab hide, and page unload. A sticky status bar shows
+  **Unsaved changes → Saving… → Saved ✓ HH:MM:SS**; on storage error it
+  shows **Save failed** with a Retry button and keeps the draft. Saved
+  fields survive reload and are included in JSON export. The Today
+  inline editor shows the same status (Ctrl/Cmd+S flushes and stays
+  open; Done editing closes, Cancel changes reverts).
+- Field-purpose tooltips (3.16) are included in this build.
+- Service-worker cache `rpg-deck-v3-18-0`.
+  `tests/detail-save-regression.mjs` covers debounce/blur flush, dirty
+  and saved status, error retry, persistence/reload/export, and the
+  no-Save-button status bar.

@@ -224,7 +224,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .editable-field:empty::after{content:attr(data-placeholder); color:var(--muted); font-style:italic}
 #card-category:empty::after,#card-rating:empty::after{content:"✎"; font-style:normal}
 .tooltip{
-  position:fixed; z-index:80; max-width:min(280px,calc(100vw - 24px));
+  position:fixed; z-index:80; max-width:min(320px,calc(100vw - 24px));
+  max-height:calc(100dvh - 16px); overflow:hidden;
   background:var(--text); color:var(--bg); padding:7px 11px; border-radius:9px;
   font-size:.85rem; line-height:1.4; box-shadow:var(--shadow); pointer-events:none;
 }
@@ -924,3 +925,27 @@ button:disabled{opacity:.45;cursor:not-allowed}
   .roles-layout{grid-template-columns:minmax(0,1fr)}
   .roles-left .role-chip{flex:1 1 100%;width:100%}}
 @media print{.card-detail-actions,.card-detail-links{display:none !important}}
+
+/* v3.15: add-card picker — Add new on top, above the search bar. */
+#picker-dialog{width:min(620px,calc(100vw - 24px));display:flex;flex-direction:column;gap:12px}
+#picker-dialog:not([open]){display:none}
+.picker-add-new{align-self:flex-start}
+.picker-search-wrap{display:flex;flex-direction:column;gap:6px;font-weight:700}
+.picker-list{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0}
+.picker-option{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%;min-height:48px}
+.picker-option-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.picker-option:disabled{opacity:.55;cursor:not-allowed}
+.picker-open{margin:4px 0 10px}
+@media print{#picker-dialog{display:none !important}}
+
+/* v3.17/3.18: autosave status bars — sticky, dirty state, saved confirmation. */
+.detail-save-bar,.inline-save-bar{
+  position:sticky;bottom:0;z-index:3;display:flex;align-items:center;
+  justify-content:space-between;gap:10px;flex-wrap:wrap;
+  background:var(--surface);border-top:1px solid var(--border);
+  padding:10px 0 4px;margin-top:10px}
+.detail-save-bar.is-dirty{border-top-color:var(--accent)}
+.save-state{font-weight:700;color:var(--muted)}
+.is-dirty .save-state,.inline-save-bar .save-state{color:var(--accent)}
+.detail-save-bar button,.inline-save-bar button{min-height:44px}
+@media print{.detail-save-bar{display:none !important}}
