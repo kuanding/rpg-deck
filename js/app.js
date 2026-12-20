@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.4.1 — local-first open-ended index-card sessions.
+/* RPG Deck v3.8.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,20 +9,20 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.4.1';
+const APP_VERSION = '3.8.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
-const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
-const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
+const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
+const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
 const LS_THEME = 'rpg-deck:theme';
 const LS_LANG = 'rpg-deck:lang';
 const LS_GUIDE = 'rpg-deck:guide-seen';
-const ROLE_SORTS = ['attention', 'self-asc', 'journal-stale', 'name', 'manual'];
+const ROLE_SORTS = ['attention', 'self-asc', 'journal-stale', 'name'];
 const ATTENTION_FILTERS = ['all', 'role', 'purpose', 'game'];
-const SESSION_ORDERS = ['attention', 'hierarchy', 'deck', 'random'];
+const SESSION_ORDERS = ['attention', 'hierarchy', 'random'];
 const MAX_ROLES = 8;
 const MAX_PURPOSES_PER_ROLE = 4;
 const MAX_GAMES_PER_PURPOSE = 2;
-const SESSION_SCOPES = ['all', 'daily', 'game', 'role', 'purpose'];
+const SESSION_SCOPES = ['all', 'game', 'role', 'purpose'];
 const COOLDOWN_DAYS = 2; // updated cards rest 2 calendar days
 
 let allLocales = {};      // code -> UI strings + template
@@ -57,6 +57,14 @@ const todayKey = () => {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
     '-' + String(d.getDate()).padStart(2, '0');
 };
+function validIso(value) {
+  const text = String(value || '').slice(0, 40);
+  return text && Number.isFinite(Date.parse(text)) ? new Date(text).toISOString() : '';
+}
+function touchCard(card, at = new Date().toISOString()) {
+  if (card) card.updatedAt = validIso(at) || new Date().toISOString();
+  return card?.updatedAt || '';
+}
 function t(key, vars) {
   let s = locale[key] || key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll('{' + k + '}', v);
@@ -173,6 +181,9 @@ async function applyLanguage() {
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     el.textContent = t(el.dataset.i18n);
   });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
   $('setting-language').value = localStorage.getItem(LS_LANG) || 'system';
   if (state) {
     $('setting-auto-advance').checked = autoAdvance();
@@ -215,6 +226,10 @@ function seedTemplateTexts(card) {
     if (tpl && !card.texts[code]) {
       card.texts[code] = { ...cleanFields(tpl), origin: 'template', stale: false,
         updatedAt: new Date().toISOString() };
+    } else if (tpl && card.texts[code]?.origin === 'template' &&
+        !card.texts[code].whyMatters && tpl.whyMatters) {
+      // v3.5: untouched example Purpose cards gain the new field in place.
+      card.texts[code].whyMatters = cleanFields(tpl).whyMatters;
     }
   }
 }
@@ -226,7 +241,7 @@ function matchLegacyTemplate(fields) {
     const templates = allLocales[code]?.template || [];
     for (let i = 0; i < templates.length; i++) {
       const tpl = cleanFields(templates[i]);
-      if (TEXT_FIELDS.every((f) => tpl[f] === fields[f])) return { templateId: 'template-' + i, code };
+      if (TEXT_FIELDS.every((f) => tpl[f] === fields[f] || (f === 'whyMatters' && !fields[f]))) return { templateId: 'template-' + i, code };
     }
   }
   return null;
@@ -308,11 +323,11 @@ function normalizeCard(raw, i) {
     id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
     ...legacy,
     rating: Number.isFinite(raw.rating) ? Math.min(9, Math.max(0, raw.rating)) : null,
-    active: raw.active !== false,
+    active: raw.active !== false, // legacy daily/parking flag: preserved, never shown/used
     archived: raw.archived === true,
     order: Number.isFinite(raw.order) ? raw.order : i,
     createdAt: String(raw.createdAt || '').slice(0, 40) || new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    updatedAt: validIso(raw.updatedAt),
     sourceLocale, templateId, texts, links: cleanLinks(raw.links),
     journal: cleanJournal(raw.journal),
   };
@@ -322,7 +337,7 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 8, cards: [], checkins: {}, onboarded: false, session: null,
+  return { schemaVersion: 11, cards: [], checkins: {}, onboarded: false, session: null,
     settings: { autoAdvance: true, roleSort: 'attention',
       attentionFilter: 'game', sessionOrder: 'attention', sessionScope: 'game',
       gamesDefaultV34: true } };
@@ -339,7 +354,9 @@ function normalizeSession(raw, cards = []) {
     updatedAt: String(raw.updatedAt || '').slice(0, 40) || new Date().toISOString(),
     endedAt: String(raw.endedAt || '').slice(0, 40) || '',
     exhaustedAt: String(raw.exhaustedAt || '').slice(0, 40) || '',
-    order: SESSION_ORDERS.includes(raw.order) ? raw.order : 'attention',
+    order: SESSION_ORDERS.includes(raw.order) ? raw.order
+      : raw.order === 'deck' ? 'hierarchy' : 'attention',
+    // Legacy Daily-only sessions migrate to the Games queue.
     scope: SESSION_SCOPES.includes(raw.scope) ? raw.scope : 'game',
     queueIds,
     index: Number.isFinite(raw.index)
@@ -368,6 +385,8 @@ function normalizeState(raw) {
   }
   if (SESSION_ORDERS.includes(raw.settings?.sessionOrder)) {
     s.settings.sessionOrder = raw.settings.sessionOrder;
+  } else if (raw.settings?.sessionOrder === 'deck') {
+    s.settings.sessionOrder = 'hierarchy'; // Deck itself is hierarchy-ordered now
   } else if (raw.settings?.sessionOrder === 'importance') {
     s.settings.sessionOrder = 'attention';
   }
@@ -396,8 +415,9 @@ function templateCards() {
   const cards = (locale.template || []).map((c, i) => normalizeCard({
     title: c.title, category: c.category,
     rating: null, // legacy importance field: preserved on old cards, unused
-    front: c.front, back: c.back, obstacle: c.obstacle || '', ifThen: c.ifThen || '',
-    active: c.active !== false, order: i,
+    whyMatters: c.whyMatters || '', front: c.front, back: c.back,
+    obstacle: c.obstacle || '', ifThen: c.ifThen || '',
+    order: i,
     sourceLocale: localeCode, templateId: 'template-' + i,
   }, i));
   inferLinks(cards); // bundled template indices demonstrate the hierarchy
@@ -406,19 +426,17 @@ function templateCards() {
 }
 const sortedCards = () => [...state.cards].sort((a, b) => a.order - b.order);
 const liveCards = () => sortedCards().filter((c) => !c.archived);
-const dailyCards = () => liveCards().filter((c) => c.active);
 
 /* ---------- open-ended Today session ----------
    There is no fixed daily set and no finish line: a session is a queue
    built from the chosen scope/order (Games by default). The user goes
    through as many cards as they feel like, ends any time, and can resume
-   later — the queue and session counts persist in state.session. The
-   daily/parking flag is only a preference used by the Daily-only scope
-   (and print); it never limits the default Games session. Purpose/Role
+   later — the queue and session counts persist in state.session. All
+   live Games rotate regardless of any legacy daily/parking flag;
+   archived cards are excluded. Purpose/Role
    cards are reflection cards, not part of the default rating queue. */
 function sessionScopeCards(scope = sessionScopeMode()) {
   const cards = liveCards();
-  if (scope === 'daily') return cards.filter((c) => c.active);
   if (['role', 'purpose', 'game'].includes(scope)) {
     return cards.filter((c) => categoryKind(c) === scope);
   }
@@ -444,7 +462,7 @@ function hierarchyQueue(cards) {
     push(purpose); gamesForPurpose(purpose.id).forEach(push);
   });
   cards.filter(isGameCard).sort(byAttention).forEach(push);
-  cards.forEach(push); // anything else, in Deck order
+  cards.forEach(push); // anything else, in stored order
   return out;
 }
 function buildSessionQueue(order = sessionOrderMode(), scope = sessionScopeMode()) {
@@ -462,7 +480,7 @@ function buildSessionQueue(order = sessionOrderMode(), scope = sessionScopeMode(
       [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
     }
   } else {
-    ordered = cards; // deck/manual order
+    ordered = hierarchyQueue(cards);
   }
   // 2-day rotation: Games updated within the last 2 calendar days rest.
   // Normal queues contain waiting cards only, in every order/scope. When
@@ -529,9 +547,12 @@ function ensureSession() {
       const desiredSet = new Set(desired);
       const explicitId = explicitOpenCardId && ids.has(explicitOpenCardId)
         ? explicitOpenCardId : '';
-      const kept = session.queueIds.filter((id) =>
-        id === explicitId || desiredSet.has(id));
-      for (const id of desired) if (!kept.includes(id)) kept.push(id);
+      // Rebuild in the current sort order (oldest update first for the
+      // Attention order), so a just-updated card sinks to the bottom of
+      // the queue instead of keeping its stale position. An explicitly
+      // opened card stays reachable at the front.
+      const kept = explicitId && !desiredSet.has(explicitId)
+        ? [explicitId, ...desired] : [...desired];
       session.queueIds = kept;
       const anchor = explicitId || (desiredSet.has(currentId) ? currentId : desired[0]);
       session.index = Math.max(0, kept.indexOf(anchor));
@@ -715,8 +736,7 @@ function commitCardText(card, fields) {
   const changed = !prev || TEXT_FIELDS.some((f) => prev[f] !== clean[f]);
   card.texts[code] = { ...clean, origin: 'original',
     stale: prev?.stale === true, updatedAt: new Date().toISOString() };
-  if (changed) card.templateId = null;
-  card.updatedAt = new Date().toISOString();
+  if (changed) { card.templateId = null; touchCard(card); }
   syncLegacy(card);
   return changed;
 }
@@ -748,6 +768,10 @@ function renderCardFace(card) {
   structureEl.hidden = !structure;
   structureEl.classList.toggle('over-limit', isOverLimit(card));
   $('card-title').textContent = fields.title;
+  const isPurpose = categoryKind({ category: fields.category, texts: {} }) === 'purpose';
+  $('card-why-wrap').hidden = !isPurpose;
+  $('card-why-text').textContent = fields.whyMatters || '';
+  $('card-why-text').dataset.placeholder = t('card.emptyWhyMatters');
   $('card-front-text').textContent = fields.front;
   $('card-back-text').textContent = fields.back;
   $('card-obstacle').textContent = fields.obstacle;
@@ -758,7 +782,8 @@ function renderCardFace(card) {
   $('card-front-text').dataset.placeholder = t('card.emptyFront');
   $('card-back-text').dataset.placeholder = t('card.emptyBack');
   const fieldLabels = { title: 'card.title', category: 'card.category',
-    front: 'card.front', back: 'card.backText', obstacle: 'card.obstacle', ifThen: 'card.ifThen' };
+    whyMatters: 'card.whyMatters', front: 'card.front', back: 'card.backText',
+    obstacle: 'card.obstacle', ifThen: 'card.ifThen' };
   document.querySelectorAll('[data-edit-field]').forEach((el) => {
     el.setAttribute('aria-label', t('card.editFieldLabel', { field: t(fieldLabels[el.dataset.editField]) }));
   });
@@ -889,7 +914,7 @@ function rotationCounts() {
 function isDoneCoolingState() {
   const session = state?.session;
   if (!session || reviewCooling || explicitOpenCardId) return false;
-  if (!['game', 'daily'].includes(session.scope)) return false;
+  if (session.scope !== 'game') return false;
   const info = rotationInfo();
   return info.total > 0 && info.waiting === 0 && info.cooling > 0;
 }
@@ -1172,9 +1197,11 @@ async function persistDraftRating(card, rating) {
   draft.rating = rating;
   const day = checkin();
   const existing = day.selfRatings[card.id];
+  const ratedAt = new Date().toISOString();
   day.selfRatings[card.id] = { rating,
     journalEntryId: existing?.journalEntryId || todayJournalEntry(card)?.id || '',
-    updatedAt: new Date().toISOString() };
+    updatedAt: ratedAt };
+  touchCard(card, ratedAt);
   day.skipped = day.skipped.filter((id) => id !== card.id);
   const session = ensureSession();
   if (session) {
@@ -1252,7 +1279,7 @@ async function saveSelfRating() {
   }
   draft.dirty = false; draft.snapshot = null;
   reviewingSummary = false;
-  card.updatedAt = now;
+  if (draft.rating != null || text || entry) touchCard(card, now);
   save(); // do not let IndexedDB latency strand the user on this card
   const cards = sessionCards();
   // Save & next is explicit: it always advances, even with no change
@@ -1405,11 +1432,21 @@ async function changeSessionSetting() {
   await save(); renderToday(); toast(t('session.changed'));
 }
 
+/* The why-matters field belongs to Purpose cards. It stays in the data
+   model for every card (so changing category never loses text), but its
+   editor rows only show while the category is Purpose. */
+function updateWhyEditorVisibility() {
+  const inlinePurpose = categoryKind({ category: $('ie-category')?.value, texts: {} }) === 'purpose';
+  const dialogPurpose = categoryKind({ category: $('f-category')?.value, texts: {} }) === 'purpose';
+  if ($('ie-why-wrap')) $('ie-why-wrap').hidden = !inlinePurpose;
+  if ($('f-why-wrap')) $('f-why-wrap').hidden = !dialogPurpose;
+}
+
 /* ---------- inline editor (Today) ---------- */
 function updateInlineNote() {
   $('inline-lang-note').textContent = t('today.editLang');
 }
-const EDIT_INPUTS = { title: 'ie-title', category: 'ie-category',
+const EDIT_INPUTS = { title: 'ie-title', category: 'ie-category', whyMatters: 'ie-why',
   front: 'ie-front', back: 'ie-back', obstacle: 'ie-obstacle', ifThen: 'ie-ifthen' };
 function focusEditField(field) {
   const input = $(EDIT_INPUTS[field] || 'ie-title');
@@ -1424,25 +1461,25 @@ function openInlineEditor(focusField = 'title') {
   if (!card) return;
   if (editing) { focusEditField(focusField); return; }
   if (['back', 'obstacle', 'ifThen'].includes(focusField)) setFlipped(true);
-  else if (['title', 'category', 'front'].includes(focusField)) setFlipped(false);
+  else if (['title', 'category', 'whyMatters', 'front'].includes(focusField)) setFlipped(false);
   const disp = displayText(card);
   editing = {
     cardId: card.id,
-    snapshot: clone({ texts: card.texts, active: card.active, archived: card.archived,
+    snapshot: clone({ texts: card.texts, archived: card.archived,
       sourceLocale: card.sourceLocale, templateId: card.templateId,
       linksById: Object.fromEntries(state.cards.map((c) => [c.id, c.links])) }),
     draft: { ...cleanFields(disp.fields) },
-    draftActive: card.active,
     draftArchived: card.archived,
     timer: null,
   };
   $('ie-title').value = editing.draft.title;
   $('ie-category').value = editing.draft.category;
+  $('ie-why').value = editing.draft.whyMatters || '';
+  updateWhyEditorVisibility();
   $('ie-front').value = editing.draft.front;
   $('ie-back').value = editing.draft.back;
   $('ie-obstacle').value = editing.draft.obstacle;
   $('ie-ifthen').value = editing.draft.ifThen;
-  $('ie-active').checked = card.active;
   $('ie-archived').checked = card.archived;
   renderLinkEditor('ie', card, editing.draft.category);
   $('inline-save-state').textContent = '';
@@ -1452,10 +1489,10 @@ function openInlineEditor(focusField = 'title') {
 function readInlineDraft() {
   editing.draft = {
     title: $('ie-title').value, category: $('ie-category').value,
+    whyMatters: $('ie-why').value,
     front: $('ie-front').value, back: $('ie-back').value,
     obstacle: $('ie-obstacle').value, ifThen: $('ie-ifthen').value,
   };
-  editing.draftActive = $('ie-active').checked;
   editing.draftArchived = $('ie-archived').checked;
 }
 async function autosaveInline(final = false) {
@@ -1475,6 +1512,7 @@ async function autosaveInline(final = false) {
     $('inline-save-state').textContent = limitMessage('roleFull');
     toast(limitMessage('roleFull'));
   }
+  const beforeMeta = JSON.stringify([card.archived, card.links]);
   commitCardText(card, editing.draft);
   const selection = readLinkEditor('ie');
   const linkError = validateLinkSelection(card, selection);
@@ -1486,7 +1524,8 @@ async function autosaveInline(final = false) {
   } else {
     applyLinkSelection(card, selection);
   }
-  if (final) { card.active = editing.draftActive; card.archived = editing.draftArchived; }
+  if (final) { card.archived = editing.draftArchived; }
+  if (beforeMeta !== JSON.stringify([card.archived, card.links])) touchCard(card);
   await save();
   if (editing && !linkError) $('inline-save-state').textContent = t('today.autosaved');
  
@@ -1515,7 +1554,6 @@ function closeInlineEditor(keep) {
   editing = null;
   if (card && !keep) {
     card.texts = wasEditing.snapshot.texts;
-    card.active = wasEditing.snapshot.active;
     card.archived = wasEditing.snapshot.archived;
     card.sourceLocale = wasEditing.snapshot.sourceLocale;
     card.templateId = wasEditing.snapshot.templateId;
@@ -1535,38 +1573,61 @@ function closeInlineEditor(keep) {
   renderToday(); renderDeck();
 }
 
+/* Deck reads as the structure itself: live Role -> its Purposes ->
+   their Games, then unattached Purposes/Games and anything else;
+   archived cards last, in the same hierarchy. There is no manual
+   moving: the stored card.order is preserved in data/export and only
+   breaks ties between siblings. */
+function deckHierarchyCards(cards = state.cards) {
+  const byStored = (a, b) => a.order - b.order;
+  const traverse = (pool) => {
+    const out = [], seen = new Set();
+    const push = (card) => {
+      if (card && !seen.has(card.id)) { seen.add(card.id); out.push(card); }
+    };
+    const purposesOf = (roleId) => pool
+      .filter((c) => isPurposeCard(c) && c.links.roleIds.includes(roleId))
+      .sort(byStored);
+    const gamesOf = (purposeId) => pool
+      .filter((c) => isGameCard(c) && c.links.purposeIds.includes(purposeId))
+      .sort(byStored);
+    for (const role of pool.filter(isRoleCard).sort(byStored)) {
+      push(role);
+      for (const purpose of purposesOf(role.id)) {
+        push(purpose);
+        gamesOf(purpose.id).forEach(push);
+      }
+    }
+    for (const purpose of pool.filter(isPurposeCard).sort(byStored)) {
+      push(purpose);
+      gamesOf(purpose.id).forEach(push);
+    }
+    pool.filter(isGameCard).sort(byStored).forEach(push);
+    [...pool].sort(byStored).forEach(push); // any other category
+    return out;
+  };
+  return [...traverse(cards.filter((c) => !c.archived)),
+    ...traverse(cards.filter((c) => c.archived))];
+}
 function renderDeck() {
   const list = $('deck-list');
-  const cards = sortedCards();
+  const cards = deckHierarchyCards();
   $('deck-empty').hidden = cards.length > 0;
-  list.innerHTML = cards.map((c, i) => {
+  list.innerHTML = cards.map((c) => {
     const f = displayText(c).fields;
     return `
     <li class="deck-item">
       <div class="grow">
         <div class="title">${esc(f.title)}
-          <span class="badge${c.active ? '' : ' parking'}">${esc(c.active ? t('deck.daily') : t('deck.parking'))}</span>${c.archived ? `<span class="badge archived">${esc(t('deck.archived'))}</span>` : ''}
+          ${c.archived ? `<span class="badge archived">${esc(t('deck.archived'))}</span>` : ''}
         </div>
         <div class="meta">${esc(f.category)}${structureText(c) ? ' · ' + esc(structureText(c)) : ''}${selfRatingBadge(c)}${journalBadge(c)}</div>
+        ${isPurposeCard(c) && f.whyMatters ? `<p class="why-matters"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>` : ''}
         ${latestJournalHtml(c)}
       </div>
-      <button class="icon-btn" data-act="up" data-id="${esc(c.id)}" ${i === 0 ? 'disabled' : ''}
-        aria-label="${esc(t('deck.up'))}" title="${esc(t('deck.up'))}">↑</button>
-      <button class="icon-btn" data-act="down" data-id="${esc(c.id)}" ${i === cards.length - 1 ? 'disabled' : ''}
-        aria-label="${esc(t('deck.down'))}" title="${esc(t('deck.down'))}">↓</button>
       <button data-act="edit" data-id="${esc(c.id)}" title="${esc(t('tip.edit'))}">${esc(t('deck.editBtn'))}</button>
     </li>`;
   }).join('');
-}
-async function reorder(id, delta) {
-  const cards = sortedCards();
-  const i = cards.findIndex((c) => c.id === id);
-  const j = i + delta;
-  if (i < 0 || j < 0 || j >= cards.length) return;
-  [cards[i], cards[j]] = [cards[j], cards[i]];
-  cards.forEach((c, idx) => { c.order = idx; });
-  state.cards = cards;
-  await save(); renderDeck();
 }
 
 /* ---------- hierarchy: Role -> Purpose -> Game ----------
@@ -1756,7 +1817,7 @@ async function setLink(child, field, parentId, on) {
   const set = new Set(child.links[field]);
   if (on) set.add(parentId); else set.delete(parentId);
   child.links[field] = [...set];
-  child.updatedAt = new Date().toISOString();
+  touchCard(child);
   pruneLinks(state.cards);
   await save();
   return true;
@@ -1766,7 +1827,6 @@ function compareRoles(a, b, mode) {
   const byOrder = a.order - b.order;
   const byName = displayText(a).fields.title
     .localeCompare(displayText(b).fields.title, localeCode);
-  if (mode === 'manual') return byOrder || byName;
   if (mode === 'name') return byName || byOrder;
   const memo = new Map();
   const ai = attentionInfo(a, new Date(), memo);
@@ -1865,7 +1925,7 @@ async function addJournalEntry(card, text) {
       stale: false, updatedAt: now } },
     kind: '', dateKey: '', selfRating: null,
   });
-  card.updatedAt = now;
+  touchCard(card, now);
   await save();
 }
 function rerenderJournalHosts() {
@@ -1889,9 +1949,9 @@ function hierarchyRow(card, act, extra = '') {
     <button class="hierarchy-main" data-hier-act="${act}" data-id="${esc(card.id)}"
       data-tip="tip.hierarchyOpen">
       <span class="hierarchy-title">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
-      <span class="badge${card.active ? '' : ' parking'}">${esc(card.active ? t('deck.daily') : t('deck.parking'))}</span>
       ${structureText(card) ? `<span class="hierarchy-rating${isOverLimit(card) ? ' over-limit' : ''}">${esc(structureText(card))}</span>` : ''}
       ${extra}
+      ${isPurposeCard(card) && f.whyMatters ? `<span class="hierarchy-why"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</span>` : ''}
       ${f.front ? `<span class="hierarchy-front">${esc(f.front)}</span>` : ''}
     </button>
     ${latestJournalHtml(card)}
@@ -1969,6 +2029,7 @@ function renderHierarchy(roles) {
       <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
       <div class="row between wrap"><h4>${esc(pf.title)}${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
       <span class="role-score${isOverLimit(purpose) ? ' over-limit' : ''}">${esc(structureText(purpose))}</span></div>
+      ${pf.whyMatters ? `<p class="why-matters"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(pf.whyMatters)}</p>` : `<p class="why-matters muted"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(t('card.whyMattersPlaceholder'))}</p>`}
       ${pf.front ? `<p>${esc(pf.front)}</p>` : ''}
       <p class="muted small">${esc(t('today.derivedHelp'))}</p>
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
@@ -1992,7 +2053,7 @@ function renderHierarchy(roles) {
         <div class="row between wrap"><h4>${esc(displayText(game).fields.title)}${selfRatingBadge(game)}</h4>
         <span>${esc(structureText(game))}</span></div>
         <div class="row wrap">
-          <button data-hier-act="open-game" data-id="${esc(game.id)}">${esc(game.active ? t('roles.openToday') : t('deck.editBtn'))}</button>
+          <button data-hier-act="open-game" data-id="${esc(game.id)}">${esc(t('roles.openToday'))}</button>
           <button data-hier-act="detach-game" data-id="${esc(game.id)}">${esc(t('hierarchy.detachFromPurpose'))}</button>
         </div>${journalHtml(game)}</div>`;
     }
@@ -2026,7 +2087,7 @@ function stepRole(delta) {
 function openCardInTodayOrEditor(card) {
   if (!card) return;
   if (editing) closeInlineEditor(true);
-  jumpToCardInSession(card, true); // any card, daily or parked
+  jumpToCardInSession(card, true); // any live card
   save();
   showView('today');
   $('flip-card').focus();
@@ -2071,7 +2132,6 @@ function renderRoles() {
         <button class="role-title" data-role-act="select" data-id="${esc(c.id)}"
           aria-pressed="${c.id === selectedRoleId}"
           data-tip="tip.roleSelect">${esc(f.title)}${selfRatingBadge(c)}${journalBadge(c)}${overLimitBadge(c)}</button>
-        <span class="badge${c.active ? '' : ' parking'}">${esc(c.active ? t('deck.daily') : t('deck.parking'))}</span>
         ${f.front ? `<p class="role-front">${esc(f.front)}</p>` : ''}
         <div class="role-rating">
           <span class="role-score${isOverLimit(c) ? ' over-limit' : ''}">${esc(structureText(c))}</span>
@@ -2106,14 +2166,15 @@ function openRole(card) {
    data count; legacy direct Purpose/Role ratings are preserved but
    never used). Journal recency for a Purpose/Role is the latest
    journal among the card itself and its descendants.
-   Staleness bonus = min(days since latest journal / 30, 2); never
+   Sort order is last-update ascending (never/oldest first); the score
+   below is only the tie-breaker. Staleness bonus = min(days since latest journal / 30, 2); never
    journaled counts as the full 2. No recent self-rating yet:
    provisional score assumes the midpoint self-rating 4.5, i.e.
    4.5 + staleness bonus, flagged "needs first self-rating" — so a
    genuinely neglected no-data card outranks a scored card near 0
    (lived well, journaled today), while a known low self-rating
    still outranks the unknown. Within provisional cards, staleness
-   alone decides. Ties: quieter journal, then Deck order, title. */
+   alone decides. Ties: quieter journal, then stored order, title. */
 const ATTENTION_WINDOW_DAYS = 30;
 const ATTENTION_MAX_RATINGS = 7;
 function dateKeyAgeDays(date, now = new Date()) {
@@ -2235,8 +2296,10 @@ function directLastUpdate(card, now = new Date()) {
     consider(entry.updatedAt || entry.createdAt ||
       (entry.dateKey ? entry.dateKey + 'T12:00:00' : ''));
   }
-  if (!latest) return { lastUpdateAt: '', lastUpdateKey: '', lastUpdateDays: null,
-    cooling: false, nextEligibleKey: '' };
+  // Card edits (text, links, archive) stamp card.updatedAt.
+  consider(card.updatedAt);
+  if (!latest) return { lastUpdateAt: '', lastUpdateMs: null, lastUpdateKey: '',
+    lastUpdateDays: null, cooling: false, nextEligibleKey: '' };
   const lastUpdateKey = localDateKey(latest);
   const age = Math.round((Date.parse(localDateKey(now) + 'T00:00:00Z') -
     Date.parse(lastUpdateKey + 'T00:00:00Z')) / 86400000);
@@ -2244,7 +2307,7 @@ function directLastUpdate(card, now = new Date()) {
   // 2-day rotation applies to Games. Purpose/Role journal reflection is
   // occasional and never cools them out of an explicit review queue.
   const cooling = categoryKind(card) === 'game' && lastUpdateDays < COOLDOWN_DAYS;
-  return { lastUpdateAt: latest.toISOString(), lastUpdateKey, lastUpdateDays,
+  return { lastUpdateAt: latest.toISOString(), lastUpdateMs: latest.getTime(), lastUpdateKey, lastUpdateDays,
     cooling, nextEligibleKey: cooling ? addDaysKey(lastUpdateKey, COOLDOWN_DAYS) : '' };
 }
 function attentionInfo(card, now = new Date(), memo = new Map()) {
@@ -2275,12 +2338,15 @@ function attentionInfo(card, now = new Date(), memo = new Map()) {
     score: lowSelf + bonus,
   };
 }
-/* One unified ranking by score: provisional no-data cards carry the
-   midpoint assumption (4.5 + staleness), so they sit above scored
-   cards near 0 and below known low self-ratings. Ties: quieter
-   journal, Deck order, title. */
+/* Ranking: last update ascending (never first), so updating a card
+   moves it to the bottom immediately. Score breaks ties only. */
 function compareAttention(a, b) {
-  return ((a.cooling ? 1 : 0) - (b.cooling ? 1 : 0)) ||
+  // Primary: last update date/time ascending — never-updated first,
+  // then oldest update; a card updated just now sinks to the bottom.
+  // Attention score only breaks ties (same timestamp / both never).
+  const aMs = a.lastUpdateMs == null ? -Infinity : a.lastUpdateMs;
+  const bMs = b.lastUpdateMs == null ? -Infinity : b.lastUpdateMs;
+  return (aMs < bMs ? -1 : aMs > bMs ? 1 : 0) ||
     (b.score - a.score) ||
     (b.staleRaw - a.staleRaw) ||
     (a.card.order - b.card.order) ||
@@ -2295,16 +2361,18 @@ function attentionItems(filter = attentionFilterMode(), now = new Date()) {
     .sort(compareAttention);
 }
 /* Self-rate a Game from its Attention row: saves today's self-rating
-   only — no journal entry required, daily/parking flag untouched. */
+   only — no journal entry required. */
 async function selfRateFromAttention(card, rating) {
   if (categoryKind(card) !== 'game') return;
   const day = checkin();
   const existing = day.selfRatings[card.id];
+  const ratedAt = new Date().toISOString();
   day.selfRatings[card.id] = {
     rating,
     journalEntryId: existing?.journalEntryId || todayJournalEntry(card)?.id || '',
-    updatedAt: new Date().toISOString(),
+    updatedAt: ratedAt,
   };
+  touchCard(card, ratedAt);
   day.skipped = day.skipped.filter((id) => id !== card.id);
   const session = state.session;
   if (session && session.queueIds.includes(card.id)) {
@@ -2319,6 +2387,13 @@ async function selfRateFromAttention(card, rating) {
   document.querySelector(
     `[data-attention-self-rate="${CSS.escape(card.id)}"][data-rating="${rating}"]`)?.focus();
 }
+const fmtDateTime = (iso) => {
+  if (!iso) return '';
+  try {
+    return new Intl.DateTimeFormat(localeCode, { year: 'numeric', month: '2-digit',
+      day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  } catch { return String(iso).slice(0, 16).replace('T', ' '); }
+};
 const fmtAttention = (value) => Number.isFinite(value)
   ? value.toLocaleString(localeCode,
       { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—';
@@ -2373,9 +2448,9 @@ function renderAttention() {
     const updateLabel = !info.lastUpdateKey
       ? t('attention.neverUpdated')
       : info.cooling
-        ? t('attention.coolingUntil', { date: info.lastUpdateKey,
+        ? t('attention.coolingUntil', { date: fmtDateTime(info.lastUpdateAt),
             next: info.nextEligibleKey })
-        : t('attention.lastUpdated', { date: info.lastUpdateKey });
+        : t('attention.lastUpdated', { date: fmtDateTime(info.lastUpdateAt) });
     const breakdown = info.provisionalSelf
       ? t('attention.breakdownProvisional', {
           low: fmtAttention(info.lowSelf),
@@ -2390,8 +2465,7 @@ function renderAttention() {
         <button class="attention-title" data-attention-act="open" data-id="${esc(card.id)}"
           data-tip="tip.attentionOpen">${esc(f.title)}${journalBadge(card)}</button>
         <span class="badge">${esc(attentionKindLabel(info.kind))}</span>
-        <span class="badge${card.active ? '' : ' parking'}">${esc(card.active ? t('deck.daily') : t('deck.parking'))}</span>
-        ${info.cooling
+          ${info.cooling
           ? `<span class="badge attention-flag">${esc(t('attention.cooling'))}</span>` : ''}
         ${overLimitBadge(card)}
         <p class="attention-breakdown" title="${esc(t('attention.formula'))}">
@@ -2536,9 +2610,11 @@ function applyLinkSelection(card, selection) {
   else if (selection.mode === 'role-purposes') {
     for (const purpose of state.cards.filter(isPurposeCard)) {
       const set = new Set(purpose.links.roleIds);
+      const had = set.has(card.id);
       if (selection.ids.includes(purpose.id)) set.add(card.id);
       else set.delete(card.id);
       purpose.links.roleIds = [...set];
+      if (had !== set.has(card.id)) touchCard(purpose);
     }
   }
   pruneLinks(state.cards);
@@ -2552,11 +2628,12 @@ function openEditor(card, preset) {
   $('f-id').value = card?.id || '';
   $('f-title').value = f.title;
   $('f-category').value = f.category;
+  $('f-why').value = f.whyMatters || '';
+  updateWhyEditorVisibility();
   $('f-front').value = f.front;
   $('f-back').value = f.back;
   $('f-obstacle').value = f.obstacle;
   $('f-ifthen').value = f.ifThen;
-  $('f-active').checked = card ? card.active : preset?.active === true;
   $('f-archived').checked = card ? card.archived : false;
   renderLinkEditor('f', card, f.category, preset);
   $('dialog-journal').innerHTML = card ? journalHtml(card)
@@ -2571,6 +2648,7 @@ async function submitCard(ev) {
   const fields = {
     title: $('f-title').value.trim() || t('card.untitled'),
     category: $('f-category').value.trim(),
+    whyMatters: $('f-why').value.trim(),
     front: $('f-front').value.trim(), back: $('f-back').value.trim(),
     obstacle: $('f-obstacle').value.trim(), ifThen: $('f-ifthen').value.trim(),
   };
@@ -2589,14 +2667,17 @@ async function submitCard(ev) {
   const linkError = validateLinkSelection(existing, linkSelection);
   if (linkError) { toast(linkError); return; }
   if (existing) {
+    const beforeMeta = JSON.stringify([existing.archived, existing.links]);
     commitCardText(existing, fields);
-    // Legacy importance rating is preserved untouched, never shown/used.
-    existing.active = $('f-active').checked;
+    // Legacy rating/active fields are preserved untouched, never shown/used.
     existing.archived = archived;
     applyLinkSelection(existing, linkSelection);
+    if (beforeMeta !== JSON.stringify([existing.archived, existing.links])) {
+      touchCard(existing);
+    }
   } else {
     const card = normalizeCard({ ...fields, rating: null,
-      active: $('f-active').checked, archived,
+      archived,
       order: state.cards.length, sourceLocale: localeCode }, state.cards.length);
     state.cards.push(card);
     applyLinkSelection(card, linkSelection);
@@ -2629,7 +2710,8 @@ async function deleteCard() {
 /* ---------- print ---------- */
 const LAYOUTS = { wallet: { perPage: 8, cols: 2 }, notebook: { perPage: 4, cols: 2 }, a6: { perPage: 4, cols: 2 } };
 function printCards() {
-  return $('print-scope').value === 'all' ? liveCards() : dailyCards();
+  return $('print-scope').value === 'game'
+    ? liveCards().filter(isGameCard) : liveCards();
 }
 function renderPrintSummary() {
   if (!state) return;
@@ -2644,7 +2726,10 @@ function printCardHtml(card, side) {
   if (side === 'front') {
     return `<div class="print-card"><p class="pk"><span>${esc(f.category)}</span>` +
       `<span>${esc(structureText(card))}</span></p>` +
-      `<h4>${esc(f.title)}</h4><p>${esc(f.front)}</p>${foot}</div>`;
+      `<h4>${esc(f.title)}</h4>` +
+      (isPurposeCard(card) && f.whyMatters
+        ? `<p><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>` : '') +
+      `<p>${esc(f.front)}</p>${foot}</div>`;
   }
   return `<div class="print-card"><p class="pk"><span>${esc(t('card.back'))}</span>` +
     `<span>${esc(f.title)}</span></p><p>${esc(f.back)}</p>` +
@@ -2680,7 +2765,7 @@ function buildPrintArea() {
 /* ---------- export / import ---------- */
 function exportBackup() {
   const payload = {
-    app: 'rpg-deck', schemaVersion: 8, appVersion: APP_VERSION,
+    app: 'rpg-deck', schemaVersion: 11, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     cards: sortedCards(), checkins: state.checkins, settings: state.settings,
     session: state.session,
@@ -2750,12 +2835,14 @@ async function importBackup(file, mode) {
       ? data.settings.attentionFilter : 'game';
     if (SESSION_ORDERS.includes(data.settings?.sessionOrder)) {
       state.settings.sessionOrder = data.settings.sessionOrder;
+    } else if (data.settings?.sessionOrder === 'deck') {
+      state.settings.sessionOrder = 'hierarchy';
     } else if (data.settings?.sessionOrder === 'importance') {
       state.settings.sessionOrder = 'attention';
     }
-    if (SESSION_SCOPES.includes(data.settings?.sessionScope)) {
-      state.settings.sessionScope = data.settings.sessionScope;
-    }
+    // Legacy Daily-only scope migrates to Games.
+    state.settings.sessionScope = SESSION_SCOPES.includes(data.settings?.sessionScope)
+      ? data.settings.sessionScope : 'game';
     state.session = normalizeSession(data.session, state.cards);
   }
   state.onboarded = true;
@@ -3103,12 +3190,10 @@ function wire() {
     if (!btn) return;
     const { act, id } = btn.dataset;
     if (act === 'edit') openEditor(state.cards.find((c) => c.id === id));
-    if (act === 'up') reorder(id, -1);
-    if (act === 'down') reorder(id, 1);
   });
   $('btn-add-role').addEventListener('click', () => {
     if (roleCount() >= MAX_ROLES) { toast(limitMessage('roleFull')); return; }
-    openEditor(null, { fields: { category: 'Role' }, active: false });
+    openEditor(null, { fields: { category: 'Role' } });
   });
   $('roles-sort').addEventListener('change', async (e) => {
     state.settings.roleSort = e.target.value;
@@ -3156,10 +3241,10 @@ function wire() {
       else renderRoles();
       document.querySelector('#role-detail .journal-form textarea')?.focus();
     } else if (act === 'add-purpose') {
-      openEditor(null, { fields: { category: 'Purpose' }, active: false,
+      openEditor(null, { fields: { category: 'Purpose' },
         linkRoleId: btn.dataset.id });
     } else if (act === 'add-game') {
-      openEditor(null, { fields: { category: 'Game' }, active: false,
+      openEditor(null, { fields: { category: 'Game' },
         linkPurposeId: btn.dataset.id });
     } else if (act === 'attach-purpose' && card) {
       await setLink(card, 'roleIds', selectedRoleId, true); renderRoles();
@@ -3213,6 +3298,7 @@ function wire() {
         origin: 'original', stale: entry.texts[entry.sourceLocale]?.stale === true,
         updatedAt: new Date().toISOString() };
       entry.updatedAt = new Date().toISOString();
+      touchCard(card, entry.updatedAt);
       journalEditingId = null;
       await save();
       toast(t('toast.saved'));
@@ -3230,6 +3316,7 @@ function wire() {
     else if (act === 'delete') {
       if (!confirm(t('journal.confirmDelete'))) return;
       card.journal = (card.journal || []).filter((x) => x.id !== btn.dataset.entryId);
+      touchCard(card);
       await save();
       toast(t('journal.deleted'));
       rerenderJournalHosts();
@@ -3249,6 +3336,8 @@ function wire() {
     }
   });
   $('card-form').addEventListener('submit', submitCard);
+  $('f-category').addEventListener('input', updateWhyEditorVisibility);
+  $('ie-category').addEventListener('input', updateWhyEditorVisibility);
   $('btn-cancel-card').addEventListener('click', () => $('card-dialog').close());
   $('btn-delete-card').addEventListener('click', deleteCard);
 

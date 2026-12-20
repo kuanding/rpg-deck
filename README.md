@@ -27,8 +27,8 @@ browser**. No account, no server, no analytics, no build step.
   but never shown or used.
 - **Today (open-ended session)** — no fixed daily set. A session starts
   with **Games only** by default, ordered by **Needs Attention**; choose
-  instead Role → Purpose → Game hierarchy, Deck order, or Shuffle, and
-  scope Games / All / Roles / Purposes / Daily only for review.
+  instead Role → Purpose → Game hierarchy or Shuffle, and
+  scope Games / All / Roles / Purposes for review.
   **2-day rotation applies to Games:** every Game gets a turn — waiting
   Games come first, and a Game directly updated by self-rating or
   journal rests for 2 calendar days, then returns (normal queues hold
@@ -65,8 +65,8 @@ browser**. No account, no server, no analytics, no build step.
 - **Roles** — every Role card in one list with its Purposes counter
   (n/4), derived self-rating and attention score, **sorted by Needs
   Attention** by default. Sort instead by self-rating low → high,
-  journal quietest first, name, or manual Deck order (remembered, in
-  backups). Any role opens in Today, daily or parked.
+  journal quietest first, or name (remembered, in backups). Any role
+  opens in Today.
 - **Hierarchy** — full-width left/right on tablet/desktop: the left
   column holds the mode toggle, ← Role / Role → and the role list; the
   right column shows the selected role, its purposes/games and journal
@@ -87,14 +87,18 @@ browser**. No account, no server, no analytics, no build step.
   Roles drill-down, Attention rows and the card editor; multiple
   entries, edit / delete, count badges, latest-entry preview, search.
   Journal text is shown exactly as written, in every UI language.
-- **Needs Attention** — automatically sorted, **no labels, tags or pins
-  to maintain**, **Games by default** (All / Roles / Purposes filters
-  remain). Score = **(9 − average self-rating over the last 30 days, up
+- **Needs Attention** — sorted by **last update date/time ascending**
+  (never-updated first, then oldest), **no labels, tags or pins to
+  maintain**, **Games by default** (All / Roles / Purposes filters
+  remain). Self-rating, journal, or editing a card stamps its update
+  time and moves it to the **bottom immediately**; each row shows the
+  update date and time. The attention score only breaks ties:
+  score = **(9 − average self-rating over the last 30 days, up
   to the 7 most recent) + journal bonus**, where journal bonus =
   min(days since latest journal / 30, 2), never journaled = 2.
   Purpose/Role self-rating is **derived mean-of-means from Games only**
   (legacy direct parent ratings preserved, unused), and their journal
-  recency counts descendants, so Role/Purpose and parked Games are
+  recency counts descendants, so Role/Purpose and Games are
   never pinned provisional just because self-rating is collected on
   Games. With no recent self-rating the score is
   provisional — midpoint assumption **4.5 + journal bonus**, flagged
@@ -103,14 +107,20 @@ browser**. No account, no server, no analytics, no build step.
   known low self-rating still outranks the unknown. Any Game can be
   **self-rated 0–9 directly in its Attention row**. Every row shows the
   transparent breakdown.
-- **Deck** — create, edit, delete, archive and reorder cards: title,
-  category, front prompt, back (evidence / next step), obstacle and an
-  if–then plan. "Daily" is only a preference; archived cards are hidden
+- **Deck** — create, edit, delete and archive cards, listed in
+  **Role → Purpose → Game hierarchy** (each Role followed by its
+  Purposes and their Games, then unattached cards), **archived last**,
+  with **Edit only** — no move up/down arrows and no manual ordering:
+  title,
+  category, a Purpose-only “Why this matters / difference I want to
+  make” field, front prompt, back (evidence / next step), obstacle and
+  an if–then plan. All live Games rotate; archived cards are hidden
   from sessions/hierarchy/Attention/print and do not count toward
   limits, but stay in Deck and can be restored.
 - **Print** — A4 wallet cards 85 × 55 mm (8/page), notebook inserts
   92 × 135 mm (4/page), or large cards 98 × 141 mm (4/page),
-  front-only or double-sided (backs mirrored for "flip on long edge").
+  all live cards or Games only, front-only or double-sided (backs
+  mirrored for "flip on long edge"). Archived cards never print.
 - **Local data** — IndexedDB on the device. Export/import a JSON backup
   to move between devices or keep a copy.
 - **5 UI languages; your text is never translated** — English, 繁體中文，
@@ -609,3 +619,81 @@ MIT — do what you like with it.
   (16 rated today, 4 updated yesterday, waiting 0 / cooling 20) and
   asserts done summary, next-return date/count, Next/Skip not cycling,
   explicit review opt-in, explicit open/edit, and End session.
+
+## Version 3.5.0 changes
+
+- **Purpose cards gain a dedicated “Why this matters / difference I want
+  to make” field** (`whyMatters`, schema 9). It is shown on the card
+  front under the title in Today, in Roles hierarchy rows and Purpose
+  detail, in Deck, and on printed Purpose card fronts. Click the text
+  in Today to edit inline, or use the Purpose-only field in the inline
+  editor / card editor; empty Purpose cards show a localized prompt.
+- The field is part of card text export/import. Older backups without
+  it migrate to an empty value; untouched bundled example Purpose cards
+  gain localized example text. User-entered text is never translated —
+  only the label/prompt UI is localized in en / zh-TW / ja / ko / th.
+- Service-worker cache `rpg-deck-v3-5-0`. Regression test
+  `tests/why-matters-regression.mjs` covers old-backup migration,
+  commit/export round-trip, Today/Deck/hierarchy/print display, Game
+  cards hiding the field, and template seeding.
+
+## Version 3.6.0 changes
+
+- **Needs Attention and the Today session queue sort by last update
+  date/time ascending** — never-updated cards first, then the oldest
+  update. The attention score is now only the tie-breaker for equal
+  timestamps.
+- Self-rating (Today or Attention row), journal add/edit, and card
+  edits (text, links, active/archive) stamp a precise `updatedAt`
+  timestamp (schema 10; older backups keep their stored timestamps,
+  and cards with no update record stay “never updated” instead of
+  being stamped at load). An updated card moves to the **bottom**
+  immediately, and each Attention row shows the update date **and
+  time**.
+- Fixed the Attention self-rating row wrapping **9** onto a second
+  line: the label plus 0–9 now share one grid row.
+- Formula explanation and strings updated in en / zh-TW / ja / ko /
+  th; service-worker cache `rpg-deck-v3-6-0`. Regression test
+  `tests/last-update-sort-regression.mjs` covers never/oldest-first
+  order, session-queue order, rating/journal/edit sinking to the
+  bottom, date+time display, and the one-line rating row.
+
+## Version 3.7.0 changes
+
+- **Move up/down arrows removed from Deck.** The Deck tab now lists
+  cards in **Role → Purpose → Game hierarchy** — each Role followed by
+  its Purposes and their Games, then unattached Purposes/Games and any
+  other cards — with **archived cards last** in the same hierarchy.
+  Each row has **Edit only**.
+- **Manual-order UI removed**: the Roles "Manual order (Deck order)"
+  sort and the Today session "Deck order" option are gone, with their
+  strings in all five languages. Legacy settings migrate automatically
+  (manual Roles sort → Needs Attention; Deck session order →
+  hierarchy, including a resumed session). The stored `card.order`
+  field is **preserved in data/export** and only breaks ties between
+  siblings; nothing is deleted.
+- Deck intro and guided-tour text updated in en / zh-TW / ja / ko / th;
+  service-worker cache `rpg-deck-v3-7-0`. Regression test
+  `tests/deck-hierarchy-regression.mjs` covers hierarchy order,
+  archived-last, Edit-only rows, legacy setting migration, and
+  preserved stored order.
+
+
+## Version 3.8.0 changes
+
+- **Daily/parking （每日/停車） removed entirely.** No daily/parking
+  badges, no editor toggle, no Today "Daily only" scope, and no print
+  "Daily cards only" scope (print is now all live cards or Games only).
+  With a limited deck, the 2-day cooldown plus last-update sorting
+  already gives every Game its turn, so a frequency/preference field
+  added complexity with little value.
+- **All live Games rotate** regardless of any legacy flag; archived
+  cards stay excluded from sessions/hierarchy/Attention/print until
+  restored from Deck. The legacy `card.active` field is **preserved in
+  storage/export** but never shown or used, and legacy Daily-only
+  session/settings scopes migrate to Games (schema 11).
+- Strings removed/updated in en / zh-TW / ja / ko / th;
+  service-worker cache `rpg-deck-v3-8-0`. Regression test
+  `tests/no-daily-parking-regression.mjs` covers legacy migration,
+  preserved `active`, all-live-Games rotation, archived exclusion,
+  print scope, and the removed UI/strings.

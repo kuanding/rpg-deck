@@ -61,7 +61,6 @@
           <select id="session-order" data-tip="tip.sessionOrder">
             <option value="attention" data-i18n="session.orderAttention">Needs attention</option>
             <option value="hierarchy" data-i18n="session.orderHierarchy">Role → Purpose → Game</option>
-            <option value="deck" data-i18n="session.orderDeck">Deck order</option>
             <option value="random" data-i18n="session.orderRandom">Shuffle</option>
           </select></label>
         <label><span data-i18n="session.scope">Cards</span>
@@ -70,7 +69,6 @@
             <option value="all" data-i18n="session.scopeAll">All cards</option>
             <option value="role" data-i18n="session.scopeRoles">Roles only</option>
             <option value="purpose" data-i18n="session.scopePurposes">Purposes only</option>
-            <option value="daily" data-i18n="session.scopeDaily">Daily only</option>
           </select></label>
         <button id="btn-end-session" data-tip="tip.endSession" data-i18n="session.end">End session</button>
       </div>
@@ -86,6 +84,7 @@
           <div class="card-face card-front">
             <p class="card-kicker"><span id="card-category" class="editable-field" data-edit-field="category" data-tip="tip.editField" tabindex="0" role="button"></span><span id="card-structure" class="rating" hidden></span></p>
             <h3 id="card-title" class="editable-field" data-edit-field="title" data-tip="tip.editField" tabindex="0" role="button"></h3>
+            <p id="card-why-wrap" class="card-why" hidden><strong data-i18n="card.whyMatters">Why this matters / difference I want to make</strong><br><span id="card-why-text" class="editable-field" data-edit-field="whyMatters" data-tip="tip.editField" tabindex="0" role="button"></span></p>
             <p id="card-front-text" class="card-text editable-field" data-edit-field="front" data-tip="tip.editField" tabindex="0" role="button"></p>
             <p class="flip-hint" data-i18n="today.flipHint">Tap the card to flip</p>
           </div>
@@ -109,14 +108,12 @@
           <label><span data-i18n="card.category">Category</span><input id="ie-category" maxlength="40"></label>
           <label class="check"><input type="checkbox" id="ie-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
         </div>
+        <label id="ie-why-wrap" hidden><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><textarea id="ie-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
         <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="ie-front" rows="3" maxlength="600"></textarea></label>
         <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="ie-back" rows="3" maxlength="600"></textarea></label>
         <div class="form-grid two">
           <label><span data-i18n="card.obstacle">Obstacle</span><input id="ie-obstacle" maxlength="200"></label>
           <label><span data-i18n="card.ifThen">If–then plan</span><input id="ie-ifthen" maxlength="200"></label>
-        </div>
-        <div class="form-grid two">
-          <label class="check"><input type="checkbox" id="ie-active"> <span data-i18n="card.daily">Daily preference (Daily-only sessions / print)</span></label>
         </div>
         <fieldset id="ie-links-wrap" class="link-editor" hidden>
           <legend id="ie-links-legend"></legend>
@@ -174,7 +171,6 @@
           <option value="self-asc" data-i18n="roles.sortSelfAsc">Self-rating: low → high</option>
           <option value="journal-stale" data-i18n="roles.sortJournalStale">Journal: quietest first</option>
           <option value="name" data-i18n="roles.sortName">Name A → Z</option>
-          <option value="manual" data-i18n="roles.sortManual">Manual order (Deck order)</option>
         </select>
       </label>
       <button id="btn-add-role" class="primary" data-tip="tip.addRole" data-i18n="roles.add">+ Add role</button>
@@ -235,7 +231,7 @@
       <h2 data-i18n="deck.title">Your cards</h2>
       <button id="btn-add-card" class="primary" data-tip="tip.addCard" data-i18n="deck.add">+ Add card</button>
     </div>
-    <p class="muted" data-i18n="deck.body">Sessions include all cards by default. “Daily” is only a preference for Daily-only sessions and printing.</p>
+    <p class="muted" data-i18n="deck.body">Cards read in Role → Purpose → Game hierarchy, archived last; there is no manual moving. All live Games rotate; archived cards stay out until restored.</p>
     <ol id="deck-list" class="deck-list"></ol>
     <p id="deck-empty" class="panel" hidden data-i18n="deck.empty">No cards yet.</p>
   </section>
@@ -253,8 +249,8 @@
       </label>
       <label><span data-i18n="print.scope">Cards</span>
         <select id="print-scope">
-          <option value="daily" data-i18n="print.dailyOnly">Daily cards only</option>
-          <option value="all" data-i18n="print.all">All cards</option>
+          <option value="all" data-i18n="print.all">All live cards</option>
+          <option value="game" data-i18n="session.scopeGames">Games only</option>
         </select>
       </label>
       <label><span data-i18n="print.sides">Sides</span>
@@ -323,7 +319,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.3.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.8.0</p>
   </section>
 </main>
 
@@ -341,11 +337,11 @@
       <label><span data-i18n="card.category">Category</span><input id="f-category" maxlength="40" placeholder="Role / Purpose / Game"></label>
       <label class="check"><input type="checkbox" id="f-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
     </div>
+    <label id="f-why-wrap" hidden><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><textarea id="f-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
     <label><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="f-front" rows="3" maxlength="600"></textarea></label>
     <label><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="f-back" rows="3" maxlength="600"></textarea></label>
     <label><span data-i18n="card.obstacle">Obstacle</span><input id="f-obstacle" maxlength="200"></label>
     <label><span data-i18n="card.ifThen">If–then plan</span><input id="f-ifthen" maxlength="200" placeholder="If …, then I will …"></label>
-    <label class="check"><input type="checkbox" id="f-active"> <span data-i18n="card.daily">Daily preference (Daily-only sessions / print)</span></label>
     <fieldset id="f-links-wrap" class="link-editor" hidden>
       <legend id="f-links-legend"></legend>
       <p class="muted small" data-i18n="hierarchy.linkHint"></p>

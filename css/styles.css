@@ -101,6 +101,10 @@ label.check input{width:24px; height:24px; min-height:0}
 }
 .card-face h3{font-size:1.7rem; line-height:1.25; margin:0 0 14px}
 .card-text{font-size:1.15rem; white-space:pre-wrap; margin:0}
+.card-why{margin:0 0 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.card-why strong{color:var(--accent)}
+.why-matters{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.why-matters strong{color:var(--accent)}
 .card-extra{margin:16px 0 0; white-space:pre-wrap}
 .flip-hint{margin-top:auto; padding-top:18px; color:var(--muted); font-size:.85rem}
 .today-actions{display:flex; gap:10px; max-width:640px; margin:16px auto 8px}
@@ -125,7 +129,6 @@ label.check input{width:24px; height:24px; min-height:0}
 }
 :root[data-theme="dark"] .badge{color:var(--accent)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .badge{color:var(--accent)}}
-.badge.parking{background:var(--surface-2); color:var(--muted)}
 .icon-btn{min-height:44px; min-width:44px; padding:6px 10px}
 
 /* Dialog / toast */
@@ -357,6 +360,8 @@ body.guide-open .app-header{z-index:71}
 .hierarchy-title{font-weight:700;overflow-wrap:anywhere}
 .hierarchy-rating{font-weight:800;color:var(--accent);margin-left:8px}
 .hierarchy-front{display:block;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
+.hierarchy-why{display:block;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.hierarchy-why strong{color:var(--accent)}
 .hierarchy-row-actions{margin-top:8px}
 .link-editor{border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:12px 0}
 .link-list{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto}
@@ -665,7 +670,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 @media print{.self-journal-details{display:none !important}}
 
 /* v3.1: same one-line treatment for other bottom/action panels */
-.attention-self-rate{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.attention-self-rate{display:grid;grid-template-columns:auto repeat(10,minmax(0,1fr));gap:4px;align-items:center}
+.attention-self-rate>span{white-space:nowrap}
 .attention-rate-btn{min-width:0;min-height:44px}
 .attention-actions{flex-wrap:nowrap;width:100%}
 .attention-actions button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
