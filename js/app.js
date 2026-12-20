@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.3.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.3.1 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.3.1';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -480,19 +480,23 @@ function ensureSession() {
   session.seenIds = session.seenIds.filter((id) => ids.has(id));
   session.ratedIds = session.ratedIds.filter((id) => ids.has(id));
   session.skippedIds = session.skippedIds.filter((id) => ids.has(id));
-  if (session.order === 'attention' && !session.endedAt && session.queueIds.length) {
-    // Rotation applies to a resumed default queue too: cooling cards
-    // leave the queue (the current card stays), waiting cards remain.
+  if (!session.endedAt && !session.exhaustedAt && state.cards.length) {
+    // A resumed queue must never strand the user on one card: prune
+    // cooling cards (except the current one) from the default queue,
+    // then replenish with every waiting card in scope that is missing
+    // (e.g. queues saved by older versions, imports, newly eligible
+    // cards). Explicit orders keep cooling cards at the end for review.
     const currentId = session.queueIds[session.index || 0];
-    const memo = new Map();
-    const kept = session.queueIds.filter((id) => id === currentId ||
-      !attentionInfo(cardById(id), new Date(), memo).cooling);
+    const desired = buildSessionQueue(session.order, session.scope);
+    const desiredSet = new Set(desired);
+    const kept = session.queueIds.filter((id) => id === currentId || desiredSet.has(id));
+    for (const id of desired) if (!kept.includes(id)) kept.push(id);
     if (kept.length) {
-      session.index = Math.max(0, kept.indexOf(currentId));
       session.queueIds = kept;
+      session.index = Math.max(0, kept.indexOf(currentId));
     }
   }
-  if (!session.queueIds.length && state.cards.length && !session.endedAt) {
+  if (!session.queueIds.length && state.cards.length && !session.endedAt && !session.exhaustedAt) {
     // Queue emptied by deletions/scope: rebuild from current settings so
     // Today is never stuck, unless the user deliberately ended.
     session.queueIds = buildSessionQueue(session.order, session.scope);
@@ -509,7 +513,10 @@ const sessionCards = () => {
 };
 const currentSessionCard = () => sessionCards()[currentIndex] || null;
 function touchSession() {
-  const session = ensureSession();
+  // Do NOT call ensureSession() here: it restores currentIndex from
+  // session.index, which would undo the move/advance the caller just
+  // made and strand the user on the same card.
+  const session = state?.session;
   if (!session) return null;
   session.index = currentIndex;
   session.updatedAt = new Date().toISOString();
@@ -764,7 +771,7 @@ function renderSelfPanel(card) {
     </details>
     <div class="row wrap self-actions">
       <button type="button" id="btn-save-self" class="primary" data-tip="tip.saveSelf"
-        ${draft.rating == null || pendingAdvance ? 'disabled' : ''}>${esc(t(record ? 'today.updateSelf' : 'today.saveSelf'))}</button>
+        ${(draft.rating == null && !String(draft.text || '').trim()) || pendingAdvance ? 'disabled' : ''}>${esc(t(record ? 'today.updateSelf' : 'today.saveSelf'))}</button>
       ${record ? `<button type="button" id="btn-clear-self">${esc(t('today.clearSelf'))}</button>` : ''}
     </div>`;
 }
@@ -842,8 +849,8 @@ function renderToday() {
   $('progress-track').hidden = true;
   renderCardFace(card);
   setFlipped(flipped);
-  $('btn-prev').disabled = currentIndex === 0 || !!pendingAdvance;
-  $('btn-next').disabled = currentIndex === cards.length - 1 || !!pendingAdvance;
+  $('btn-prev').disabled = cards.length <= 1 || !!pendingAdvance;
+  $('btn-next').disabled = cards.length <= 1 || !!pendingAdvance;
   $('btn-skip').disabled = !!pendingAdvance;
   $('btn-flip').disabled = !!pendingAdvance;
   $('btn-edit-card').disabled = !!editing || !!pendingAdvance;
@@ -875,8 +882,8 @@ function setFlipped(v) {
 function move(delta) {
   if (pendingAdvance) return;
   const cards = sessionCards();
-  const next = currentIndex + delta;
-  if (next < 0 || next >= cards.length) return;
+  if (cards.length <= 1) return;
+  const next = (currentIndex + delta + cards.length) % cards.length;
   if (editing) closeInlineEditor(true);
   currentIndex = next; flipped = false; touchSession(); save(); renderToday();
 }
@@ -885,19 +892,35 @@ function move(delta) {
    queue has been rated or skipped (the user can always go again). */
 function nextUnratedIndex(cards, fromIndex, avoidSkipped = true) {
   const day = checkin();
-  const skipped = new Set(day.skipped);
   const session = ensureSession();
   const sessionRated = new Set(session?.ratedIds || []);
-  const sessionSkipped = new Set(session?.skippedIds || []);
+  const skipped = new Set([...(day.skipped || []), ...(session?.skippedIds || [])]);
   const memo = new Map();
-  for (const allowCooling of [false, true]) {
-    for (let step = 1; step <= cards.length; step++) {
-      const idx = (fromIndex + step) % cards.length;
-      const id = cards[idx].id;
-      if (!allowCooling && attentionInfo(cards[idx], new Date(), memo).cooling) continue;
-      if (!sessionRated.has(id) && !day.selfRatings[id] &&
-          (!avoidSkipped || (!skipped.has(id) && !sessionSkipped.has(id)))) return idx;
+  const info = (card) => attentionInfo(card, new Date(), memo);
+  const ordered = [];
+  for (let step = 1; step <= cards.length; step++) {
+    ordered.push((fromIndex + step) % cards.length);
+  }
+  const phases = [
+    // 1) waiting, not rated this session/today, not skipped
+    (idx) => !info(cards[idx]).cooling && !sessionRated.has(cards[idx].id) &&
+      !day.selfRatings[cards[idx].id] && (!avoidSkipped || !skipped.has(cards[idx].id)),
+    // 2) waiting skipped cards come back after the others
+    (idx) => !info(cards[idx]).cooling && !sessionRated.has(cards[idx].id) &&
+      !day.selfRatings[cards[idx].id],
+    // 3) any other waiting card (e.g. journal-only update handled by cooling)
+    (idx) => !info(cards[idx]).cooling && idx !== fromIndex,
+    // 4) waiting exhausted: cooling cards, soonest eligible first
+    (idx) => idx !== fromIndex,
+  ];
+  for (const phase of phases) {
+    const candidates = ordered.filter(phase);
+    if (!candidates.length) continue;
+    if (phase === phases[3]) {
+      candidates.sort((a, b) => info(cards[a]).nextEligibleKey
+        .localeCompare(info(cards[b]).nextEligibleKey));
     }
+    return candidates[0];
   }
   return -1;
 }
@@ -981,12 +1004,24 @@ async function persistDraftRating(card, rating) {
   await save();
   renderDeck(); renderRoles(); renderAttention();
 }
+function scheduleRatingAdvance(card) {
+  if (!autoAdvance() || editing) return;
+  const draft = selfDraft(card);
+  clearTimeout(draft.advanceTimer);
+  // Brief pause so the selected rating is visible and the user can tap
+  // into the journal instead; journal focus/input cancels the advance.
+  draft.advanceTimer = setTimeout(() => {
+    if (currentSessionCard()?.id === card.id && !editing && !pendingAdvance) {
+      saveSelfRating();
+    }
+  }, 900);
+}
 async function saveSelfRating() {
   if (pendingAdvance) return;
   const card = flushInlineEditorForToday();
   if (!card) return;
   const draft = selfDraft(card);
-  if (draft.rating == null) { toast(t('today.chooseSelf')); return; }
+  if (draft.rating == null && !String(draft.text || '').trim()) { toast(t('today.chooseSelf')); return; }
   const snapshot = draft.snapshot || selfSnapshot(card);
   const day = checkin();
   const now = new Date().toISOString();
@@ -996,26 +1031,28 @@ async function saveSelfRating() {
     if (!entry) {
       entry = { id: uid(), createdAt: now, updatedAt: now, sourceLocale: localeCode,
         texts: {}, kind: 'daily-self-rating',
-        dateKey: todayKey(), selfRating: draft.rating };
+        dateKey: todayKey(), selfRating: draft.rating ?? null };
       card.journal = card.journal || [];
       card.journal.unshift(entry);
     }
     entry.texts[entry.sourceLocale] = { text, origin: 'original',
       stale: entry.texts[entry.sourceLocale]?.stale === true, updatedAt: now };
     entry.kind = 'daily-self-rating'; entry.dateKey = todayKey();
-    entry.selfRating = draft.rating;
+    entry.selfRating = draft.rating ?? null;
     entry.updatedAt = now;
   } else if (entry) {
     card.journal = (card.journal || []).filter((x) => x.id !== entry.id);
     entry = null;
   }
-  day.selfRatings[card.id] = { rating: draft.rating,
-    journalEntryId: entry?.id || '', updatedAt: now };
+  if (draft.rating != null) {
+    day.selfRatings[card.id] = { rating: draft.rating,
+      journalEntryId: entry?.id || '', updatedAt: now };
+  }
   day.skipped = day.skipped.filter((id) => id !== card.id);
   const session = ensureSession();
   if (session) {
     markSessionSeen(card);
-    if (!session.ratedIds.includes(card.id)) session.ratedIds.push(card.id);
+    if (draft.rating != null && !session.ratedIds.includes(card.id)) session.ratedIds.push(card.id);
     session.skippedIds = session.skippedIds.filter((id) => id !== card.id);
     if (entry && !session.journalEntryIds.includes(entry.id)) {
       session.journalEntryIds.push(entry.id);
@@ -1031,10 +1068,9 @@ async function saveSelfRating() {
   card.updatedAt = now;
   await save();
   const cards = sessionCards();
-  const target = autoAdvance() ? nextUnratedIndex(cards, currentIndex, true) : -2;
-  const fallbackTarget = target === -1 ? nextUnratedIndex(cards, currentIndex, false) : target;
-  const queueDone = autoAdvance() &&
-    nextUnratedIndex(cards, currentIndex, false) === -1;
+  const fallbackTarget = autoAdvance() ? nextUnratedIndex(cards, currentIndex, true) : -2;
+  const targetCard = fallbackTarget >= 0 ? cards[fallbackTarget] : null;
+  const queueDone = autoAdvance() && !targetCard;
   pendingAdvance = { cardId: card.id, timer: null };
   $('today-self').dataset.sig = '';
   renderToday(); renderDeck(); renderRoles(); renderAttention();
@@ -1048,10 +1084,17 @@ async function saveSelfRating() {
     pendingAdvance = null;
     $('rating-feedback').hidden = true;
     $('flip-card').classList.remove('just-rated');
-    if (fallbackTarget >= 0) { currentIndex = fallbackTarget; flipped = false; }
-    if (queueDone && session) {
+    if (session && targetCard) {
+      // Rated/updated card cools down and leaves the queue; land on the
+      // next waiting card (or soonest cooling card when none wait).
+      session.queueIds = session.queueIds.filter((id) => id !== card.id);
+      if (!session.queueIds.includes(targetCard.id)) session.queueIds.push(targetCard.id);
+      currentIndex = Math.max(0, session.queueIds.indexOf(targetCard.id));
+      flipped = false; touchSession(); save();
+    } else if (queueDone && session) {
+      session.queueIds = session.queueIds.filter((id) => id !== card.id);
       session.exhaustedAt = new Date().toISOString(); touchSession(); save();
-    } else if (fallbackTarget >= 0) { touchSession(); save(); }
+    }
     renderToday();
     if (queueDone && !$('today-summary').hidden) $('today-summary-title').focus();
   }, reduced ? 300 : 650);
@@ -1098,6 +1141,9 @@ async function skipToday() {
   }
   if (target >= 0 && target !== currentIndex) {
     currentIndex = target; flipped = false; touchSession(); await save();
+  } else if (cards.length > 1) {
+    currentIndex = (currentIndex + 1) % cards.length;
+    flipped = false; touchSession(); await save();
   } else if (target === -1 && session) {
     session.exhaustedAt = new Date().toISOString(); touchSession(); await save();
   }
@@ -1698,12 +1744,11 @@ function renderHierarchy(roles) {
     <p class="muted">${esc(t('hierarchy.roleCounts', { purposes: allPurposes.length, maxPurposes: MAX_PURPOSES_PER_ROLE, games: gameCount }))}</p>
     ${isOverLimit(role) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
     <div class="row wrap">
-      <button data-hier-act="open" data-id="${esc(role.id)}">${esc(role.active ? t('roles.openToday') : t('roles.editRole'))}</button>
+      <button data-hier-act="open" data-id="${esc(role.id)}">${esc(t('roles.openToday'))}</button>
       <button data-hier-act="edit" data-id="${esc(role.id)}">${esc(t('roles.editRole'))}</button>
       <button data-hier-act="add-purpose" data-id="${esc(role.id)}" class="primary"
         ${allPurposes.length >= MAX_PURPOSES_PER_ROLE ? `disabled title="${esc(limitMessage('purposeFull'))}"` : ''}>${esc(t('hierarchy.addPurpose'))}</button>
-    </div>
-    ${journalHtml(role)}`;
+    </div>`;
   if (!purpose) {
     html += `<h4>${esc(t('hierarchy.purposesOf', { title: rf.title }))}</h4>`;
     html += purposes.length
@@ -1721,6 +1766,7 @@ function renderHierarchy(roles) {
           <button data-hier-act="edit" data-id="${esc(p.id)}">${esc(t('deck.editBtn'))}</button>
         </li>`).join('')}</ol>`;
     }
+    html += journalHtml(role);
   } else {
     const pf = displayText(purpose).fields;
     const games = gamesForPurpose(purpose.id);
@@ -1740,11 +1786,11 @@ function renderHierarchy(roles) {
         <button data-hier-act="add-game" data-id="${esc(purpose.id)}" class="primary"
           ${allGames.length >= MAX_GAMES_PER_PURPOSE ? `disabled title="${esc(limitMessage('gameFull'))}"` : ''}>${esc(t('hierarchy.addGame'))}</button>
       </div>
-      ${journalHtml(purpose)}
       <h4>${esc(t('hierarchy.gamesOf', { title: pf.title }))} (${allGames.length}/${MAX_GAMES_PER_PURPOSE})</h4>`;
     html += games.length
       ? `<ol class="hierarchy-list">${games.map((g) => hierarchyRow(g, 'open-game')).join('')}</ol>`
       : `<p class="muted">${esc(t('hierarchy.noGames'))}</p>`;
+    html += journalHtml(purpose);
     const game = selectedGameId ? cardById(selectedGameId) : null;
     if (game && allGames.some((g) => g.id === game.id)) {
       html += `<div class="panel game-journal">
@@ -2738,6 +2784,7 @@ function wire() {
       persistDraftRating(card, rating).then(() => {
         $('today-self').dataset.sig = ''; renderToday();
         document.querySelector(`[data-self-rating="${rating}"]`)?.focus();
+        scheduleRatingAdvance(card);
       });
       return;
     }
@@ -2751,6 +2798,14 @@ function wire() {
     if (e.target.id === 'self-journal-text') draft.text = e.target.value;
     else return;
     draft.dirty = true;
+    clearTimeout(draft.advanceTimer);
+    const saveBtn = $('btn-save-self'); if (saveBtn) saveBtn.disabled = false;
+  });
+  $('today-self').addEventListener('focusin', (e) => {
+    if (e.target.id === 'self-journal-text') {
+      const card = currentSessionCard();
+      if (card) clearTimeout(selfDraft(card).advanceTimer);
+    }
   });
   $('btn-review-summary').addEventListener('click', () => {
     reviewingSummary = true;
@@ -2800,6 +2855,7 @@ function wire() {
       if (card) {
         persistDraftRating(card, Number(e.key)).then(() => {
           $('today-self').dataset.sig = ''; renderToday();
+          scheduleRatingAdvance(card);
         });
       }
     } else if (e.key.toLowerCase() === 's') saveSelfRating(); // flushes editor first

@@ -517,3 +517,17 @@ MIT — do what you like with it.
   one plain label, and there is no today-self filter.
 - No data-model change (schema stays 7). Service-worker cache
   `rpg-deck-v3-3-0`.
+
+
+## Version 3.3.1 changes
+
+- Fixed Today rotation: resumed/imported queues are replenished with all
+  waiting cards, tapping a self-rating saves and advances to the next
+  waiting card (journal focus cancels the brief auto-advance), Save is
+  labelled Save & next, Next/Skip wrap through waiting cards, and rated
+  cards cool down out of the queue. When no cards wait, the soonest
+  cooling card is next.
+- Roles hierarchy: a selected Role lists its Purposes as clickable rows
+  above its journal; clicking a Purpose lists its Games (max 2) above
+  the Purpose journal, with breadcrumb/back navigation. Removed the
+  duplicate Edit role button.

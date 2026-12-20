@@ -775,3 +775,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 }
 @media print{.roles-head,.roles-left{display:none !important}
   .roles-layout{grid-template-columns:1fr}}
+
+/* v3.3.1: hierarchy children first, compact clickable rows */
+#role-detail .hierarchy-list{gap:8px}
+#role-detail .hierarchy-row{padding:10px}
+#role-detail .hierarchy-main{cursor:pointer}
+#role-detail .journal{margin-top:12px}
