@@ -58,7 +58,7 @@
   "toast.cleared": "全部資料已刪除",
   "error.import": "這個檔案不是有效的 RPG 卡片備份。",
   "error.storage": "無法存入瀏覽器儲存空間。",
-  "app.version": "版本 3.30.0",
+  "app.version": "版本 3.32.0",
   "guide.stepOf": "第 {current} 步，共 {total} 步",
   "guide.skip": "略過導覽",
   "guide.back": "上一步",
@@ -400,5 +400,14 @@
   "cardTodo.added": "已加入今天，並連結到「{title}」。",
   "cardTodo.exists": "今天已有這項待辦，並連結到「{title}」。",
   "cardTodo.goToday": "前往今天",
-  "tip.cardTodo": "為什麼：把這張卡變成今天的一個具體行動，而不是只停留在想法。\n用法：輸入待辦（可加 45m 這類時長，或 14:00-15:00 這類時間），按「加入今天」或 Enter。它會自動連結到這張卡、下次自動記住，並寫入這裡的日誌。\n範例：在 Blogging 遊戲卡加入「寫大綱 30m」。"
+  "tip.cardTodo": "為什麼：把這張卡變成今天的一個具體行動，而不是只停留在想法。\n用法：輸入待辦（可加 45m 這類時長，或 14:00-15:00 這類時間），按「加入今天」或 Enter。它會自動連結到這張卡、下次自動記住，並寫入這裡的日誌。\n範例：在 Blogging 遊戲卡加入「寫大綱 30m」。",
+  "cards.title": "卡片",
+  "cards.flip": "翻卡",
+  "cards.previous": "上一張",
+  "cards.next": "下一張",
+  "cards.open": "開啟卡片",
+  "cards.position": "{index} / {total}",
+  "cards.empty": "還沒有 Role、Purpose 或 Game 卡片。",
+  "cards.emptySide": "這一面還沒有內容。",
+  "tip.cardsView": "為什麼: 正面提醒行動，背面放證據與下一步。\n怎麼用: 點卡片或翻卡，再用上一張/下一張依 Role → Purpose → Game 瀏覽。\n例子: 工作前讀正面，之後翻面核對證據。"
 }

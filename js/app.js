@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.30.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
+/* RPG Deck v3.32.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.30.0';
+const APP_VERSION = '3.32.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -930,7 +930,7 @@ function todayJournalEntry(card) {
     (card.journal || []).find((entry) =>
       entry.kind === 'daily-self-rating' && entry.dateKey === todayKey()) || null;
 }
-function renderToday() { renderNautilusFrame(); }
+function renderToday() { renderNautilusFrame(); renderCardsView(); }
 function updateWhyEditorVisibility() {
   const dialogPurpose = categoryKind({ category: $('f-category')?.value, texts: {} }) === 'purpose';
   if ($('f-why-wrap')) $('f-why-wrap').hidden = !dialogPurpose;
@@ -2870,6 +2870,92 @@ function nauBlockById(id) {
   const j = nau().journals[nau().selectedDate];
   return j?.blocks.find((b) => b.id === id) || null;
 }
+
+/* Compact Cards view on Today (below Nautilus): one flip card at a
+   time through the Role -> Purpose -> Game hierarchy, so front/back
+   are usable without restoring the old session dropdowns/summary.
+   Rating (Games) and append-only journal stay on the card. */
+let cardsViewId = null;
+let cardsViewSide = 'front';
+function cardsViewQueue() {
+  return deckHierarchyCards()
+    .filter((c) => ['role', 'purpose', 'game'].includes(categoryKind(c)));
+}
+function cardsViewCard() {
+  const queue = cardsViewQueue();
+  if (!queue.some((c) => c.id === cardsViewId))
+    cardsViewId = queue[0]?.id || null;
+  return queue.find((c) => c.id === cardsViewId) || null;
+}
+function cardsViewField(card, name, label, value) {
+  if (!String(value || '').trim()) return '';
+  return `<div class="today-card-field"><span class="muted small">${esc(label)}</span>
+    <p class="${isDefaultField(card, name, value) ? 'is-default-value' : ''}">${esc(value)}</p></div>`;
+}
+function cardsViewHtml() {
+  const queue = cardsViewQueue();
+  const card = cardsViewCard();
+  if (!card) return `<section class="panel today-cards" data-tip="tip.cardsView">
+    <div class="row between wrap"><h3>${esc(t('cards.title'))}</h3></div>
+    <p class="muted">${esc(t('cards.empty'))}</p></section>`;
+  const f = displayText(card).fields;
+  const kind = categoryKind(card);
+  const index = queue.findIndex((c) => c.id === card.id);
+  const side = cardsViewSide === 'back' ? 'back' : 'front';
+  const face = side === 'front'
+    ? `${kind === 'purpose' ? cardsViewField(card, 'whyMatters', t('card.whyMatters'), f.whyMatters) : ''}
+       ${cardsViewField(card, 'front', t('card.front'), f.front)}`
+    : `${cardsViewField(card, 'back', t('card.backText'), f.back)}
+       ${cardsViewField(card, 'obstacle', t('card.obstacle'), f.obstacle)}
+       ${cardsViewField(card, 'ifThen', t('card.ifThen'), f.ifThen)}
+       ${latestJournalHtml(card)}`;
+  return `<section class="panel today-cards" data-tip="tip.cardsView"
+      aria-label="${esc(t('cards.title'))}">
+    <div class="row between wrap today-cards-head">
+      <h3>${esc(t('cards.title'))}</h3>
+      <span class="muted small">${esc(t('cards.position',
+        { index: index + 1, total: queue.length }))}</span>
+    </div>
+    <article class="today-card-face" data-cards-face="${esc(card.id)}"
+        data-side="${side}" tabindex="0" role="button"
+        aria-label="${esc(t('cards.flip'))}: ${esc(f.title)}">
+      <div class="row between wrap">
+        <span class="badge">${esc(historyKindLabel(kind))}</span>
+        <span class="muted small">${esc(t(side === 'front'
+          ? 'card.front' : 'card.back'))}</span>
+      </div>
+      <h4 class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}</h4>
+      ${face || `<p class="muted">${esc(t('cards.emptySide'))}</p>`}
+      ${typeCardLinks(card)}
+    </article>
+    ${kind === 'game' ? gameSelfRateHtml(card) : ''}
+    <form class="journal-form today-card-journal" data-card-id="${esc(card.id)}">
+      <label data-tip="tip.fieldJournal"><span class="sr-only">${esc(t('journal.addLabel'))}</span>
+        <textarea name="text" rows="2" maxlength="2000" required
+          placeholder="${esc(t('journal.placeholder'))}"></textarea></label>
+      <button type="submit" class="primary" data-tip="tip.journalAdd">${esc(t('journal.add'))}</button>
+    </form>
+    <div class="row between wrap today-cards-actions">
+      <button type="button" data-cards-act="prev" data-tip="tip.cardsView">← ${esc(t('cards.previous'))}</button>
+      <button type="button" class="primary" data-cards-act="flip" data-tip="tip.cardsView">${esc(t('cards.flip'))}</button>
+      <button type="button" data-cards-act="open" data-tip="tip.attentionOpen">${esc(t('cards.open'))}</button>
+      <button type="button" data-cards-act="next" data-tip="tip.cardsView">${esc(t('cards.next'))} →</button>
+    </div>
+  </section>`;
+}
+function renderCardsView() {
+  const host = $('today-cards');
+  if (!host || !state) return;
+  host.innerHTML = cardsViewHtml();
+}
+function stepCardsView(delta) {
+  const queue = cardsViewQueue();
+  if (!queue.length) return;
+  const i = queue.findIndex((c) => c.id === cardsViewId);
+  cardsViewId = queue[(i + delta + queue.length) % queue.length].id;
+  cardsViewSide = 'front';
+  renderCardsView();
+}
 function nauEveningStripHtml(journal) {
   const mappedGameIds = new Set();
   for (const b of journal.blocks) {
@@ -3677,6 +3763,45 @@ function wire() {
   $('picker-list').addEventListener('click', (e) => {
     const btn = e.target.closest?.('[data-picker-option]');
     if (btn && !btn.disabled) pickerChoose(btn.dataset.pickerOption);
+  });
+  $('today-cards')?.addEventListener('click', async (e) => {
+    const rateBtn = e.target.closest?.('button[data-attention-self-rate]');
+    if (rateBtn) {
+      const rateCard = cardById(rateBtn.dataset.attentionSelfRate);
+      if (rateCard) {
+        await selfRateFromAttention(rateCard, Number(rateBtn.dataset.rating),
+          { quiet: true });
+        renderCardsView(); renderNautilusEvening();
+      }
+      return;
+    }
+    const linked = e.target.closest?.('button[data-type-act="goto"]');
+    if (linked) { gotoCard(cardById(linked.dataset.id)); return; }
+    const btn = e.target.closest?.('button[data-cards-act]');
+    if (btn) {
+      if (btn.dataset.cardsAct === 'prev') stepCardsView(-1);
+      else if (btn.dataset.cardsAct === 'next') stepCardsView(1);
+      else if (btn.dataset.cardsAct === 'flip') {
+        cardsViewSide = cardsViewSide === 'front' ? 'back' : 'front';
+        renderCardsView();
+      } else if (btn.dataset.cardsAct === 'open') gotoCard(cardsViewCard());
+      return;
+    }
+    if (e.target.closest?.('[data-cards-face]') &&
+        !e.target.closest('button,input,textarea,select,a,label,summary')) {
+      cardsViewSide = cardsViewSide === 'front' ? 'back' : 'front';
+      renderCardsView();
+    }
+  });
+  $('today-cards')?.addEventListener('keydown', (e) => {
+    if (!e.target.closest?.('[data-cards-face]')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      cardsViewSide = cardsViewSide === 'front' ? 'back' : 'front';
+      renderCardsView();
+      document.querySelector('[data-cards-face]')?.focus();
+    } else if (e.key === 'ArrowRight') { e.preventDefault(); stepCardsView(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); stepCardsView(-1); }
   });
   document.addEventListener('click', (e) => {
     const copyBtn = e.target.closest?.('button[data-copy-card]');

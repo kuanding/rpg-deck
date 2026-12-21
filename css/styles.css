@@ -1074,3 +1074,21 @@ html{font-size:16px}
 .brand h1{font-size:1.15rem}
 h2{font-size:1.35rem;line-height:1.25}
 .tabs button{font-size:.96rem}
+
+
+/* ---------- v3.31: compact Cards view below Nautilus ---------- */
+.today-cards{margin-top:14px;display:grid;gap:12px}
+.today-cards-head h3{margin:0}
+.today-card-face{
+  display:grid;gap:10px;padding:18px;border:1px solid var(--border);
+  border-radius:18px;background:var(--surface-2);cursor:pointer;
+  min-height:190px;align-content:start;
+}
+.today-card-face h4{font-family:var(--font-serif);font-size:1.45rem;line-height:1.25;margin:0}
+.today-card-field{display:grid;gap:2px}
+.today-card-field p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.today-card-face .type-links{margin:0}
+.today-card-journal{margin:0}
+.today-cards-actions{gap:8px}
+.today-cards-actions button{flex:1 1 120px}
+@media print{#today-cards{display:none !important}}

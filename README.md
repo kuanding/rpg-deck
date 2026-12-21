@@ -1201,3 +1201,29 @@ MIT — do what you like with it.
   stay inside the viewBox, calmer panel spacing.
 - Service-worker cache `rpg-deck-v3-30-0`; new
   `tests/ui-review-regression.mjs`.
+
+
+## Version 3.31.0 changes
+
+- **Weekday-only date heading** — Nautilus heading is just e.g.
+  “Monday”; the date input retains the full date and copied summaries
+  still use the full date.
+- **Compact Cards view back on Today** — below Nautilus and the
+  evening strip, one flip card at a time through
+  Role → Purpose → Game, with Previous/Next, Open card, Game
+  self-rating and append-only journal. No session dropdowns, summary
+  or extra tab restored.
+- Service-worker cache `rpg-deck-v3-31-0`; new
+  `tests/cards-view-regression.mjs`.
+
+## Version 3.32.0 changes
+
+- **Embedded settings gear overlays the corner** — embedded Nautilus
+  no longer reserves an empty topbar row for the gear. The topbar is
+  a compact absolute corner cluster (gear, plus back-to-Today when
+  viewing another day) with 44px targets; the NOW card and page
+  heading keep clearance so nothing is covered, and the duplicate
+  mobile gear is hidden when embedded. Standalone Nautilus keeps
+  its full topbar; the settings drawer is unchanged.
+- Service-worker cache `rpg-deck-v3-32-0`; new
+  `tests/embedded-gear-regression.mjs`.

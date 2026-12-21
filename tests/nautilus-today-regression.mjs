@@ -35,7 +35,7 @@ if (!css.includes('--accent:#0d6f69') || !css.includes('--bg:#111816') ||
   throw new Error('Nautilus theme variables missing in RPG css');
 if (css.includes('.nau-spiral') || css.includes('.nau-blocks'))
   throw new Error('clean-room planner css should be gone');
-if (!sw.includes('rpg-deck-v3-30-0')) throw new Error('sw cache not bumped');
+if (!sw.includes('rpg-deck-v3-32-0')) throw new Error('sw cache not bumped');
 for (const f of ['nautilus/index.html', 'nautilus/app.js',
                  'nautilus/styles.css', 'nautilus/translations.js'])
   if (!sw.includes(f)) throw new Error('sw precache missing ' + f);

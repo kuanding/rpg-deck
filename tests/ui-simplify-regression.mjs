@@ -54,7 +54,7 @@ for (const need of [
   'id="print-layout"', 'id="btn-print"', 'id="settings-archived"',
   'id="archived-cards"', 'id="btn-export"', 'id="import-file"',
   'id="import-mode"', 'id="btn-reset-template"', 'id="btn-clear"',
-  'id="btn-replay-guide"', 'app.version', 'Version 3.30.0',
+  'id="btn-replay-guide"', 'app.version', 'Version 3.32.0',
   'id="btn-picker-add-new"', 'id="picker-search"',
 ]) if (!html.includes(need)) fail('preserved control missing: ' + need);
 // Today is exactly Nautilus frame + evening strip, in that order.
@@ -86,8 +86,8 @@ if (!html.includes('<span class="sr-only" data-i18n="picker.search">'))
 if (!source.includes("{ target: '#nautilus-frame', title: 'guide.today.title'"))
   fail('guide today target');
 // Version / SW cache.
-if (!source.includes("const APP_VERSION = '3.30.0'")) fail('APP_VERSION');
-if (!sw.includes("const CACHE = 'rpg-deck-v3-30-0'")) fail('SW cache');
+if (!source.includes("const APP_VERSION = '3.32.0'")) fail('APP_VERSION');
+if (!sw.includes("const CACHE = 'rpg-deck-v3-32-0'")) fail('SW cache');
 // Locale parity + version, keys preserved (removed UI keys may remain).
 let firstKeys = null;
 for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
@@ -95,7 +95,7 @@ for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
   const keys = Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys = keys;
   else if (keys !== firstKeys) fail(code + ' locale parity');
-  if (!d['app.version'].includes('3.30.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.32.0')) fail(code + ' version');
 }
 // Embedded Nautilus hooks: JS adds html.embedded only when framed;
 // CSS hides duplicates, keeps Today/gear/syntax/legend/notes/copy.

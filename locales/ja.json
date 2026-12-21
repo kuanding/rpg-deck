@@ -58,7 +58,7 @@
   "toast.cleared": "すべてのデータを削除しました",
   "error.import": "このファイルは有効な RPG Purpose/Gameカードのバックアップではありません。",
   "error.storage": "ブラウザのストレージに保存できませんでした。",
-  "app.version": "バージョン 3.30.0",
+  "app.version": "バージョン 3.32.0",
   "guide.stepOf": "{total} ステップ中 {current}",
   "guide.skip": "ツアーをスキップ",
   "guide.back": "戻る",
@@ -400,5 +400,14 @@
   "cardTodo.added": "今日に追加し「{title}」にリンクしました。",
   "cardTodo.exists": "今日にすでにあり「{title}」にリンクしています。",
   "cardTodo.goToday": "今日へ",
-  "tip.cardTodo": "理由：このカードを考えるだけでなく、今日の具体的な行動に変えるためです。\n使い方：ToDoを入力し（45mのような時間や14:00-15:00のような時刻も可）、「今日に追加」かEnterを押します。このカードに自動リンクされ、次回も覚えられ、ここに記録されます。\n例：Bloggingゲームに「構成を書く 30m」を追加。"
+  "tip.cardTodo": "理由：このカードを考えるだけでなく、今日の具体的な行動に変えるためです。\n使い方：ToDoを入力し（45mのような時間や14:00-15:00のような時刻も可）、「今日に追加」かEnterを押します。このカードに自動リンクされ、次回も覚えられ、ここに記録されます。\n例：Bloggingゲームに「構成を書く 30m」を追加。",
+  "cards.title": "カード",
+  "cards.flip": "カードを裏返す",
+  "cards.previous": "前へ",
+  "cards.next": "次へ",
+  "cards.open": "カードを開く",
+  "cards.position": "{index} / {total}",
+  "cards.empty": "Role、Purpose、Game カードがまだありません。",
+  "cards.emptySide": "この面にはまだ何も書かれていません。",
+  "tip.cardsView": "なぜ: 表は行動を促し、裏は証拠と次の一歩を持ちます。\n使い方: カードをタップするか裏返し、前へ/次へで Role → Purpose → Game を進みます。\n例: 仕事前に表を読み、後で裏返して証拠を確認。"
 }

@@ -58,7 +58,7 @@
   "toast.cleared": "모든 데이터 삭제됨",
   "error.import": "이 파일은 유효한 RPG Purpose/Game 카드 백업이 아닙니다.",
   "error.storage": "브라우저 저장소에 저장할 수 없습니다.",
-  "app.version": "버전 3.30.0",
+  "app.version": "버전 3.32.0",
   "guide.stepOf": "{total}단계 중 {current}단계",
   "guide.skip": "투어 건너뛰기",
   "guide.back": "이전",
@@ -400,5 +400,14 @@
   "cardTodo.added": "오늘에 추가하고 ‘{title}’에 연결했습니다.",
   "cardTodo.exists": "오늘에 이미 있고 ‘{title}’에 연결되어 있습니다.",
   "cardTodo.goToday": "오늘로 가기",
-  "tip.cardTodo": "이유: 이 카드를 생각에만 머물지 않고 오늘의 구체적인 행동으로 바꾸기 위해서입니다.\n사용법: 할 일을 입력하고(45m 같은 시간이나 14:00-15:00 같은 시각도 가능) ‘오늘에 추가’ 또는 Enter를 누르세요. 이 카드에 자동 연결되고 다음에도 기억되며 여기에 기록됩니다.\n예: Blogging 게임에 “개요 쓰기 30m” 추가."
+  "tip.cardTodo": "이유: 이 카드를 생각에만 머물지 않고 오늘의 구체적인 행동으로 바꾸기 위해서입니다.\n사용법: 할 일을 입력하고(45m 같은 시간이나 14:00-15:00 같은 시각도 가능) ‘오늘에 추가’ 또는 Enter를 누르세요. 이 카드에 자동 연결되고 다음에도 기억되며 여기에 기록됩니다.\n예: Blogging 게임에 “개요 쓰기 30m” 추가.",
+  "cards.title": "카드",
+  "cards.flip": "카드 뒤집기",
+  "cards.previous": "이전",
+  "cards.next": "다음",
+  "cards.open": "카드 열기",
+  "cards.position": "{index} / {total}",
+  "cards.empty": "아직 Role, Purpose 또는 Game 카드가 없습니다.",
+  "cards.emptySide": "이 면에는 아직 작성된 내용이 없습니다.",
+  "tip.cardsView": "왜: 앞면은 행동을 떠올리게 하고 뒷면은 증거와 다음 단계를 담습니다.\n사용법: 카드를 누르거나 뒤집고 이전/다음으로 Role → Purpose → Game을 이동하세요.\n예: 일 전에 앞면을 읽고 후에는 뒤집어 증거를 확인하세요."
 }

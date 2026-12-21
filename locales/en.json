@@ -58,7 +58,7 @@
   "toast.cleared": "All data deleted",
   "error.import": "That file is not a valid RPG Deck backup.",
   "error.storage": "Could not save to browser storage.",
-  "app.version": "Version 3.30.0",
+  "app.version": "Version 3.32.0",
   "guide.stepOf": "Step {current} of {total}",
   "guide.skip": "Skip tour",
   "guide.back": "Back",
@@ -400,5 +400,14 @@
   "cardTodo.added": "Added to Today, linked to {title}.",
   "cardTodo.exists": "Already on Today, linked to {title}.",
   "cardTodo.goToday": "Go to Today",
-  "tip.cardTodo": "Why: turn this card into one concrete action today instead of only thinking about it.\nUse: type the todo (add a duration like 45m or a time like 14:00-15:00 if you want) and press Add to Today or Enter. It is auto-linked to this card, remembered for next time, and journaled here.\nExample: on the Blogging game, add \"Draft the outline 30m\"."
+  "tip.cardTodo": "Why: turn this card into one concrete action today instead of only thinking about it.\nUse: type the todo (add a duration like 45m or a time like 14:00-15:00 if you want) and press Add to Today or Enter. It is auto-linked to this card, remembered for next time, and journaled here.\nExample: on the Blogging game, add \"Draft the outline 30m\".",
+  "cards.title": "Cards",
+  "cards.flip": "Flip card",
+  "cards.previous": "Previous",
+  "cards.next": "Next",
+  "cards.open": "Open card",
+  "cards.position": "{index} / {total}",
+  "cards.empty": "No Role, Purpose or Game cards yet.",
+  "cards.emptySide": "Nothing written on this side yet.",
+  "tip.cardsView": "Why: Front primes action; back holds evidence and the next step.\nUse: Tap the card or Flip, then Previous/Next through Role → Purpose → Game.\nExample: Read the front before work, flip after to check evidence."
 }

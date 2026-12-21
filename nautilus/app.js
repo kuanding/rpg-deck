@@ -385,6 +385,14 @@
   }
 
   function formatDateHeading(key, locale = activeLocale) {
+    // Weekday only ("Monday"): the date input above retains the full
+    // date, so repeating it in a three-line heading is clutter.
+    return new Intl.DateTimeFormat(locale, {
+      weekday: "long",
+    }).format(dateFromKey(key));
+  }
+
+  function formatDateFull(key, locale = activeLocale) {
     return new Intl.DateTimeFormat(locale, {
       year: "numeric",
       month: "long",
@@ -1845,7 +1853,7 @@
       }
     }
     const notes = String(currentJournal().notes || "").trim();
-    const date = formatDateHeading(state.selectedDate);
+    const date = formatDateFull(state.selectedDate);
     const section = (title, items) =>
       `${title}\n${items.length ? items.map((item) => `• ${item}`).join("\n") : `• ${t("summaryNone")}`}`;
     const plainText = [

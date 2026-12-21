@@ -1,4 +1,4 @@
-// Regression v3.30.0: real-browser click-through fixes.
+// Regression v3.31.0: real-browser click-through fixes.
 // 1) [hidden] must beat author display rules (button inline-flex,
 //    desktop #view-settings grid) or hidden controls/views render.
 // 2) Picker options must not flex-shrink below content height
@@ -24,10 +24,10 @@ if (!nauCss.includes('.block-row.has-rpg-chip{grid-template-columns:44px 44px mi
   fail('nautilus chip row small-screen reflow missing');
 const chip = nauCss.match(/\.rpg-link-chip \{[^}]*\}/)?.[0] || '';
 if (!/min-width: 0/.test(chip)) fail('rpg-link-chip min-width:0 missing');
-if (!source.includes("const APP_VERSION = '3.30.0'")) fail('APP_VERSION');
-if (!sw.includes("const CACHE = 'rpg-deck-v3-30-0'")) fail('SW cache');
+if (!source.includes("const APP_VERSION = '3.32.0'")) fail('APP_VERSION');
+if (!sw.includes("const CACHE = 'rpg-deck-v3-32-0'")) fail('SW cache');
 for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
-  if (!d['app.version'].includes('3.30.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.32.0')) fail(code + ' version');
 }
 console.log('clickthrough-fixes regression: PASS');

@@ -1,4 +1,4 @@
-// Regression v3.29: Today = Nautilus + evening strip only. No card
+// Regression v3.31: Today = Nautilus + evening strip + compact Cards. No card
 // session/flip/self/summary/auto-advance UI, code, locales or extra tab;
 // legacy session imports are ignored; exports omit session.
 import fs from 'node:fs';
@@ -11,11 +11,11 @@ const tabs = [...html.matchAll(/data-view="([^"]+)"/g)].map((m) => m[1]);
 if (tabs.join(',') !== 'today,role,purpose,game,settings') fail('tabs ' + tabs);
 const today = html.slice(html.indexOf('id="view-today"'),
   html.indexOf('id="view-role"'));
-for (const need of ['id="nautilus-frame"', 'id="nautilus-evening"'])
+for (const need of ['id="nautilus-frame"', 'id="nautilus-evening"', 'id="today-cards"'])
   if (!today.includes(need)) fail('today missing ' + need);
-if (!(today.indexOf('nautilus-frame') < today.indexOf('nautilus-evening')))
+if (!(today.indexOf('nautilus-frame') < today.indexOf('nautilus-evening') && today.indexOf('nautilus-evening') < today.indexOf('today-cards')))
   fail('today order');
-for (const gone of ['today-card-session', 'flip-card', 'today-self',
+for (const gone of ['today-card-session', 'today-self',
   'today-summary', 'btn-prev', 'btn-next', 'btn-flip', 'btn-skip',
   'setting-auto-advance', 'session-order', 'session-scope'])
   if (html.includes(gone)) fail('session UI remains: ' + gone);
@@ -23,7 +23,7 @@ for (const gone of ['buildSessionQueue', 'currentSessionCard',
   'normalizeSession', 'renderCardFace', 'rotationInfo', 'rotationCounts',
   'autoAdvance', 'state.session', 'sessionOrder', 'sessionScope'])
   if (source.includes(gone)) fail('session code remains: ' + gone);
-for (const gone of ['.flip-card', '.today-self', '.session-controls',
+for (const gone of ['.today-self', '.session-controls',
   '#today-card-session'])
   if (css.includes(gone)) fail('session css remains: ' + gone);
 // Kept: evening rating, Game detail rating/journal, rotation, todo form.
@@ -44,6 +44,6 @@ for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
   for (const k of Object.keys(d))
     if (/^session\.|^today\.(flip|self|summary)/.test(k))
       fail(code + ' dead locale key ' + k);
-  if (!d['app.version'].includes('3.30.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.32.0')) fail(code + ' version');
 }
 console.log('today-nautilus-only regression: PASS');

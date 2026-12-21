@@ -2213,3 +2213,48 @@ html.embedded .topbar{min-height:48px;padding-top:4px;padding-bottom:4px}
   .add-block,.completed-blocks h2{margin-left:94px}
   h1{font-size:clamp(27px,7vw,34px)}
 }
+
+/* ---------- v3.32 (RPG Deck): embedded gear overlay ----------
+   Embedded Nautilus no longer reserves an empty topbar row for the
+   settings gear. The topbar becomes a compact corner cluster over
+   the workspace; the gear (and the back-to-Today button when it
+   appears) keep 44px targets, and the NOW card / save-state keep
+   horizontal clearance so nothing is covered. Standalone Nautilus
+   keeps its full topbar. */
+html.embedded .app-shell{position:relative}
+html.embedded .workspace{min-height:100vh}
+html.embedded .topbar{
+  position:absolute;top:8px;right:12px;z-index:30;
+  width:auto;max-width:calc(100vw - 24px);min-height:0;height:44px;
+  padding:0;border:0;background:transparent;backdrop-filter:none;
+  overflow:visible;justify-content:flex-end;
+}
+html.embedded .topbar-actions{
+  position:static;display:flex;flex-wrap:nowrap;gap:6px;align-items:center;
+}
+html.embedded #settings-button{
+  position:static;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;
+  border:1px solid var(--line);border-radius:12px;
+  background:var(--paper);box-shadow:var(--shadow);
+}
+html.embedded #today-button{
+  min-height:44px;border:1px solid var(--line);border-radius:12px;
+  background:var(--paper);box-shadow:var(--shadow);white-space:nowrap;
+}
+/* Clearance beside the overlay cluster (gear only, then gear+Today). */
+html.embedded .now-summary{margin-right:64px}
+html.embedded:has(#today-button:not([hidden])) .now-summary{margin-right:190px}
+@media (max-width:900px){
+  /* Stacked layout: gear overlays the editor corner instead. */
+  html.embedded .page-heading{padding-right:56px}
+  html.embedded:has(#today-button:not([hidden])) .page-heading{padding-right:190px}
+  html.embedded .now-summary,
+  html.embedded:has(#today-button:not([hidden])) .now-summary{margin-right:0}
+  /* One gear only: the date-nav mobile gear duplicates the overlay. */
+  html.embedded .mobile-settings-button{display:none !important}
+}
+@media (max-width:620px){
+  html.embedded .topbar{width:auto;max-width:calc(100vw - 24px)}
+  html.embedded .page-heading,
+  html.embedded:has(#today-button:not([hidden])) .page-heading{padding-right:56px}
+}
