@@ -1439,3 +1439,27 @@ MIT — do what you like with it.
   en/zh-TW/zh-CN/ja/ko/th in both dictionaries, and
   `tests/zh-tooltip-plain-regression.mjs` guards the zh-CN
   tooltip shape and vocabulary.
+
+## Version 3.48.0 changes
+
+- **Narrow-screen action toast** — at ≤420px the toast (e.g. the
+  card-todo "added to Today" message with a long card title) stacks
+  its text over the action button at full width with rounded
+  corners, instead of squeezing both into a tall pill that covered
+  most of a 320px screen and blocked taps beneath it for 6 seconds.
+  Found by the v3.47.0 click-through audit (desktop/390px/320px).
+- Service-worker cache `rpg-deck-v3-48-0`;
+  `tests/toast-mobile-regression.mjs` guards the stacking rule.
+
+## Version 3.49.0 changes
+
+- **Simplified Chinese audit** — mainland vocabulary throughout the
+  RPG zh-CN locale and Nautilus zh-CN dictionary: 归档 (not 封存),
+  恢复 (not 还原), 当前， 备份文件， 提交， 更改， 引导， 记录 (not 日志),
+  打印， 存储空间， 排程→安排， 实时， 剪贴板/粘贴， 插件， 空格键，
+  邮件， 标记， 任务块； English leaks (journal/to-do/chip) and
+  jargon （推导/冷却/琥珀色） replaced with plain words. Placeholders
+  and key parity unchanged; no Traditional characters found.
+- Service-worker cache `rpg-deck-v3-49-0`;
+  `tests/zh-tooltip-plain-regression.mjs` now guards mainland
+  vocabulary across both zh-CN dictionaries.

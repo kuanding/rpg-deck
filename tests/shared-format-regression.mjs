@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const nau = require(root + 'nautilus/app.js');
 const source = fs.readFileSync(root + 'js/app.js', 'utf8');
 const nauSource = fs.readFileSync(root + 'nautilus/app.js', 'utf8');
-if (!source.includes("const APP_VERSION = '3.47.0'")) fail('APP_VERSION');
+if (!source.includes("const APP_VERSION = '3.49.0'")) fail('APP_VERSION');
 if (!source.includes('schemaVersion: 17')) fail('schema 17');
 for (const needle of ["SHARED_FORMAT = 'rpg-nautilus'",
   'function parseSharedBackup', 'function buildSharedBackup',

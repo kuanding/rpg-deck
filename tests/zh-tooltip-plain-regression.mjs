@@ -80,3 +80,20 @@ for (const [, k, raw] of cnTips) {
 if (!cnBlock.includes('Enter') || !cnBlock.includes('Tab'))
   throw new Error('nautilus zh-CN hotkeys lost');
 console.log('zh-CN tooltip-plain regression: PASS');
+
+// v3.49 audit: mainland vocabulary across the whole zh-CN locale and
+// the Nautilus zh-CN block — no Taiwan terms leaking through.
+const taiwanTerms = ['封存', '还原', '目前', '备份档', '送出', '变更',
+  '导航', '略过', '授权', '改作', '联络', '追踪', '日志', '阖上',
+  '图示', '剪贴簿', '外挂', '排程', '即时', '空白键', '信件', '记号',
+  '时间戳记', '接续', '区段', '冷却', '推导', '琥珀', 'to-do', 'chip',
+  '只印', '存成', '保存空间', '日本语', '关机开关'];
+const cnAll = JSON.stringify(cn);
+const nauCn = nau.slice(nau.indexOf('"zh-CN": {'), nau.indexOf('\n    ja: {'));
+for (const term of taiwanTerms) {
+  if (cnAll.includes(term)) throw new Error('zh-CN taiwan term ' + term);
+  if (nauCn.includes(term)) throw new Error('nautilus zh-CN taiwan term ' + term);
+}
+if (!cn['deck.archive'].includes('归档')) throw new Error('zh-CN archive term');
+if (!nauCn.includes('已归档')) throw new Error('nautilus zh-CN archive term');
+console.log('zh-CN mainland-vocab regression: PASS');

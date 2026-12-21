@@ -60,7 +60,7 @@
   "toast.cleared": "全部資料已刪除",
   "error.import": "這個檔案不是有效的 RPG 卡片備份。",
   "error.storage": "無法存入瀏覽器儲存空間。",
-  "app.version": "版本 3.47.0",
+  "app.version": "版本 3.49.0",
   "about.title": "關於與致謝",
   "about.body": "RPG Deck 是本地優先的 Role、Purpose、Game 卡片牌組，Today 使用 Nautilus 日計畫。你的資料只留在自己的瀏覽器。",
   "about.nautilusConcept": "Nautilus 原始概念：",
