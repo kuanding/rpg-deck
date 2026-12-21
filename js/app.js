@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.43.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
+/* RPG Deck v3.44.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 9 Roles, 3 Purposes per Role, 3 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.43.0';
+const APP_VERSION = '3.44.0';
 const APP_UPDATED = '2026-12-21'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
@@ -3261,6 +3261,8 @@ function onNautilusMessage(event) {
     sendPreferencesToNautilus(true);
   } else if (data.type === 'rpg-nautilus-preferences') {
     applyNautilusPreferences(data);
+  } else if (data.type === 'rpg-nautilus-open-card') {
+    gotoCard(cardById(data.cardId));
   } else if (data.type === 'rpg-nautilus-open-picker') {
     const block = nauBlockIn(data.selectedDate, data.blockId);
     openPicker('todo-map', data.blockId, {

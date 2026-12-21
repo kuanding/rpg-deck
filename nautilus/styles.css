@@ -2282,3 +2282,47 @@ html{min-width:0}
   .date-nav{flex-wrap:nowrap;gap:2px}
   .date-nav input{width:116px;min-width:0}
 }
+
+/* ---------- v3.44 (RPG Deck): compact linked-card indicator ----------
+   Row shows only a 44px kind dot (R/P/G, + unlinked); the card name
+   lives in the popover (desktop) / bottom sheet (mobile). */
+.block-row.has-rpg-chip{grid-template-columns:44px 44px minmax(120px,1fr) 44px auto 44px}
+.rpg-link-wrap{display:inline-flex;min-width:0;padding:0}
+.rpg-link-chip{position:relative;width:44px;min-width:44px;max-width:44px;height:44px;min-height:44px;
+  padding:0;border:0;border-radius:50%;background:transparent;overflow:visible}
+.rpg-link-chip:hover,.rpg-link-chip:focus-visible{background:var(--teal-soft)}
+.rpg-kind-dot{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;
+  font-size:.8rem;font-weight:800;line-height:1;color:var(--paper,#fff);background:var(--teal)}
+.rpg-link-chip.kind-role .rpg-kind-dot,.rpg-link-pop-head .kind-role{background:#7a4fa3}
+.rpg-link-chip.kind-purpose .rpg-kind-dot,.rpg-link-pop-head .kind-purpose{background:#b26a00}
+.rpg-link-chip.kind-game .rpg-kind-dot,.rpg-link-pop-head .kind-game{background:var(--teal)}
+.rpg-kind-dot.unlinked{background:transparent;color:var(--muted);border:1.5px dashed var(--line);font-size:1rem}
+.rpg-link-chip.archived .rpg-kind-dot{opacity:.45;filter:grayscale(1)}
+.rpg-auto-dot{position:absolute;right:6px;bottom:6px;width:8px;height:8px;border-radius:50%;
+  background:var(--paper,#fff);border:2px solid var(--teal)}
+.rpg-link-popover{position:fixed;z-index:95;width:min(340px,calc(100vw - 24px));
+  background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:16px;
+  box-shadow:var(--shadow);padding:14px}
+.rpg-link-pop-head{display:flex;gap:12px;align-items:center;min-width:0}
+.rpg-link-pop-head .rpg-kind-dot{flex:0 0 34px;width:34px;height:34px}
+.rpg-link-pop-titles{display:grid;min-width:0}
+.rpg-link-pop-titles strong{overflow-wrap:anywhere}
+.rpg-link-pop-titles small{color:var(--muted);overflow-wrap:anywhere}
+.rpg-link-pop-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.rpg-link-pop-btn{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;
+  background:transparent;color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.rpg-link-pop-btn:hover,.rpg-link-pop-btn:focus-visible{border-color:var(--teal);background:var(--teal-soft)}
+.rpg-link-pop-btn.danger{color:var(--red)}
+@media (max-width:760px){
+  .block-row.has-rpg-chip{grid-template-columns:44px 44px minmax(0,1fr) 44px 44px}
+  .block-row.has-rpg-chip .block-meta{display:none}
+  .rpg-link-wrap{grid-column:auto}
+  .rpg-link-popover{left:12px !important;right:12px;top:auto !important;
+    bottom:calc(12px + env(safe-area-inset-bottom));width:auto;border-radius:20px;padding:16px}
+  .rpg-link-pop-actions{display:grid;grid-template-columns:1fr 1fr 1fr}
+  .rpg-link-pop-btn{padding-inline:6px}
+}
+@media (forced-colors:active){
+  .rpg-kind-dot{border:1px solid CanvasText}
+  .rpg-link-popover{border:1px solid CanvasText}
+}

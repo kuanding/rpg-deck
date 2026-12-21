@@ -1382,3 +1382,18 @@ MIT — do what you like with it.
   Nautilus date-nav one-line phone layout
   (`tests/mobile-clickthrough-v337-regression.mjs`).
 - Service-worker cache `rpg-deck-v3-43-0`.
+
+## Version 3.44.0 changes
+
+- **Compact linked-card indicator in Today** — a Nautilus todo row
+  now shows only a 44px kind dot (R/P/G, colored per kind; dashed +
+  when unlinked, small ring when auto-linked, greyed when archived)
+  instead of the full card name, so todo text keeps its space on
+  desktop and mobile. Click/tap the dot (or Alt+L in the row) to
+  expand the full card name with Open card / Change link / Unlink:
+  an anchored popover on desktop, a bottom sheet on mobile. Escape
+  or outside tap closes and returns focus; the full name stays in
+  the aria-label and hover title.
+- Service-worker cache `rpg-deck-v3-44-0`;
+  `tests/compact-link-indicator-regression.mjs` covers the dot,
+  popover/sheet, open-card bridge and locale keys.

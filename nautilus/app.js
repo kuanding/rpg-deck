@@ -187,52 +187,119 @@
     renderBlocks();
     renderSchedule();
   }
+  /* Compact linked-card indicator: the row shows only a 44px kind
+     dot (R/P/G, "+" when unlinked) so card names never squeeze the
+     todo text. Click/tap (or Alt+L in the row) expands a popover on
+     desktop / bottom sheet on mobile with the full card name and
+     Open card / Change link / Unlink actions. */
+  let linkPopover = null, linkPopoverAnchor = null;
+  function closeLinkPopover(returnFocus = true) {
+    if (!linkPopover) return;
+    linkPopover.remove(); linkPopover = null;
+    linkPopoverAnchor?.setAttribute("aria-expanded", "false");
+    if (returnFocus) linkPopoverAnchor?.focus?.();
+    linkPopoverAnchor = null;
+    document.removeEventListener("pointerdown", linkPopoverOutside, true);
+  }
+  function linkPopoverOutside(e) {
+    if (linkPopover && !linkPopover.contains(e.target) &&
+        e.target !== linkPopoverAnchor && !linkPopoverAnchor?.contains(e.target))
+      closeLinkPopover(false);
+  }
+  function openLinkPicker(block) {
+    postToParent({
+      type: "rpg-nautilus-open-picker",
+      blockId: block.id,
+      lineageId: block.lineageId || block.id,
+      text: block.text,
+      selectedDate: state.selectedDate,
+    });
+  }
+  function openLinkPopover(block, parsed, anchor) {
+    closeLinkPopover(false);
+    hideTooltip();
+    const card = rpgCards.get(block.rpg.cardId);
+    const kind = card?.kind || block.rpg.kind;
+    const kindLabel = t(kind === "role" ? "rpgKindRole" : kind === "purpose" ? "rpgKindPurpose" : "rpgKindGame");
+    const pop = document.createElement("div");
+    pop.className = "rpg-link-popover";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", `${t("rpgCardDetails")}: ${card?.title || kindLabel}`);
+    const head = document.createElement("div"); head.className = "rpg-link-pop-head";
+    const dot = document.createElement("span");
+    dot.className = `rpg-kind-dot kind-${kind}`; dot.textContent = kind[0].toUpperCase();
+    dot.setAttribute("aria-hidden", "true");
+    const titles = document.createElement("div"); titles.className = "rpg-link-pop-titles";
+    const name = document.createElement("strong"); name.textContent = card?.title || kindLabel;
+    const meta = document.createElement("small");
+    meta.textContent = [kindLabel, card?.archived ? t("rpgArchived") : "",
+      block.rpg.auto ? t("rpgAuto") : "", parsed.description].filter(Boolean).join(" · ");
+    titles.append(name, meta); head.append(dot, titles);
+    const actions = document.createElement("div"); actions.className = "rpg-link-pop-actions";
+    const mk = (label, tip, fn, cls = "") => {
+      const b = document.createElement("button"); b.type = "button";
+      b.className = `rpg-link-pop-btn ${cls}`; b.textContent = label;
+      b.dataset.tip = tip; b.addEventListener("click", fn); return b;
+    };
+    const openBtn = mk(t("rpgOpenCard"), "tipOpenCard", () => {
+      closeLinkPopover(false);
+      postToParent({ type: "rpg-nautilus-open-card", cardId: block.rpg.cardId });
+    });
+    const changeBtn = mk(t("rpgChangeLink"), "tipLinkChip", () => {
+      closeLinkPopover(false); openLinkPicker(block);
+    });
+    const unlinkBtn = mk(t("rpgUnlink"), "tipUnlinkChip", () => {
+      closeLinkPopover(false); unmapBlock(block.id);
+    }, "danger");
+    actions.append(openBtn, changeBtn, unlinkBtn);
+    pop.append(head, actions);
+    document.body.append(pop);
+    linkPopover = pop; linkPopoverAnchor = anchor;
+    anchor.setAttribute("aria-expanded", "true");
+    // Desktop: anchored popover clamped to viewport. Mobile CSS turns
+    // it into a bottom sheet (left/right/bottom set there, top auto).
+    const r = anchor.getBoundingClientRect();
+    pop.style.top = `${Math.min(r.bottom + 8, Math.max(8, window.innerHeight - pop.offsetHeight - 8))}px`;
+    pop.style.left = `${Math.min(Math.max(8, r.right - pop.offsetWidth), Math.max(8, window.innerWidth - pop.offsetWidth - 8))}px`;
+    document.addEventListener("pointerdown", linkPopoverOutside, true);
+    openBtn.focus();
+  }
   function linkChip(block, parsed) {
     if (!embeddedInRpg || parsed.type !== "task" || !parsed.description) return null;
     const wrap = document.createElement("span");
     wrap.className = "rpg-link-wrap";
     const chip = document.createElement("button");
     chip.type = "button";
-    chip.className = block.rpg ? "rpg-link-chip mapped" : "rpg-link-chip";
+    chip.dataset.tip = "tipLinkChip";
+    chip.dataset.hotkey = "Alt+L";
     if (block.rpg) {
       const card = rpgCards.get(block.rpg.cardId);
       const kind = card?.kind || block.rpg.kind;
       const kindLabel = t(
         kind === "role" ? "rpgKindRole" : kind === "purpose" ? "rpgKindPurpose" : "rpgKindGame",
       );
-      chip.textContent =
-        kindLabel +
-        (card?.title ? ` · ${card.title}` : "") +
-        (card?.archived ? ` · ${t("rpgArchived")}` : "") +
-        (block.rpg.auto ? ` · ${t("rpgAuto")}` : "");
-      chip.dataset.tip = "tipLinkChip";
-      chip.dataset.ariaAction = t("rpgChangeLink");
+      chip.className = `rpg-link-chip mapped kind-${kind}${card?.archived ? " archived" : ""}`;
+      // Visible: kind letter only. Full name lives in aria-label,
+      // title (native hover) and the expanded popover/sheet.
+      chip.innerHTML = `<span class="rpg-kind-dot" aria-hidden="true">${kind[0].toUpperCase()}</span>` +
+        (block.rpg.auto ? `<span class="rpg-auto-dot" aria-hidden="true"></span>` : "");
+      const full = `${kindLabel}${card?.title ? ` · ${card.title}` : ""}` +
+        `${card?.archived ? ` · ${t("rpgArchived")}` : ""}${block.rpg.auto ? ` · ${t("rpgAuto")}` : ""}`;
+      chip.title = full;
+      chip.setAttribute("aria-haspopup", "dialog");
+      chip.setAttribute("aria-expanded", "false");
+      chip.setAttribute("aria-label", `${t("rpgCardDetails")}: ${full}. ${parsed.description}`);
+      chip.addEventListener("click", () =>
+        linkPopover && linkPopoverAnchor === chip
+          ? closeLinkPopover() : openLinkPopover(block, parsed, chip));
     } else {
-      chip.textContent = t("rpgLink");
-      chip.dataset.tip = "tipLinkChip";
-      chip.dataset.ariaAction = t("rpgLinkTitle");
+      chip.className = "rpg-link-chip";
+      chip.innerHTML = `<span class="rpg-kind-dot unlinked" aria-hidden="true">+</span>`;
+      chip.title = t("rpgLinkTitle");
+      chip.setAttribute("aria-label", `${t("rpgLinkTitle")}: ${parsed.description}`);
+      chip.addEventListener("click", () => openLinkPicker(block));
     }
-    chip.setAttribute("aria-label", `${chip.dataset.ariaAction}: ${parsed.description}`);
-    chip.addEventListener("click", () =>
-      postToParent({
-        type: "rpg-nautilus-open-picker",
-        blockId: block.id,
-        lineageId: block.lineageId || block.id,
-        text: block.text,
-        selectedDate: state.selectedDate,
-      }),
-    );
     wrap.append(chip);
-    if (block.rpg) {
-      const unlink = document.createElement("button");
-      unlink.type = "button";
-      unlink.className = "rpg-link-unlink";
-      unlink.textContent = "×";
-      unlink.dataset.tip = "tipUnlinkChip";
-      unlink.setAttribute("aria-label", `${t("rpgUnlink")}: ${parsed.description}`);
-      unlink.addEventListener("click", () => unmapBlock(block.id));
-      wrap.append(unlink);
-    }
     return wrap;
   }
 
@@ -2398,7 +2465,7 @@
     });
     document.addEventListener("focusout", hideTooltip);
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") hideTooltip();
+      if (e.key === "Escape") { if (linkPopover) closeLinkPopover(); hideTooltip(); }
     });
     document.addEventListener("pointerdown", (e) => {
       if (e.pointerType !== "touch") return;
@@ -2420,6 +2487,10 @@
     document.addEventListener("keydown", (e) => {
       const typing = e.target.closest?.("input,textarea,select,[contenteditable='true']");
       const mod = e.ctrlKey || e.metaKey;
+      if (embeddedInRpg && e.altKey && e.key.toLowerCase() === "l") {
+        const chip = e.target.closest?.(".block-row")?.querySelector(".rpg-link-chip");
+        if (chip) { e.preventDefault(); chip.click(); return; }
+      }
       if (embeddedInRpg && mod && e.key.toLowerCase() === "k") { e.preventDefault(); postToParent({type:"rpg-nautilus-hotkey",action:"palette"}); return; }
       if (embeddedInRpg && mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveState(); postToParent({type:"rpg-nautilus-hotkey",action:"save"}); return; }
       if (embeddedInRpg && e.altKey && /^[1-6]$/.test(e.key) && !typing) { e.preventDefault(); postToParent({type:"rpg-nautilus-hotkey",action:"view:"+["today","cards","role","purpose","game","settings"][Number(e.key)-1]}); return; }

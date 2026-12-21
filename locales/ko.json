@@ -60,7 +60,7 @@
   "toast.cleared": "모든 데이터 삭제됨",
   "error.import": "이 파일은 유효한 RPG Purpose/Game 카드 백업이 아닙니다.",
   "error.storage": "브라우저 저장소에 저장할 수 없습니다.",
-  "app.version": "버전 3.43.0",
+  "app.version": "버전 3.44.0",
   "about.title": "정보 및 크레딧",
   "about.body": "RPG Deck는 Today에 Nautilus 하루 계획을 사용하는 로컬 우선 Role·Purpose·Game 카드 덱입니다. 데이터는 브라우저에 저장됩니다.",
   "about.nautilusConcept": "Nautilus 원작 구상:",
