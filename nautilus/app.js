@@ -64,6 +64,12 @@
   let rpgCards = new Map();
   const embeddedInRpg =
     typeof window !== "undefined" && !!window.parent && window.parent !== window;
+  // Embedded in RPG Deck Today: CSS hides the duplicate brand, topbar
+  // import/export, site credit, edition nav and hint lines. Standalone
+  // Nautilus (no parent frame) keeps the original layout untouched.
+  if (embeddedInRpg && typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.classList.add("embedded");
+  }
   function postToParent(message) {
     if (embeddedInRpg) window.parent.postMessage(message, window.location.origin);
   }

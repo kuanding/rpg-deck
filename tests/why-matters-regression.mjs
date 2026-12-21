@@ -80,11 +80,13 @@ const driver = `
     throw new Error('today purpose face');
   renderCardFace(cardById('g'));
   if (!$('card-why-wrap').hidden) throw new Error('game should hide why');
-  // Purpose view, hierarchy row/detail and print front include escaped text + label.
+  // Purpose view/detail and print front include escaped text + label;
+  // v3.26 hierarchy rows are title+meta+copy only (no why/front preview).
   renderDeck();
   if (!$('purpose-detail').innerHTML.includes('讓家人更安心 &lt;not html&gt;')) throw new Error('purpose view');
   const row = hierarchyRow(cardById('p'), 'select-purpose');
-  if (!row.includes('Why this matters') || !row.includes('&lt;not html&gt;')) throw new Error('hierarchy row');
+  if (row.includes('Why this matters') || row.includes('&lt;not html&gt;') ||
+      !row.includes('hierarchy-meta') || !row.includes('data-copy-card')) throw new Error('hierarchy row not simplified');
   const print = printCardHtml(cardById('p'), 'front');
   if (!print.includes('Why this matters') || !print.includes('&lt;not html&gt;')) throw new Error('print');
   if (printCardHtml(cardById('g'), 'front').includes('Why this matters')) throw new Error('print game');

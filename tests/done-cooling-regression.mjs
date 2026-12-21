@@ -78,8 +78,8 @@ const driver = `
   if($('today-summary-title').textContent!==locale['session.doneTitle']) throw new Error('done title');
   if(!$('today-summary-next').textContent.includes('4')) throw new Error('next return text');
   if($('btn-review-cooling').hidden||$('btn-end-session-summary').hidden) throw new Error('review/end buttons hidden');
-  if(!$('btn-continue-session').hidden||!$('btn-new-session').hidden) throw new Error('loop buttons visible');
-  if(!$('today-progress').textContent.includes('20 Games cooling')) throw new Error('progress counts '+$('today-progress').textContent);
+  if(!$('btn-continue-session').hidden) throw new Error('loop buttons visible');
+  if(!$('today-summary-body').textContent.includes('20')) throw new Error('summary counts '+$('today-summary-body').textContent);
   move(1); await skipToday(); renderToday();
   if(!$('today-stage').hidden||reviewCooling) throw new Error('Next/Skip cycled cooling');
   // Explicit opt-in review cycles cooling only.

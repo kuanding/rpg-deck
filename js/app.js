@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.25.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.26.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.25.0';
+const APP_VERSION = '3.26.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -645,6 +645,8 @@ function ensureSession() {
     return startSession();
   }
   const session = state.session;
+  session.order = sessionOrderMode(); // v3.26 locked queue
+  session.scope = sessionScopeMode();
   const ids = new Set(liveCards().map((c) => c.id));
   session.queueIds = session.queueIds.filter((id) => ids.has(id));
   session.seenIds = session.seenIds.filter((id) => ids.has(id));
@@ -828,14 +830,14 @@ function selfRatingBadge(card) {
     { rating, date: latest.date }))}">${esc(label)}</span>`;
 }
 const autoAdvance = () => state?.settings?.autoAdvance !== false; // default on
-const roleSortMode = () => ROLE_SORTS.includes(state?.settings?.roleSort)
-  ? state.settings.roleSort : 'attention'; // default: needs attention first
+// v3.26 UI consolidation: ordering is locked to needs-attention /
+ // last-update. Any stored roleSort/sessionOrder/sessionScope values are
+ // preserved in settings/export, harmlessly unused.
+const roleSortMode = () => 'attention';
 const attentionFilterMode = () => ATTENTION_FILTERS.includes(state?.settings?.attentionFilter)
   ? state.settings.attentionFilter : 'game'; // default Games: one chain, not Role+Purpose+Game x3
-const sessionOrderMode = () => SESSION_ORDERS.includes(state?.settings?.sessionOrder)
-  ? state.settings.sessionOrder : 'attention';
-const sessionScopeMode = () => SESSION_SCOPES.includes(state?.settings?.sessionScope)
-  ? state.settings.sessionScope : 'game';
+const sessionOrderMode = () => 'attention'; // locked (see above)
+const sessionScopeMode = () => 'game'; // locked: Games only
 
 /* Display text: user cards/journal always show the source/original
    exactly as written, whatever the UI language. Only untouched
@@ -1114,13 +1116,19 @@ function showView(name) {
   if (name === 'today') renderToday();
   if (RPG_MODES.includes(name)) renderRpg();
   if (name === 'settings') { renderStorageInfo(); renderPrintSummary(); renderArchivedSettings(); }
-  if (focusPrint) $('settings-print')?.scrollIntoView({ block: 'start' });
+  if (focusPrint) {
+    const printSection = $('settings-print');
+    if (printSection) { printSection.open = true; printSection.scrollIntoView({ block: 'start' }); }
+  }
   if (name === 'today') maybeAutoGuide();
 }
 function gotoCard(card) {
   if (!card) return;
   if (card.archived || categoryKind(card) === 'other') {
-    selectedArchivedId = card.id; showView('settings'); return;
+    selectedArchivedId = card.id; showView('settings');
+    const archivedSection = $('settings-archived');
+    if (archivedSection) archivedSection.open = true;
+    return;
   }
   const kind = categoryKind(card);
   if (!RPG_MODES.includes(kind)) return;
@@ -1269,7 +1277,6 @@ function renderDerivedPanel(card, panel) {
   panel.innerHTML = `
     <div class="self-head"><div>
       <h3 id="today-self-title">${esc(t('today.derivedTitle'))}</h3>
-      <p class="muted small">${esc(t('today.derivedHelp'))}</p>
     </div></div>
     <p class="derived-score" data-tip="tip.fieldDerivedScore"><strong>${esc(score)} / 9</strong>
       <span class="muted small">${esc(info.average == null
@@ -1305,14 +1312,12 @@ function renderSelfPanel(card) {
     <div class="self-head">
       <div>
         <h3 id="today-self-title">${esc(t('today.selfTitle'))}</h3>
-        <p class="muted small">${esc(t('today.selfHelp'))}</p>
       </div>
     </div>
     ${record ? `<p class="muted small self-state">${esc(t('today.selfRatedState',
       { rating: formatRatingValue(record.rating, false) }))}</p>` : ''}
     <div class="self-rating-row" role="group" aria-label="${esc(t('today.selfRatingLabel'))}"
       data-tip="tip.selfRating">${ratingButtons}</div>
-    <div class="self-scale muted small"><span>${esc(t('today.selfLow'))}</span><span>${esc(t('today.selfHigh'))}</span></div>
     <details class="self-journal-details"${draft.text || window.matchMedia('(min-width:700px)').matches ? ' open' : ''}>
       <summary data-tip="tip.fieldJournal">${esc(t('today.selfJournalLabel'))}</summary>
       <label class="self-journal-label" data-tip="tip.fieldJournal"><span class="sr-only">${esc(t('today.selfJournalLabel'))}</span>
@@ -1380,31 +1385,12 @@ function renderTodaySummary(cards) {
   $('today-summary-next').textContent = doneCooling && info.nextReturnKey
     ? t('session.doneNextReturn', { count: info.nextReturnCount,
         date: formatDateKey(info.nextReturnKey), cooling: info.cooling }) : '';
-  $('today-summary-stats').textContent = t('session.summaryBody', {
-    seen: stats.seen, rated: stats.rated, skipped: stats.skipped,
-    journals: stats.journals });
-  $('today-summary-average').textContent = stats.average == null
-    ? t('session.summaryNoRatings')
-    : t('today.summaryAverage', { average: stats.average.toLocaleString(localeCode,
-        { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
-  const counts = Array(10).fill(0);
-  stats.ratings.forEach((rating) => {
-    counts[Math.min(9, Math.max(0, Math.round(rating)))]++;
-  });
-  const max = Math.max(1, ...counts);
-  $('today-summary-distribution').setAttribute('aria-label', t('today.summaryDistribution'));
-  $('today-summary-distribution').innerHTML =
-    `<span class="muted small">${esc(t('today.summaryDistribution'))}</span>` +
-    counts.map((count, value) =>
-      `<span class="dist-item" title="${value}: ${count}"><span class="dist-bar" style="height:${Math.max(4, count / max * 34)}px"></span><small>${value}</small><strong>${count}</strong></span>`).join('');
   // Done/cooling: no Resume/Go-again/New-session loop back into cards
   // rated today. Reviewing cooling Games is an explicit opt-in, and
   // End session remains available until the user actually ends.
   $('btn-review-cooling').hidden = !(doneCooling && info.cooling > 0);
   $('btn-end-session-summary').hidden = !!session.endedAt;
   $('btn-continue-session').hidden = doneCooling;
-  $('btn-new-session').hidden = doneCooling;
-  $('btn-review-summary').hidden = doneCooling;
   $('btn-continue-session').textContent = t(session.endedAt
     ? 'session.resume' : 'session.goAgain');
 }
@@ -1417,39 +1403,24 @@ function sessionProgressText(stats) {
 }
 function renderToday() {
   renderNautilusFrame();
-  $('today-date').textContent = new Intl.DateTimeFormat(localeCode,
-    { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   const session = ensureSession();
   const cards = sessionCards();
-  $('session-order').value = sessionOrderMode();
-  $('session-scope').value = sessionScopeMode();
   const ended = (!!(session?.endedAt || session?.exhaustedAt) || isDoneCoolingState()) && !reviewingSummary;
   $('today-empty').hidden = cards.length > 0 || ended;
   $('today-empty').textContent = state.cards.length
     ? t('session.emptyScope') : t('today.empty');
   $('today-stage').hidden = cards.length === 0 || ended;
-  $('btn-end-session').disabled = !session || !!session.endedAt;
   if (!cards.length || ended) {
-    const stats = sessionStats();
-    $('today-progress').textContent = session ? sessionProgressText(stats) : '';
-    $('progress-track').hidden = true;
     renderTodaySummary(cards);
     return;
   }
   currentIndex = Math.min(Math.max(currentIndex, 0), cards.length - 1);
   const card = cards[currentIndex];
   markSessionSeen(card); touchSession();
-  const stats = sessionStats();
-  // No denominator and no finish line: just what this session has done.
-  $('today-progress').textContent = sessionProgressText(stats);
-  $('progress-track').hidden = true;
   renderCardFace(card);
   setFlipped(flipped);
   $('btn-prev').disabled = cards.length <= 1;
   $('btn-next').disabled = cards.length <= 1;
-  $('btn-skip').disabled = cards.length <= 1;
-  $('btn-flip').disabled = false;
-  $('btn-edit-card').disabled = !!editing;
   renderSelfPanel(card);
   renderTodaySummary(cards);
   const journalSig = card.id + ':' + (card.journal || []).length + ':' +
@@ -1867,10 +1838,9 @@ async function newSession() {
   await save(); renderToday(); toast(t('session.started'));
 }
 async function changeSessionSetting() {
+  // v3.26: order/scope controls removed; queue is locked to Games +
+  // needs-attention. Kept harmless for any legacy caller.
   if (editing) closeInlineEditor(true);
-  state.settings.sessionOrder = $('session-order').value;
-  state.settings.sessionScope = $('session-scope').value;
-  state.settings.gamesDefaultV34 = true; // explicit choice from now on
   startSession(sessionOrderMode(), sessionScopeMode());
   await save(); renderToday(); toast(t('session.changed'));
 }
@@ -2434,15 +2404,14 @@ function cardDetailHtml(card, options = {}) {
     <div class="row between wrap"><h3><span class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}" data-detail-title="${esc(card.id)}">${esc(f.title)}</span>${selfRatingBadge(card)}${journalBadge(card)}</h3>
       <span class="muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span></div>
     ${categoryKind(card) === 'purpose'
-      ? `<p class="muted small">${esc(t('today.derivedHelp'))}</p>${typeCardLinks(card)}`
+      ? `${typeCardLinks(card)}`
       : categoryKind(card) === 'game'
         ? `${typeCardLinks(card)}${gameSelfRateHtml(card)}` : ''}
     ${cardDetailFieldsHtml(card)}
     <div class="row wrap card-detail-actions">
       ${card.archived
         ? `<button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(card.id)}">${esc(t('deck.restore'))}</button>`
-        : `<button data-tip="tip.fieldOpenToday" data-type-act="open" data-id="${esc(card.id)}">${esc(t('roles.openToday'))}</button>
-           <button data-tip="tip.fieldArchive" data-type-act="archive" data-id="${esc(card.id)}">${esc(t('deck.archive'))}</button>`}
+        : `<button data-tip="tip.fieldArchive" data-type-act="archive" data-id="${esc(card.id)}">${esc(t('deck.archive'))}</button>`}
       ${copyCardButtonHtml(card)}
       ${options.hideClose ? '' : `<button data-tip="tip.fieldCloseDetail" data-type-act="close-detail" data-id="${esc(card.id)}">${esc(t('edit.close'))}</button>`}
     </div>
@@ -2465,10 +2434,6 @@ function renderPurposeCards() {
   const detailEl = $('purpose-detail');
   if (detailEl) detailEl.innerHTML = detailCard && !detailCard.archived &&
     isPurposeCard(detailCard) ? cardDetailHtml(detailCard, { hideClose: true }) : '';
-  const rotation = rotationInfo();
-  $('purpose-summary').textContent = items.length
-    ? t('rpg.typeSummary', { live: items.length,
-        waiting: rotation.waiting, cooling: rotation.cooling }) : '';
   $('purpose-empty').hidden = items.length > 0;
   list.innerHTML = items.map((info) => {
     const card = info.card;
@@ -2507,10 +2472,6 @@ function renderGameCards() {
   const detailEl = $('game-detail');
   if (detailEl) detailEl.innerHTML = detailCard && !detailCard.archived &&
     isGameCard(detailCard) ? cardDetailHtml(detailCard, { hideClose: true }) : '';
-  const rotation = rotationInfo();
-  $('game-summary').textContent = items.length
-    ? t('rpg.typeSummary', { live: items.length,
-        waiting: rotation.waiting, cooling: rotation.cooling }) : '';
   $('game-empty').hidden = items.length > 0;
   list.innerHTML = items.map((info) => {
     const card = info.card;
@@ -3010,7 +2971,7 @@ function journalHtml(card, { search = true, form = true } = {}) {
           placeholder="${esc(t('journal.search'))}" value="${esc(journalQuery)}"></label>` : ''}
     </div>
     ${form ? `<form class="journal-form" data-card-id="${esc(card.id)}">
-      <label data-tip="tip.fieldJournal"><span>${esc(t('journal.addLabel'))}</span>
+      <label data-tip="tip.fieldJournal"><span class="sr-only">${esc(t('journal.addLabel'))}</span>
         <textarea name="text" rows="2" maxlength="2000" required
           placeholder="${esc(t('journal.placeholder'))}"></textarea></label>
       <button type="submit" class="primary" data-tip="tip.journalAdd">${esc(t('journal.add'))}</button>
@@ -3054,13 +3015,9 @@ function hierarchyRow(card, act, extra = '') {
     <button class="hierarchy-main" data-hier-act="${act}" data-id="${esc(card.id)}"
       data-tip="tip.hierarchyOpen">
       <span class="hierarchy-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
-      ${extra}
-      ${isPurposeCard(card) && f.whyMatters ? `<span class="hierarchy-why${defaultValueClass(card, 'whyMatters', f.whyMatters)}"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</span>` : ''}
-      ${f.front ? `<span class="hierarchy-front${defaultValueClass(card, 'front', f.front)}">${esc(f.front)}</span>` : ''}
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span>
     </button>
     ${copyCardButtonHtml(card)}
-    ${latestJournalHtml(card)}
   </li>`;
 }
 function renderHierarchy(roles) {
@@ -3088,18 +3045,11 @@ function renderHierarchy(roles) {
   const purpose = selectedPurposeId ? cardById(selectedPurposeId) : null;
   const rf = displayText(role).fields;
   let html = `<div class="panel hierarchy-detail">
-    <nav class="breadcrumb" aria-label="breadcrumb">
-      <button data-hier-act="crumb-roles">${esc(t('nav.role'))}</button> ›
-      <button data-hier-act="crumb-role" data-id="${esc(role.id)}"><span class="${isDefaultField(role, 'title', rf.title) ? 'is-default-value' : ''}">${esc(rf.title)}</span></button>
-      ${purpose ? ` › <span aria-current="page" class="${isDefaultField(purpose, 'title') ? 'is-default-value' : ''}">${esc(displayText(purpose).fields.title)}</span>` : ''}
-    </nav>
     <div class="row between wrap">
       <h3><span class="${isDefaultField(role, 'title', rf.title) ? 'is-default-value' : ''}">${esc(rf.title)}</span>${selfRatingBadge(role)}${journalBadge(role)}</h3>
     </div>
-    <p class="muted small">${esc(t('today.derivedHelp'))}</p>
     ${isOverLimit(role) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
     <div class="row wrap">
-      <button data-tip="tip.fieldOpenToday" data-hier-act="open" data-id="${esc(role.id)}">${esc(t('roles.openToday'))}</button>
       <button data-tip="tip.fieldAddPurpose" data-hier-act="add-purpose" data-id="${esc(role.id)}" class="primary">${esc(t('hierarchy.addPurpose'))}</button>
       ${copyCardButtonHtml(role)}
     </div>${cardDetailFieldsHtml(role)}`;
@@ -3117,7 +3067,6 @@ function renderHierarchy(roles) {
       <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
       <div class="row between wrap"><h4><span class="${isDefaultField(purpose, 'title', pf.title) ? 'is-default-value' : ''}">${esc(pf.title)}</span>${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
 </div>
-      <p class="muted small">${esc(t('today.derivedHelp'))}</p>
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
         ${rolesForPurpose(purpose).map((r) =>
@@ -3138,7 +3087,6 @@ function renderHierarchy(roles) {
         <div class="row between wrap"><h4><span class="${isDefaultField(game, 'title') ? 'is-default-value' : ''}">${esc(displayText(game).fields.title)}</span>${selfRatingBadge(game)}</h4>
 </div>
         <div class="row wrap">
-          <button data-tip="tip.fieldOpenToday" data-hier-act="open-game" data-id="${esc(game.id)}">${esc(t('roles.openToday'))}</button>
           <button data-tip="tip.fieldLinks" data-hier-act="detach-game" data-id="${esc(game.id)}">${esc(t('hierarchy.detachFromPurpose'))}</button>
         </div>${cardDetailFieldsHtml(game)}${journalHtml(game)}</div>`;
     }
@@ -3171,7 +3119,6 @@ function openCardInTodayOrEditor(card) {
 
 function renderRpg() {
   if (!state) return;
-  $('roles-sort').value = roleSortMode();
   if (!RPG_MODES.includes(rpgMode)) rpgMode = migrateRpgMode(state.settings.rpgMode, state.settings.attentionFilter);
   const roles = roleCards();
   $('roles-empty').hidden = roles.length > 0;
@@ -4514,9 +4461,9 @@ function wireTooltips() {
 function guideSteps() {
   return [
     { target: '#card-title', title: 'guide.edit.title', body: 'guide.edit.body' },
-    { target: '#btn-flip', title: 'guide.flip.title', body: 'guide.flip.body' },
+    { target: '#flip-card', title: 'guide.flip.title', body: 'guide.flip.body' },
     { target: '.today-actions', title: 'guide.move.title', body: 'guide.move.body' },
-    { target: '.session-controls', title: 'guide.session.title', body: 'guide.session.body' },
+    { target: '#today-card-session', title: 'guide.session.title', body: 'guide.session.body' },
     { target: '[data-view="role"]', title: 'guide.rpg.title', body: 'guide.rpg.body' },
     { target: '#today-self', title: 'guide.journal.title', body: 'guide.journal.body' },
     { target: '[data-view="settings"]', title: 'guide.language.title', body: 'guide.language.body' },
@@ -4542,6 +4489,8 @@ function startGuide(force) {
     return;
   }
   if ($('view-today').hidden) showView('today');
+  const cardSession = $('today-card-session');
+  if (cardSession) cardSession.open = true; // tour targets live inside it
   hideTooltip();
   guide = { steps: guideSteps(), index: 0, returnFocus: document.activeElement };
   if (!guide.steps.length) { guide = null; return; }
@@ -4634,10 +4583,8 @@ function wire() {
       e.preventDefault(); openInlineEditor(field.dataset.editField);
     }
   });
-  $('btn-flip').addEventListener('click', () => setFlipped(!flipped));
   $('btn-prev').addEventListener('click', () => move(-1));
   $('btn-next').addEventListener('click', () => move(1));
-  $('btn-skip').addEventListener('click', skipToday);
   $('today-self').addEventListener('click', (e) => {
     const ratingBtn = e.target.closest?.('[data-self-rating]');
     const card = currentSessionCard();
@@ -4669,24 +4616,13 @@ function wire() {
       if (card) clearTimeout(selfDraft(card).advanceTimer);
     }
   });
-  $('btn-review-summary').addEventListener('click', () => {
-    reviewingSummary = true;
-    currentIndex = 0; flipped = false; touchSession(); renderToday();
-    focusNoScroll($('flip-card'), captureScrollState());
-  });
-  $('btn-restart-today').addEventListener('click', restartToday);
-  $('btn-end-session').addEventListener('click', endSession);
   $('btn-end-session-summary').addEventListener('click', endSession);
   $('btn-review-cooling').addEventListener('click', reviewCoolingCards);
   $('btn-continue-session').addEventListener('click', resumeSession);
-  $('btn-new-session').addEventListener('click', newSession);
-  $('session-order').addEventListener('change', changeSessionSetting);
-  $('session-scope').addEventListener('change', changeSessionSetting);
   $('setting-auto-advance').addEventListener('change', async (e) => {
     state.settings.autoAdvance = e.target.checked;
     await save();
   });
-  $('btn-edit-card').addEventListener('click', () => openInlineEditor('title'));
   $('inline-editor').addEventListener('input', onInlineInput);
   $('inline-editor').addEventListener('change', onInlineInput);
   $('inline-editor').addEventListener('submit', (e) => { e.preventDefault(); closeInlineEditor(true); });
@@ -4826,16 +4762,6 @@ function wire() {
     if (roleCount() >= MAX_ROLES) { toast(limitMessage('roleFull')); return; }
     openEditor(null, { fields: { category: 'Role' } });
   });
-  $('roles-sort').addEventListener('change', async (e) => {
-    state.settings.roleSort = e.target.value;
-    await save(); renderRoles();
-  });
-  $('btn-role-prev').addEventListener('click', () => stepRole(-1));
-  $('btn-role-next').addEventListener('click', () => stepRole(1));
-  $('btn-purpose-prev').addEventListener('click', () => stepPurpose(-1));
-  $('btn-purpose-next').addEventListener('click', () => stepPurpose(1));
-  $('btn-game-prev').addEventListener('click', () => stepGame(-1));
-  $('btn-game-next').addEventListener('click', () => stepGame(1));
   $('role-chips').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-hier-act]');
     if (btn) selectRole(btn.dataset.id);

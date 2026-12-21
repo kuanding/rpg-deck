@@ -78,7 +78,7 @@ const driver=`
 vm.runInContext(source+driver, context, {filename:'app.js'});
 // HTML: left aside (list) before right detail inside purpose layout.
 const sec=html.slice(html.indexOf('id="view-purpose"'), html.indexOf('id="view-game"'));
-for (const need of ['roles-layout purpose-layout','roles-left purpose-left','id="btn-purpose-prev"','id="btn-purpose-next"',
+for (const need of ['roles-layout purpose-layout','roles-left purpose-left',
     'id="purpose-list" class="role-chips purpose-chips"','roles-right purpose-right','id="purpose-detail"','id="btn-add-purpose"'])
   if (!sec.includes(need)) { console.error('purpose html missing '+need); process.exit(1); }
 if (!(sec.indexOf('id="purpose-list"') < sec.indexOf('id="purpose-detail"'))) {

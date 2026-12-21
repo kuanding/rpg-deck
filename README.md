@@ -25,42 +25,45 @@ browser**. No account, no server, no analytics, no build step.
   score anywhere. Only **daily self-rating + journal** drive ordering.
   A legacy `rating` field on old cards is preserved in storage/export
   but never shown or used.
-- **Today (original Nautilus + card link)** — see Version 3.25.0 below:
-  Mick's original Nautilus day planner embedded in Today, each todo
-  linkable to a Role/Purpose/Game; linked todos rank on top, evening
-  self-rating strip and collapsed card session below.
-- **Card session (open-ended)** — no fixed daily set. A session starts
-  with **Games only** by default, ordered by **Needs Attention**; choose
-  instead Role → Purpose → Game hierarchy or Shuffle, and
-  scope Games / All / Roles / Purposes for review.
+- **Today (original Nautilus + card link)** — Mick's original Nautilus
+  day planner is the primary Today surface, each todo linkable to a
+  Role/Purpose/Game; linked todos rank on top, evening self-rating
+  strip and the collapsed card session below it. Embedded Nautilus
+  hides its duplicate brand, topbar import/export, site credit,
+  edition nav and hint lines (Today button, settings gear/drawer,
+  syntax card, legend, notes and copy summary stay; standalone
+  Nautilus is unchanged).
+- **Card session (open-ended)** — no fixed daily set. The queue is
+  locked to **Games only**, ordered by **Needs Attention**
+  (last-update, oldest first); there are no order/scope controls
+  (stored legacy settings are preserved harmlessly, unused).
   **2-day rotation applies to Games:** every Game gets a turn — waiting
   Games come first, and a Game directly updated by self-rating or
   journal rests for 2 calendar days, then returns (normal queues hold
-  only waiting Games in every order/scope; when no Games wait, Today
-  shows a done/cooling summary with the next return date/count and
-  session stats instead of repeating cards rated today. **Review
-  cooling cards** is an explicit opt-in, and opening any card directly
-  from the RPG tab always works for editing). Purpose/Role
+  only waiting Games; when no Games wait, Today shows a done/cooling
+  summary (one summary line + average) with the next return
+  date/count instead of repeating cards rated today. **Review
+  cooling cards** is an explicit opt-in). Purpose/Role
   cards are not in the default rating queue and never cool down; opening
   one shows its **derived score** (mean-of-means from its Games) plus an
   optional **reflection journal** instead of rating buttons. Legacy
   direct Purpose/Role ratings are preserved in storage/export but never
   shown or used. Go through as many Games as you feel like
-  (tap / Space to flip, swipe or ← → to move), self-rate
-  **“How did I live this today?”** (0–9) with an optional journal,
-  **Skip** freely, **End session** any time for a summary, then
-  **Resume** or start a **new session** when Games wait; in the
-  done/cooling state, **Review cooling cards** or **End session**.
+  (tap the card / Space to flip, Prev/Next, swipe or ← → to move),
+  self-rate **“How did I live this today?”** (0–9) with an optional
+  journal. Summary actions are **Review cooling cards**, **Resume**
+  and **End session** only.
   **Save & next advances** to the next waiting Game with Undo, or stops
   at the done summary when none wait,
   even with no change; tapping a rating number also advances after a
-  brief pause (toggle that tap behaviour in Settings → Today). **Click any text** on the card (or ✎ Edit / `E`)
-  to edit inline with live preview and autosave; clicking empty space
-  flips. A guided tour explains this; replay it from Settings → Help.
+  brief pause (toggle that tap behaviour in Settings). **Click any
+  text** on the card (or `E`) to edit inline with live preview and
+  autosave; clicking empty space flips. A guided tour explains this;
+  replay it from Settings → Help.
 - **Viewport-fit, left/right UI** — on tablet/desktop the card sits on
   the **left** and self-rating, actions and journal form a **right-hand
   column**; on mobile the card fills the space above a **one-line action
-  bar** (Prev / Flip / Edit / Skip / Next), a **one-line 0–9 self-rating
+  bar** (Prev / Next), a **one-line 0–9 self-rating
   row**, and collapsible journal sections, so nothing primary is buried
   in a tall bottom stack. The page itself does not scroll on ordinary
   heights; long lists scroll inside their panels, the card editor is a
@@ -70,13 +73,14 @@ browser**. No account, no server, no analytics, no build step.
   the three card types. **Role** lists every Role (max 8) on the left
   with Purposes counter (n/4), derived score and last update; the right
   side shows the selected Role, its Purposes (max 4), then a Purpose's
-  Games (max 2), with breadcrumb/back, counters, over-limit flags,
-  journal/reflection. Archived cards live in Settings, not here.
-  Sort Roles by last-update attention (default), self-rating low → high,
-  journal quietest first, or name.
+  Games (max 2) as title+meta+copy rows, with counters, over-limit
+  flags and journal/reflection. Archived cards live in Settings, not
+  here. Roles are locked to needs-attention / last-update order (no
+  sort control; the Role summary line only warns when full/over
+  limit). Click a list card to select it — no prev/next stepping.
 - **Purpose view** — same left/right layout as Role: every Purpose
-  card on the left, oldest update first, with ← Purpose / Purpose →
-  stepping; the selected Purpose detail on the right with
+  card on the left, oldest update first (click to select); the
+  selected Purpose detail on the right with
   “Why this matters / difference I want to make”, derived score,
   last update, linked Role and Game chips (click to switch to that
   card's view), append-only journal, copy, archive, inline edit with
@@ -85,7 +89,7 @@ browser**. No account, no server, no analytics, no build step.
   header; links are many-to-many within the 4-per-Role and
   2-per-Purpose limits.
 - **Game view** — same left/right layout as Role/Purpose: every Game
-  card on the left, oldest update first, with ← Game / Game → stepping,
+  card on the left, oldest update first (click to select),
   self score, relative last update, **waiting/cooling** state (updated
   Games rest 2 calendar days) and unattached badges; the selected Game
   detail on the right with direct 0–9 self-rating, linked Purpose
@@ -103,7 +107,8 @@ browser**. No account, no server, no analytics, no build step.
   and the card editor; existing entries are read-only, never edited or
   deleted. Latest entry is on top, entry text on the left and
   date/time on the right (smaller below on narrow screens). Count
-  badges, latest preview and search remain. Journal text is shown
+  badges and search (shown when a journal has more than 3 entries)
+  remain. Journal text is shown
   exactly as written in every UI language. Meaningful card changes are
   recorded in the same stream as dated Card update entries — field
   old → new values (title/category/Why/front/back/obstacle/if–then),
@@ -136,7 +141,11 @@ browser**. No account, no server, no analytics, no build step.
   show their bundled text in the UI language; editing one makes its
   text yours and it then stays as written. Legacy per-language texts
   from older versions are preserved in storage/export, unused.
-- **Theme** — follows the system light/dark setting; override in Settings.
+- **Theme** — follows the system light/dark setting; override in
+  Settings, where theme, language and auto-advance share one panel
+  and Print / Archived cards / Your data / Help are collapsed
+  sections (all controls, archived restore, export/import, print
+  and guide replay included).
 - **Responsive + PWA** — phone, tablet and desktop; installable and works
   offline after the first load.
 
@@ -1031,3 +1040,57 @@ MIT — do what you like with it.
   child normalize/carry/schedule ranking, Role rules, grouped picker,
   postMessage bridge, seed vs standalone-wins, journal dedupe and
   re-complete, evening strip, and locale parity.
+
+## Version 3.26.0 changes
+
+- **UI consolidation/simplification only** — no function, data, schema
+  (still 16), locale-key or PWA changes. Header tagline and footer
+  removed.
+- **Today**: Nautilus is primary. The date/progress header, session
+  Order/Cards dropdowns, top End session and progress track are gone;
+  the card session stays collapsed below Nautilus and the evening
+  strip, locked in code to **Games + needs-attention/last-update**
+  (stored `sessionOrder`/`sessionScope`/`roleSort` values are
+  preserved in settings/export, harmlessly unused). Inside the
+  session: no Flip button (tap the card), no Edit button (click a
+  field), no Skip button (Next), no keyboard hint line; the summary
+  keeps one summary line + average (duplicate stats/distribution
+  removed) and only **Review cooling cards / Resume / End session**
+  actions. Self-rating and derived panels drop their help paragraphs
+  (and the low/high scale labels); rating, journal, save and clear
+  stay. Underlying skip/new-session/restart/stepping functions remain
+  harmlessly for internal/legacy callers.
+- **Role/Purpose/Game**: Role sort dropdown removed (locked to
+  attention/last-update), prev/next stepping buttons and list hints
+  removed (click the list), Purpose/Game summary lines removed, Role
+  summary is over-limit/full warning only. Detail drops derived-help
+  paragraphs and **Open in Today** buttons (detail and hierarchy),
+  hierarchy rows are title+meta+copy only (no why/front/latest-journal
+  preview), and the breadcrumb is gone. Add, archive/restore, copy,
+  journal, links picker, autosave and default-value marking stay.
+- **Journal/picker labels**: journal add label and picker search label
+  are screen-reader-only (placeholder remains); journal search still
+  appears only above 3 entries, append-only unchanged; picker keeps
+  Add new on top with search below.
+- **Settings**: theme, language and auto-advance share one panel
+  (long auto-advance body removed); Print, Archived cards, Your data
+  and Help are collapsed `<details>` sections with their long bodies
+  and the privacy paragraph removed (tooltips remain). All controls
+  stay, including archived restore, export/import, print, guide
+  replay and the version line. Legacy Print/archived navigation opens
+  the matching section.
+- **Embedded Nautilus**: framed detection adds `html.embedded`, hiding
+  the duplicate brand, topbar import/export buttons, site credit,
+  edition nav, interaction note, work-notes hint and copy-summary
+  hint. Today button, settings gear/drawer, syntax card, legend,
+  work notes, copy summary, original layout/theme and link chips
+  stay; standalone Nautilus is unchanged.
+- **Guide/CSS**: the flip tour step points at the flip card (and the
+  session step at the card-session section; starting the tour opens
+  the collapsed session so targets are visible). Panel/header spacing
+  tightened and all `<details>` summaries share one style.
+- Service-worker cache `rpg-deck-v3-26-0`. New
+  `tests/ui-simplify-regression.mjs` asserts removed IDs absent,
+  preserved controls present, the locked queue, and the embedded
+  Nautilus CSS/JS hooks; existing tests that asserted removed
+  controls were updated.

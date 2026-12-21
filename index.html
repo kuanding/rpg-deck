@@ -20,7 +20,6 @@
     <img src="icons/icon.svg" alt="" width="34" height="34">
     <div>
       <h1 data-i18n="app.title">RPG Deck</h1>
-      <p data-i18n="app.tagline">Role · Purpose · Game — one card at a time</p>
     </div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Main">
@@ -50,29 +49,6 @@
   </section>
 
   <section id="view-today" class="view">
-    <div class="today-head">
-      <div>
-        <h2 id="today-date"></h2>
-        <p id="today-progress" class="muted" aria-live="polite"></p>
-      </div>
-      <div class="session-controls">
-        <label data-tip="tip.sessionOrder"><span data-i18n="session.order">Order</span>
-          <select id="session-order" data-tip="tip.sessionOrder">
-            <option value="attention" data-i18n="session.orderAttention">Needs attention</option>
-            <option value="hierarchy" data-i18n="session.orderHierarchy">Role → Purpose → Game</option>
-            <option value="random" data-i18n="session.orderRandom">Shuffle</option>
-          </select></label>
-        <label data-tip="tip.sessionScope"><span data-i18n="session.scope">Cards</span>
-          <select id="session-scope" data-tip="tip.sessionScope">
-            <option value="game" data-i18n="session.scopeGames">Games only</option>
-            <option value="all" data-i18n="session.scopeAll">All cards</option>
-            <option value="role" data-i18n="session.scopeRoles">Roles only</option>
-            <option value="purpose" data-i18n="session.scopePurposes">Purposes only</option>
-          </select></label>
-        <button id="btn-end-session" data-tip="tip.endSession" data-i18n="session.end">End session</button>
-      </div>
-      <div class="progress-track" id="progress-track" aria-hidden="true" hidden><div id="progress-bar"></div></div>
-    </div>
     <div id="today-empty" class="panel" hidden>
       <p data-i18n="today.empty">No cards yet. Add cards in the RPG tab, then go through as many as you like.</p>
     </div>
@@ -145,12 +121,8 @@
      </div>
       <div class="today-actions">
         <button id="btn-prev" data-tip="tip.prev" data-i18n="today.prev">← Prev</button>
-        <button id="btn-flip" data-tip="tip.flip" data-i18n="today.flip">Flip</button>
-        <button id="btn-edit-card" data-tip="tip.edit" data-i18n="today.edit">✎ Edit</button>
-        <button id="btn-skip" data-tip="tip.skip" data-i18n="today.skip">Skip for now</button>
         <button id="btn-next" data-tip="tip.next" data-i18n="today.next">Next →</button>
       </div>
-      <p class="muted small center today-keys" data-i18n="today.keys">Keyboard: ← → move · Space flip · 0–9 self-rate · S save · E edit</p>
       <section id="today-self" class="panel today-self" aria-labelledby="today-self-title"></section>
       <details id="today-journal-details" class="panel today-journal-details">
         <summary data-i18n="journal.title">Journal</summary>
@@ -161,16 +133,11 @@
         <h3 id="today-summary-title" tabindex="-1" data-i18n="today.summaryTitle">Today’s self-ratings</h3>
         <p id="today-summary-body" class="muted"></p>
         <p id="today-summary-next" class="summary-average" hidden></p>
-        <p id="today-summary-stats" class="muted small"></p>
         <p id="today-summary-average" class="summary-average"></p>
-        <div id="today-summary-distribution" class="summary-distribution" aria-label="Distribution"></div>
         <div class="row wrap">
           <button id="btn-review-cooling" class="primary" data-i18n="session.reviewCooling" hidden>Review cooling cards</button>
-          <button id="btn-end-session-summary" data-i18n="session.end">End session</button>
           <button id="btn-continue-session" class="primary" data-i18n="session.resume">Resume session</button>
-          <button id="btn-new-session" data-i18n="session.newSession">Start new session</button>
-          <button id="btn-review-summary" data-i18n="today.review">Review cards</button>
-          <button id="btn-restart-today" data-i18n="today.restartDay">Restart today</button>
+          <button id="btn-end-session-summary" data-i18n="session.end">End session</button>
         </div>
     </div>
     </details>
@@ -182,27 +149,14 @@
         <h2 data-i18n="rpg.roleCards">Role cards</h2>
         <p id="roles-summary" class="muted" aria-live="polite"></p>
       </div>
-      <label class="roles-sort-wrap" id="roles-sort-wrap" data-tip="tip.fieldRoleSort"><span data-i18n="roles.sort">Sort roles</span>
-        <select id="roles-sort">
-          <option value="attention" data-i18n="roles.sortAttention">Needs attention</option>
-          <option value="self-asc" data-i18n="roles.sortSelfAsc">Self-rating: low → high</option>
-          <option value="journal-stale" data-i18n="roles.sortJournalStale">Journal: quietest first</option>
-          <option value="name" data-i18n="roles.sortName">Name A → Z</option>
-        </select>
-      </label>
       <div class="row wrap rpg-add-actions">
         <button id="btn-add-role" class="primary" data-tip="tip.addRole" data-i18n="roles.add">+ Add role</button>
       </div>
     </div>
     <div class="roles-layout" id="rpg-layout">
       <aside class="roles-left" id="roles-left">
-        <div class="hierarchy-tools row">
-          <button id="btn-role-prev" data-tip="tip.rolePrev" data-i18n="hierarchy.prevRole">← Role</button>
-          <button id="btn-role-next" data-tip="tip.roleNext" data-i18n="hierarchy.nextRole">Role →</button>
-        </div>
         <div id="role-chips" class="role-chips" role="group" aria-label="Roles"></div>
         <p id="roles-empty" class="panel" hidden data-i18n="roles.empty">No Role cards yet.</p>
-        <p class="muted small roles-hint" data-i18n="roles.hint"></p>
       </aside>
       <div class="roles-right">
         <div id="role-detail"></div>
@@ -214,19 +168,13 @@
     <div class="roles-head purpose-head">
       <div class="roles-titleblock">
         <h2 data-i18n="rpg.purposeCards">Purpose cards</h2>
-        <p id="purpose-summary" class="muted" aria-live="polite"></p>
       </div>
       <div class="row wrap rpg-add-actions"><button id="btn-add-purpose" class="primary" data-tip="tip.fieldAddPurpose" data-i18n="hierarchy.addPurpose">+ Add purpose</button></div>
     </div>
     <div class="roles-layout purpose-layout" id="rpg-purpose-panel">
       <aside class="roles-left purpose-left" id="purpose-left">
-        <div class="hierarchy-tools row">
-          <button id="btn-purpose-prev" data-tip="tip.purposePrev" data-i18n="hierarchy.prevPurpose">← Purpose</button>
-          <button id="btn-purpose-next" data-tip="tip.purposeNext" data-i18n="hierarchy.nextPurpose">Purpose →</button>
-        </div>
         <div id="purpose-list" class="role-chips purpose-chips" role="group" aria-label="Purposes"></div>
         <p id="purpose-empty" class="panel" hidden data-i18n="rpg.noPurposes">No Purpose cards yet.</p>
-        <p class="muted small roles-hint" data-i18n="rpg.purposeBody"></p>
       </aside>
       <div class="roles-right purpose-right">
         <div id="purpose-detail"></div>
@@ -238,19 +186,13 @@
     <div class="roles-head game-head">
       <div class="roles-titleblock">
         <h2 data-i18n="rpg.gameCards">Game cards</h2>
-        <p id="game-summary" class="muted" aria-live="polite"></p>
       </div>
       <div class="row wrap rpg-add-actions"><button id="btn-add-game" class="primary" data-tip="tip.fieldAddGame" data-i18n="hierarchy.addGame">+ Add game</button></div>
     </div>
     <div class="roles-layout game-layout" id="rpg-game-panel">
       <aside class="roles-left game-left" id="game-left">
-        <div class="hierarchy-tools row">
-          <button id="btn-game-prev" data-tip="tip.gamePrev" data-i18n="hierarchy.prevGame">← Game</button>
-          <button id="btn-game-next" data-tip="tip.gameNext" data-i18n="hierarchy.nextGame">Game →</button>
-        </div>
         <div id="game-list" class="role-chips game-chips" role="group" aria-label="Games"></div>
         <p id="game-empty" class="panel" hidden data-i18n="rpg.noGames">No Game cards yet.</p>
-        <p class="muted small roles-hint" data-i18n="rpg.gameBody"></p>
       </aside>
       <div class="roles-right game-right">
         <div id="game-detail"></div>
@@ -281,16 +223,11 @@
           <option value="th">ไทย</option>
         </select>
       </label>
-    </div>
-    <div class="panel stack">
-      <h3 data-i18n="settings.todayBehavior">Today</h3>
       <label class="check" data-tip="tip.fieldAutoAdvance"><input type="checkbox" id="setting-auto-advance" checked>
         <span data-i18n="settings.autoAdvance">Automatically advance after tapping a rating</span></label>
-      <p class="muted" data-i18n="settings.autoAdvanceBody">After you tap a self-rating number, the app briefly confirms it, then moves to the next waiting card. Save & next always advances; turn this off to stay after tapping a number until you press Save & next.</p>
     </div>
-    <div class="panel" id="settings-print">
-    <h3 data-i18n="print.title">Print your deck on A4</h3>
-    <p class="muted print-body" data-i18n="print.body">Print at 100% (actual size), cut along the dashed lines, and carry the cards in your wallet or notebook. For double-sided printing choose “flip on long edge”.</p>
+    <details class="panel settings-section" id="settings-print">
+    <summary><h3 data-i18n="print.title">Print your deck on A4</h3></summary>
     <div class="form-grid">
       <label data-tip="tip.fieldPrintLayout"><span data-i18n="print.layout">Layout</span>
         <select id="print-layout">
@@ -314,16 +251,14 @@
       <p id="print-summary" class="muted" aria-live="polite"></p>
       <button id="btn-print" class="primary" data-tip="tip.printButton" data-i18n="print.button">Print / Save as PDF</button>
     </div>
-    </div>
-    <div class="panel stack" id="settings-archived">
-      <h3 data-i18n="settings.archivedTitle">Archived cards</h3>
-      <p class="muted" data-i18n="settings.archivedBody"></p>
+    </details>
+    <details class="panel settings-section stack" id="settings-archived">
+      <summary><h3 data-i18n="settings.archivedTitle">Archived cards</h3></summary>
       <div id="archived-cards"></div>
       <div id="archived-detail"></div>
-    </div>
-    <div class="panel stack">
-      <h3 data-i18n="settings.data">Your data</h3>
-      <p class="muted" data-i18n="settings.dataBody">Stored only in this browser (IndexedDB). Export a JSON backup to move to another device or keep a copy.</p>
+    </details>
+    <details class="panel settings-section stack" id="settings-data">
+      <summary><h3 data-i18n="settings.data">Your data</h3></summary>
       <div class="row wrap">
         <button id="btn-export" class="primary" data-tip="tip.fieldExport" data-i18n="settings.export">Export backup (JSON)</button>
         <label class="file-btn" data-tip="tip.fieldImportFile">
@@ -340,22 +275,16 @@
         <button id="btn-clear" class="danger" data-tip="tip.fieldClearData" data-i18n="settings.clear">Delete all my data</button>
       </div>
       <p id="storage-info" class="muted small"></p>
-    </div>
-    <div class="panel stack">
-      <h3 data-i18n="guide.helpTitle">Help</h3>
-      <p class="muted" data-i18n="guide.helpBody"></p>
+    </details>
+    <details class="panel settings-section stack" id="settings-help">
+      <summary><h3 data-i18n="guide.helpTitle">Help</h3></summary>
       <div class="row wrap">
         <button id="btn-replay-guide" class="primary" data-tip="tip.fieldReplayGuide" data-i18n="guide.replay">Replay guided tour</button>
       </div>
-    </div>
-    <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.25.0</p>
+    </details>
+    <p class="muted small" data-i18n="app.version">Version 3.26.0</p>
   </section>
 </main>
-
-<footer class="app-footer muted small">
-  <span data-i18n="app.footer">Local-first · works offline · print it and carry it</span>
-</footer>
 
 <dialog id="card-dialog">
   <form id="card-form" method="dialog">
@@ -400,7 +329,7 @@
 <dialog id="picker-dialog" aria-labelledby="picker-title">
   <h3 id="picker-title"></h3>
   <button type="button" id="btn-picker-add-new" class="primary picker-add-new" data-tip="tip.fieldPickerAdd" data-i18n="picker.addNew">+ Add new</button>
-  <label class="picker-search-wrap" data-tip="tip.fieldPickerSearch"><span data-i18n="picker.search">Search existing</span>
+  <label class="picker-search-wrap" data-tip="tip.fieldPickerSearch"><span class="sr-only" data-i18n="picker.search">Search existing</span>
     <input type="search" id="picker-search" data-i18n-placeholder="picker.search" placeholder="Search existing"></label>
   <p id="picker-note" class="muted small" aria-live="polite"></p>
   <div id="picker-list" class="picker-list"></div>

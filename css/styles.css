@@ -1192,3 +1192,40 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
   #today-card-session[open] #today-stage{min-height:min(74dvh,780px)}
 }
 @media print{#nautilus-today{display:none !important}}
+
+/* ---------- v3.26: UI consolidation ----------
+   One header line (no tagline/footer), Nautilus-first Today with a
+   collapsed card session, locked Games/needs-attention queue, and
+   collapsed Settings sections. Spacing tightened/unified; every
+   <details> summary shares one treatment. */
+.app-header{padding-top:calc(8px + env(safe-area-inset-top))}
+.tabs{margin-top:6px}
+main{padding:14px 16px 24px}
+.panel{padding:16px;margin:12px 0}
+details.panel>summary,
+#today-card-session>summary,
+.today-journal-details>summary,
+.card-detail-links>summary,
+.self-journal-details>summary{
+  min-height:44px;display:flex;align-items:center;gap:8px;
+  cursor:pointer;font-weight:700;list-style-position:outside;
+}
+details.settings-section{padding:6px 16px}
+details.settings-section[open]{padding-bottom:16px}
+details.settings-section>summary h3{margin:0;font-size:1.05rem}
+details.settings-section.stack{gap:12px}
+#today-card-session{padding:6px 16px}
+#today-card-session[open]{padding-bottom:16px}
+.today-actions{max-width:640px}
+.roles-head{grid-template-columns:minmax(150px,1fr) auto}
+@media (max-width:699px){
+  .roles-head{grid-template-areas:"title add"}
+  main{padding:10px 12px 20px}
+  .panel{padding:14px}
+  details.settings-section,#today-card-session{padding-inline:14px}
+}
+.hierarchy-row{display:flex;align-items:center;gap:10px}
+.hierarchy-row .hierarchy-main{flex:1 1 auto;min-width:0;width:auto}
+.picker-search-wrap{gap:0}
+.journal-form label{gap:0}
+@media print{.settings-section{display:none !important}}

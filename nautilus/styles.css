@@ -1998,3 +1998,23 @@ html[lang="th"] .brand strong {
     font-size: 13px;
   }
 }
+
+/* Embedded in RPG Deck Today (html.embedded, set by app.js when framed):
+   hide chrome the parent already provides. Today button, settings
+   gear/drawer, syntax card, legend, work notes and copy summary stay. */
+html.embedded .brand,
+html.embedded #import-button,
+html.embedded #export-button,
+html.embedded .site-credit,
+html.embedded .edition-nav,
+html.embedded .interaction-note,
+html.embedded #work-notes-hint,
+html.embedded .copy-summary-hint {
+  display: none !important;
+}
+html.embedded .topbar {
+  justify-content: flex-end;
+  min-height: 56px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}

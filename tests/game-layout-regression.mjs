@@ -91,8 +91,8 @@ const driver=`
 vm.runInContext(source+driver, context, {filename:'app.js'});
 // HTML: left aside (list) before right detail inside game layout.
 const sec=html.slice(html.indexOf('id="view-game"'), html.indexOf('id="view-settings"'));
-for (const need of ['roles-layout game-layout','roles-left game-left','id="btn-game-prev"','id="btn-game-next"',
-    'id="game-list" class="role-chips game-chips"','roles-right game-right','id="game-detail"','id="btn-add-game"','id="game-summary"'])
+for (const need of ['roles-layout game-layout','roles-left game-left',
+    'id="game-list" class="role-chips game-chips"','roles-right game-right','id="game-detail"','id="btn-add-game"'])
   if (!sec.includes(need)) { console.error('game html missing '+need); process.exit(1); }
 if (!(sec.indexOf('id="game-list"') < sec.indexOf('id="game-detail"'))) {
   console.error('game list not left of detail'); process.exit(1); }
@@ -105,5 +105,5 @@ for (const code of ['en','zh-TW','ja','ko','th']) {
   if (!firstKeys) firstKeys=keys; else if (keys!==firstKeys) { console.error(code+' locale parity'); process.exit(1); }
   for (const k of ['hierarchy.prevGame','hierarchy.nextGame','tip.gamePrev','tip.gameNext'])
     if (!(k in d)) { console.error(code+' missing '+k); process.exit(1); }
-  if (!d['app.version'].includes('3.25.0')) { console.error(code+' version'); process.exit(1); }
+  if (!d['app.version'].includes('3.26.0')) { console.error(code+' version'); process.exit(1); }
 }

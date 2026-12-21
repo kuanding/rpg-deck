@@ -1,4 +1,4 @@
-// Regression v3.25: Today embeds Mick's ORIGINAL Nautilus (nautilus/,
+// Regression v3.25/v3.26: Today embeds Mick's ORIGINAL Nautilus (nautilus/,
 // copied from github.com/kuanding/Nautilus html/) in a same-origin
 // iframe; the only addition is a per-todo link chip to a Role/Purpose/
 // Game card. Covers: iframe/CSP/frame CSS, Nautilus theme variables in
@@ -33,7 +33,7 @@ if (!css.includes('--accent:#0d6f69') || !css.includes('--bg:#111816') ||
   throw new Error('Nautilus theme variables missing in RPG css');
 if (css.includes('.nau-spiral') || css.includes('.nau-blocks'))
   throw new Error('clean-room planner css should be gone');
-if (!sw.includes('rpg-deck-v3-25-0')) throw new Error('sw cache not bumped');
+if (!sw.includes('rpg-deck-v3-26-0')) throw new Error('sw cache not bumped');
 for (const f of ['nautilus/index.html', 'nautilus/app.js',
                  'nautilus/styles.css', 'nautilus/translations.js'])
   if (!sw.includes(f)) throw new Error('sw precache missing ' + f);

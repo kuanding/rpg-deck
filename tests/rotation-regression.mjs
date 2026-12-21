@@ -81,8 +81,8 @@ const driver = `
   if (attentionInfo(first).cooling) throw new Error('resume landed on cooling card '+first.id);
   const panelHtml = $('today-self').innerHTML;
   if (/id="btn-save-self"[^>]*disabled/.test(panelHtml)) throw new Error('Save & next rendered disabled');
-  if ($('btn-next').disabled || $('btn-prev').disabled || $('btn-skip').disabled) {
-    throw new Error('Next/Prev/Skip disabled with full queue');
+  if ($('btn-next').disabled || $('btn-prev').disabled) {
+    throw new Error('Next/Prev disabled with full queue');
   }
   // Next click path (move) advances and wraps.
   const beforeNext = currentIndex; move(1);
