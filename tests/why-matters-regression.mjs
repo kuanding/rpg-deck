@@ -74,12 +74,14 @@ const driver = `
   const roundTrip = normalizeState(JSON.parse(JSON.stringify(state)));
   if (roundTrip.cards.find(c=>c.id==='p').whyMatters !== '讓家人更安心 <not html>')
     throw new Error('round trip / user text changed');
-  // Today face: Purpose shows it under title; Game hides wrap.
-  renderCardFace(cardById('p'));
-  if ($('card-why-wrap').hidden || $('card-why-text').textContent !== '讓家人更安心 <not html>')
-    throw new Error('today purpose face');
-  renderCardFace(cardById('g'));
-  if (!$('card-why-wrap').hidden) throw new Error('game should hide why');
+  // Purpose detail shows the field; Game detail has no why field.
+  const pDetail=cardDetailHtml(cardById('p'),{hideClose:true});
+  if (!pDetail.includes('data-detail-field="whyMatters"') ||
+      !pDetail.includes('讓家人更安心 &lt;not html&gt;'))
+    throw new Error('purpose detail why');
+  if (cardDetailHtml(cardById('g'),{hideClose:true})
+      .includes('data-detail-field="whyMatters"'))
+    throw new Error('game should hide why');
   // Purpose view/detail and print front include escaped text + label;
   // v3.26 hierarchy rows are title+meta+copy only (no why/front preview).
   renderDeck();

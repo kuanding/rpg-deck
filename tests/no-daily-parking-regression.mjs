@@ -39,22 +39,19 @@ const driver=`
   ];
   // Legacy field preserved exactly.
   if (cards[0].active!==false || cards[1].active!==true) throw new Error('legacy active not preserved');
-  // Legacy Daily-only settings + session migrate to Games; schema 13.
+  // Legacy Daily-only settings + removed session: dropped, data intact.
   const legacy=normalizeState({cards, onboarded:true,
     settings:{sessionScope:'daily',gamesDefaultV34:true},
     session:{order:'attention',scope:'daily',queueIds:['g-off','g-on'],index:0}});
   if (legacy.schemaVersion!==17) throw new Error('schema '+legacy.schemaVersion);
-  if (legacy.settings.sessionScope!=='game') throw new Error('settings scope '+legacy.settings.sessionScope);
-  if (legacy.session?.scope!=='game') throw new Error('session scope '+legacy.session?.scope);
-  if (SESSION_SCOPES.includes('daily')) throw new Error('daily scope still offered');
+  if ('session' in legacy || 'sessionScope' in legacy.settings)
+    throw new Error('legacy session not dropped');
   state=legacy;
   // All live Games rotate regardless of legacy flag; archived excluded.
-  const gameIds=sessionScopeCards('game').map(c=>c.id).sort().join(',');
+  const gameIds=liveCards().filter(isGameCard).map(c=>c.id).sort().join(',');
   if (gameIds!=='g-off,g-on') throw new Error('games scope '+gameIds);
-  const rot=rotationInfo();
-  if (rot.total!==2 || rot.waiting!==2) throw new Error('rotation '+JSON.stringify(rot));
-  const queue=buildSessionQueue('attention','game').sort().join(',');
-  if (queue!=='g-off,g-on') throw new Error('queue '+queue);
+  const waiting=liveCards().filter(c=>isGameCard(c)&&!attentionInfo(c).cooling);
+  if (waiting.length!==2) throw new Error('rotation waiting '+waiting.length);
   // Print: all live cards, or Games only; archived never prints.
   document.getElementById('print-scope').value='all';
   let printIds=printCards().map(c=>c.id).sort().join(',');

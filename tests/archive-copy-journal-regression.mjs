@@ -68,25 +68,18 @@ const driver=`
  if(cardById('g1').journal.length!==3||
     JSON.stringify(cardById('g1').journal.find(e=>e.id==='j-old'))!==before)
    throw new Error('append changed existing journal');
- // Save-self appends once per distinct text; same save does not duplicate,
- // changed text appends a new entry and leaves prior entries untouched.
- state.session={id:'s',startedAt:'',updatedAt:'',endedAt:'',exhaustedAt:'',
-   order:'attention',scope:'game',queueIds:['g1','g2'],index:0,
-   seenIds:[],ratedIds:[],skippedIds:[],journalEntryIds:[]};
- currentIndex=0; explicitOpenCardId='g1';
- const draft=selfDraft(cardById('g1')); draft.rating=8; draft.text='fourth note'; draft.dirty=true;
- await saveSelfRating(); finishPendingAdvance();
+ // Evening/Game rating appends history once per change; journal text
+ // appends separately and prior entries stay untouched.
+ await selfRateFromAttention(cardById('g1'),8,{quiet:true});
+ await addJournalEntry(cardById('g1'),'fourth note');
  const countAfterFirst=cardById('g1').journal.length;
- explicitOpenCardId='g1'; jumpToCardInSession(cardById('g1'),false);
- const draft2=selfDraft(cardById('g1')); draft2.rating=8; draft2.text='fourth note'; draft2.dirty=true;
- await saveSelfRating(); finishPendingAdvance();
- if(cardById('g1').journal.length!==countAfterFirst)throw new Error('duplicate append on same save');
- explicitOpenCardId='g1'; jumpToCardInSession(cardById('g1'),false);
- const draft3=selfDraft(cardById('g1')); draft3.rating=9; draft3.text='fifth note'; draft3.dirty=true;
- await saveSelfRating(); finishPendingAdvance();
- if(cardById('g1').journal.length!==countAfterFirst+2)throw new Error('changed text + rating history did not append');
+ await selfRateFromAttention(cardById('g1'),8,{quiet:true});
+ if(cardById('g1').journal.length!==countAfterFirst)throw new Error('duplicate history on same rating');
+ await selfRateFromAttention(cardById('g1'),9,{quiet:true});
+ await addJournalEntry(cardById('g1'),'fifth note');
+ if(cardById('g1').journal.length!==countAfterFirst+2)throw new Error('changed rating + journal did not append');
  if(JSON.stringify(cardById('g1').journal.find(e=>e.id==='j-old'))!==before)
-   throw new Error('save-self edited old journal');
+   throw new Error('rating edited old journal');
  console.log('archive-copy-journal regression: PASS');
 })().catch(e=>{console.error(e);process.exit(1)});`;
 vm.runInContext(source+driver,context,{filename:'app.js'});
@@ -98,6 +91,6 @@ for(const code of ['en','zh-TW','ja','ko','th']){
  const d=JSON.parse(fs.readFileSync(root+`locales/${code}.json`,'utf8'));
  for(const k of ['deck.delete','deck.confirmDelete','toast.deleted','journal.delete','journal.deleted','journal.confirmDelete','journal.edit','journal.editLang'])
   if(k in d){console.error(code+' still has '+k);process.exit(1)}
- for(const k of ['settings.archivedTitle','settings.archivedBody','settings.archivedEmpty','card.copyMarkdown','tip.fieldCopyCard','toast.copiedCard','toast.copyFailed'])
+ for(const k of ['settings.archivedTitle','settings.archivedEmpty','card.copyMarkdown','tip.fieldCopyCard','toast.copiedCard','toast.copyFailed'])
   if(!d[k]){console.error(code+' missing '+k);process.exit(1)}
 }

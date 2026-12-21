@@ -1,4 +1,4 @@
-// Regression: Games default queue, derived Purpose/Role, reflection.
+// Regression: derived Purpose/Role scores, cooling, legacy session ignored.
 // Run: node tests/rotation-regression.mjs
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -70,17 +70,13 @@ const driver = `
     p:{rating:0,journalEntryId:'',updatedAt:new Date().toISOString()},
     g1:{rating:8,journalEntryId:'',updatedAt:new Date().toISOString()},
     g2:{rating:6,journalEntryId:'',updatedAt:new Date().toISOString()}}}};
-  // Old backup: scope all, no marker -> migrate once to Games, queue filtered.
+  // Old backup with removed session: accepted, session dropped, data intact.
   state=normalizeState({schemaVersion:7,cards:rawCards,checkins,onboarded:true,
     settings:{sessionScope:'all',sessionOrder:'attention'},
     session:{id:'s',order:'attention',scope:'all',queueIds:['r','p','g1','g2'],index:0,seenIds:[],ratedIds:[],skippedIds:[],journalEntryIds:[]}});
-  if(state.settings.sessionScope!=='game'||state.session.scope!=='game') throw new Error('migration scope');
-  if(state.session.queueIds.join(',')!=='g1,g2') throw new Error('migration queue '+state.session.queueIds);
+  if('session' in state || 'sessionScope' in state.settings) throw new Error('legacy session not dropped');
+  if(state.cards.length!==4 || !state.checkins[today].selfRatings.g1) throw new Error('legacy data lost');
   if(state.schemaVersion!==17) throw new Error('schema');
-  // Explicit All after marker is preserved.
-  const explicit=normalizeState({cards:rawCards,checkins,onboarded:true,
-    settings:{sessionScope:'all',gamesDefaultV34:true}});
-  if(explicit.settings.sessionScope!=='all') throw new Error('explicit all not preserved');
   // Derived mean ignores legacy direct 0 ratings: Purpose=(8+6)/2=7, Role=7.
   const pInfo=attentionSelfInfo(cardById('p')); const rInfo=attentionSelfInfo(cardById('r'));
   if(pInfo.average!==7||rInfo.average!==7) throw new Error('derived '+pInfo.average+' '+rInfo.average);
@@ -88,17 +84,11 @@ const driver = `
   // Parent reflection does not cool; Game rating does.
   if(attentionInfo(cardById('r')).cooling) throw new Error('role cooled');
   if(!attentionInfo(cardById('g1')).cooling) throw new Error('game not cooling');
-  // Opening Role in Games session shows reflection, saving writes no rating.
-  sessionResumePending=false; jumpToCardInSession(cardById('r'),false); renderToday();
-  if(currentSessionCard().id!=='r') throw new Error('role open bounced');
-  const html=$('today-self').innerHTML;
-  if(html.includes('data-self-rating')||!html.includes('Reflection journal')) throw new Error('reflection panel');
-  selfDraft(cardById('r')).text='pattern noticed'; selfDraft(cardById('r')).dirty=true;
-  await saveSelfRating();
-  const refl=cardById('r').journal.find(e=>e.kind==='reflection');
-  if(!refl||refl.selfRating!==null) throw new Error('reflection entry');
+  // Role reflection journal appends without writing a direct rating.
+  await addJournalEntry(cardById('r'),'pattern noticed');
+  const refl=cardById('r').journal.find(e=>journalEntryText(e)==='pattern noticed');
+  if(!refl) throw new Error('reflection entry');
   if(state.checkins[today].selfRatings.r.rating!==0) throw new Error('legacy direct rating not preserved');
-  if(pendingAdvance) finishPendingAdvance();
   console.log('games-default regression: PASS');
 })().catch(e=>{ console.error(e); throw e; });
 `;

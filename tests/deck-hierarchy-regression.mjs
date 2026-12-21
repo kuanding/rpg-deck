@@ -61,16 +61,16 @@ const driver=`
     throw new Error('row action buttons still rendered');
   if (!listHtml.includes('data-type-act="detail"'))
     throw new Error('click-to-detail missing');
-  // Legacy settings migrate: manual role sort -> attention,
-  // deck session order -> hierarchy (settings + resumed session).
+  // Legacy settings: manual role sort -> attention; removed session
+  // settings/session are dropped, cards intact.
   const legacy=normalizeState({cards, onboarded:true,
     settings:{roleSort:'manual',sessionOrder:'deck',sessionScope:'game',gamesDefaultV34:true},
     session:{order:'deck',scope:'game',queueIds:['g1'],index:0}});
   if (legacy.settings.roleSort!=='attention') throw new Error('manual sort not migrated '+legacy.settings.roleSort);
-  if (legacy.settings.sessionOrder!=='hierarchy') throw new Error('deck order not migrated '+legacy.settings.sessionOrder);
-  if (legacy.session?.order!=='hierarchy') throw new Error('session deck order not migrated '+legacy.session?.order);
-  if (ROLE_SORTS.includes('manual') || SESSION_ORDERS.includes('deck'))
-    throw new Error('manual/deck order still offered');
+  if ('sessionOrder' in legacy.settings || 'session' in legacy)
+    throw new Error('legacy session not dropped');
+  if (legacy.cards.length!==cards.length) throw new Error('legacy cards lost');
+  if (ROLE_SORTS.includes('manual')) throw new Error('manual order still offered');
   console.log('deck hierarchy regression: PASS', ids);
 })().catch(e=>{console.error(e);process.exit(1);});
 `;

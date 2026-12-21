@@ -95,6 +95,6 @@ for (const code of ['en','zh-TW','ja','ko','th']) {
   const d=JSON.parse(fs.readFileSync(root+`locales/${code}.json`,'utf8'));
   const keys=Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys=keys; else if (keys!==firstKeys) { console.error(code+' locale parity'); process.exit(1); }
-  for (const k of ['hierarchy.prevPurpose','hierarchy.nextPurpose','tip.purposePrev','tip.purposeNext'])
+  for (const k of ['cardTodo.label','cardTodo.button','tip.cardTodo'])
     if (!(k in d)) { console.error(code+' missing '+k); process.exit(1); }
 }

@@ -72,14 +72,11 @@ const driver=`
     !journalEntryText(game.journal[1]).includes('Archived'))
    throw new Error('archive history missing');
  // Self-rating history once per actual change.
- state.session={id:'s',startedAt:'',updatedAt:'',endedAt:'',exhaustedAt:'',order:'attention',
-   scope:'game',queueIds:['g1'],index:0,seenIds:[],ratedIds:[],skippedIds:[],journalEntryIds:[]};
- currentIndex=0;
- await persistDraftRating(game,7);
+ await selfRateFromAttention(game,7,{quiet:true});
  if(!journalEntryText(game.journal[0]).includes('Self-rating: 5/9 → 7/9'))
    throw new Error('rating history missing: '+journalEntryText(game.journal[0]));
  const beforeSame=game.journal.length;
- await persistDraftRating(game,7);
+ await selfRateFromAttention(game,7,{quiet:true});
  if(game.journal.length!==beforeSame)throw new Error('same rating recorded twice');
  // Journal UI: latest top, text left / datetime right structure, search finds history.
  const jh=journalHtml(game);
@@ -114,6 +111,6 @@ for(const code of ['en','zh-TW','ja','ko','th']){
   'journal.historyEmpty','journal.historyArchived','journal.historyRestored',
   'journal.historyLinkAdded','journal.historyLinkRemoved','journal.historySelfRating'])
   if(!d[k]){console.error(code+' missing '+k);process.exit(1)}
- if(d['app.version']!=='Version 3.28.0'&&!d['app.version'].includes('3.28.0')){
+ if(d['app.version']!=='Version 3.29.0'&&!d['app.version'].includes('3.29.0')){
   console.error(code+' version '+d['app.version']);process.exit(1)}
 }

@@ -8,11 +8,10 @@ const codes=['en','zh-TW','ja','ko','th'];
 const locales=Object.fromEntries(codes.map(c=>[c,JSON.parse(fs.readFileSync(root+`locales/${c}.json`,'utf8'))]));
 const required=['fieldTitle','fieldCategory','fieldFront','fieldBack','fieldWhy',
  'fieldObstacle','fieldIfThen','fieldLinks','fieldArchive','fieldJournal',
- 'fieldReflection','fieldJournalSearch','fieldRoleSort','fieldTheme',
- 'fieldAutoAdvance','fieldPrintLayout','fieldPrintScope','fieldPrintSides',
+ 'fieldJournalSearch','fieldTheme',
+ 'fieldPrintLayout','fieldPrintScope','fieldPrintSides',
  'fieldImportMode','fieldImportFile','fieldPickerSearch','fieldPickerAdd',
- 'fieldAddPurpose','fieldAddGame','fieldRestore','fieldOpenToday',
- 'fieldCloseDetail','fieldDerivedScore','fieldExport','fieldResetTemplate',
+ 'fieldAddPurpose','fieldAddGame','fieldRestore','fieldCloseDetail','fieldExport','fieldResetTemplate',
  'fieldClearData','fieldReplayGuide'].map(k=>'tip.'+k);
 const enKeys=Object.keys(locales.en).sort();
 for(const c of codes){
@@ -22,20 +21,23 @@ for(const c of codes){
     if(!locales[c][k]||locales[c][k].length<45||locales[c][k].split('\n').length!==3)throw new Error(c+' missing/short/no-example '+k);
     if(c!=='en'&&locales[c][k]===locales.en[k])throw new Error(c+' untranslated '+k);
   }
-  for(const k of ['tip.language','tip.selfRating','tip.sessionOrder','tip.sessionScope'])
+  for(const k of ['tip.language','tip.selfRating','tip.today','tip.nauEvening','tip.nauUnlink','tip.pickerCancel'])
     if(!locales[c][k]||locales[c][k].length<15)throw new Error(c+' weak '+k);
 }
 // Every static/generated data-tip key resolves in English.
 const referenced=[...new Set([...(html+source).matchAll(/data-tip="(tip\.[A-Za-z]+)"/g)].map(m=>m[1]))];
 for(const k of referenced)if(!locales.en[k])throw new Error('unresolved tooltip '+k);
-// Static field coverage: editor + dialog (2 each) + card face, settings/print.
+// Static field coverage: dialog fields once in HTML; detail fields are
+// generated (fieldTips map, asserted in the driver below).
 for(const k of ['fieldTitle','fieldCategory','fieldFront','fieldBack','fieldWhy','fieldObstacle','fieldIfThen'])
-  if((html.match(new RegExp('data-tip="tip\\.'+k+'"','g'))||[]).length<3)throw new Error('html coverage '+k);
-for(const k of ['fieldArchive','fieldTheme','fieldAutoAdvance','fieldPrintLayout','fieldPrintScope',
+  if(!html.includes('data-tip="tip.'+k+'"'))throw new Error('html coverage '+k);
+for(const k of ['fieldTitle','fieldFront','fieldBack','fieldWhy','fieldObstacle','fieldIfThen'])
+  if(!source.includes('tip.'+k))throw new Error('generated coverage '+k);
+for(const k of ['fieldArchive','fieldTheme','fieldPrintLayout','fieldPrintScope',
  'fieldPrintSides','fieldImportMode','fieldPickerSearch','fieldPickerAdd','fieldAddPurpose','fieldAddGame'])
   if(!html.includes('data-tip="tip.'+k+'"'))throw new Error('html missing '+k);
 if(!source.includes("fieldTips")||!source.includes("tip.fieldJournalSearch")||
-   !source.includes("tip.fieldDerivedScore")||!source.includes("tip.fieldReflection"))
+   !source.includes("tip.nauEvening")||!source.includes("tip.selfRating"))
   throw new Error('generated field tooltips missing');
 
 class El{constructor(id=''){this.id=id;this.dataset={};this.style={};this.hidden=false;this.disabled=false;
@@ -54,7 +56,7 @@ const ctx={console,process,setTimeout,clearTimeout,Intl,Date,Math,JSON,Map,Set,P
  document:{getElementById:id=>{if(!els.has(id))els.set(id,new El(id));return els.get(id)},
   querySelector:()=>null,querySelectorAll:()=>[],
   addEventListener:(type,fn)=>{listeners[type]=fn},createElement:()=>new El(),
-  activeElement:null,scrollingElement:new El('scroll')},
+  activeElement:null,scrollingElement:new El('scroll'),body:new El('body')},
  window:{matchMedia:()=>({matches:false}),getSelection:()=>({toString:()=>''}),
   innerWidth:800,innerHeight:600,addEventListener(){}},
  matchMedia:()=>({matches:false}),navigator:{languages:['en'],language:'en',storage:{}},
@@ -77,7 +79,7 @@ const driver=`
  // Tooltip behavior: label describes its control, Escape/focusout/touch.
  wireTooltips();
  const control={attrs:{},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}};
- const label={dataset:{tip:'tip.fieldTitle'},matches:s=>s==='label',
+ const label={dataset:{tip:'tip.fieldTitle'},classList:{add(){},remove(){},toggle(){},contains:()=>false},matches:s=>s==='label',
    querySelector:()=>control,getBoundingClientRect:()=>({left:100,right:300,top:100,bottom:140,width:200,height:40})};
  const tip=document.getElementById('tooltip');
  showTooltip(label);

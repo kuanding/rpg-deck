@@ -2083,3 +2083,72 @@ html:not([lang="en"]) #preferences-label{
   html.embedded .topbar-actions{position:static}
   html.embedded .topbar{min-height:48px}
 }
+
+/* ---------- v3.29 (RPG Deck): tooltips + accessibility ----------
+   Why/Use/Example help on hover/focus/touch with highlight + subtle
+   dim, larger base/minimum type (incl. high-resolution), stronger
+   contrast, 44px touch targets, visible focus, 200% zoom reflow,
+   reduced motion. */
+:root{--muted:#44554e;--teal:#0a5f59;--line:#c7c0ae}
+html[data-theme="dark"]{--muted:#b9c7c0;--line:#3d4f47}
+html{font-size:17px}
+@media (min-width:1600px){html{font-size:18px}}
+@media (min-width:2200px){html{font-size:20px}}
+body{font-size:1rem;line-height:1.6}
+.brand small,.eyebrow,.today-pill,.completed-blocks h2,.legend,.now-summary small,
+.interaction-note,.work-notes-heading p,.copy-summary-hint,.site-credit,.edition-nav{
+  font-size:.82rem}
+.button,.save-state,.syntax-card,.syntax-card code,.block-meta,.add-block,
+.overflow-card,.overflow-card strong,.overflow-list button,.empty-spiral span,
+.now-summary strong,.now-summary time,.work-notes h3,.copy-summary,
+.field>span,.toggle-field small,.drawer-actions .button{font-size:.94rem}
+.block-input,#work-notes-input,.field input,.field select{font-size:1rem}
+.spiral .hour-tick{font-size:12px}
+.spiral .slice-label{font-size:13px}
+.button,.icon-button,.date-nav button,.mobile-settings-button,#dismiss-hint,
+.add-block,.copy-summary,.overflow-list button,.field input,.field select,
+.toggle-field,.rpg-link-chip,.rpg-link-unlink,.block-delete,.drag-handle,
+.task-toggle{min-height:44px}
+.icon-button,.date-nav button,.mobile-settings-button,#dismiss-hint,
+.rpg-link-unlink,.block-delete,.drag-handle,.task-toggle{min-width:44px}
+.rpg-link-chip{font-size:.82rem;padding-inline:12px}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px;
+  box-shadow:0 0 0 6px var(--teal-soft)}
+.tooltip{
+  position:fixed;z-index:90;width:max-content;
+  max-width:min(400px,calc(100vw - 24px));
+  max-height:calc(100dvh - 16px);overflow-y:auto;overflow-x:hidden;
+  overflow-wrap:anywhere;white-space:pre-line;overscroll-behavior:contain;
+  background:var(--ink);color:var(--canvas);padding:12px 14px;border-radius:12px;
+  font-size:1rem;line-height:1.55;box-shadow:var(--shadow);pointer-events:none;
+}
+.tooltip[hidden]{display:none}
+[data-tip]{transition:box-shadow 150ms ease,border-color 150ms ease,opacity 150ms ease}
+[data-tip].tip-active,.block-row.tip-active{
+  outline:3px solid var(--teal);outline-offset:2px;
+  box-shadow:0 0 0 6px var(--teal-soft),var(--shadow);position:relative;z-index:2}
+body.has-tip-active .block-row:not(.tip-active){opacity:.78}
+@media (hover:hover){
+  button:hover,.block-row:hover{border-color:var(--teal)}
+  .block-row:hover{box-shadow:0 0 0 3px var(--teal-soft)}
+}
+@media (max-width:760px){
+  .workspace{grid-template-columns:minmax(0,1fr)}
+  .editor-panel,.visual-panel{min-width:0;overflow:visible}
+  .block-row{grid-template-columns:44px 44px minmax(0,1fr) auto}
+  .block-row.has-rpg-chip{grid-template-columns:44px 44px minmax(0,1fr) auto}
+  .rpg-link-wrap{grid-column:3}
+  .block-meta{display:none}
+  .drawer-sheet{width:min(440px,100vw)}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto !important;
+    transition-duration:.01ms !important;animation-duration:.01ms !important;
+    animation-iteration-count:1 !important}
+}
+@media (forced-colors:active){
+  :focus-visible,[data-tip].tip-active,.block-row.tip-active{
+    outline:3px solid Highlight;box-shadow:none}
+  body.has-tip-active .block-row:not(.tip-active){opacity:1}
+  .tooltip{border:1px solid CanvasText}
+}

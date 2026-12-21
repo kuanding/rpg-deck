@@ -18,8 +18,10 @@ const css = fs.readFileSync(root + 'css/styles.css', 'utf8');
 const sw = fs.readFileSync(root + 'sw.js', 'utf8');
 if (!html.includes('id="nautilus-frame"')) throw new Error('nautilus iframe missing');
 if (!html.includes("frame-src 'self'")) throw new Error('CSP frame-src missing');
-if (!(html.indexOf('id="nautilus-frame"') < html.indexOf('id="today-card-session"')))
-  throw new Error('Nautilus must come before collapsed card session');
+if (html.includes('id="today-card-session"'))
+  throw new Error('card session must be removed from Today');
+if (!(html.indexOf('id="nautilus-frame"') < html.indexOf('id="nautilus-evening"')))
+  throw new Error('Nautilus must come before evening strip');
 if (!html.includes('id="nautilus-evening"')) throw new Error('evening strip host missing');
 if (!html.includes('id="btn-picker-unmap"')) throw new Error('picker unlink missing');
 const addNewAt = html.indexOf('id="btn-picker-add-new"');
@@ -33,7 +35,7 @@ if (!css.includes('--accent:#0d6f69') || !css.includes('--bg:#111816') ||
   throw new Error('Nautilus theme variables missing in RPG css');
 if (css.includes('.nau-spiral') || css.includes('.nau-blocks'))
   throw new Error('clean-room planner css should be gone');
-if (!sw.includes('rpg-deck-v3-28-0')) throw new Error('sw cache not bumped');
+if (!sw.includes('rpg-deck-v3-29-0')) throw new Error('sw cache not bumped');
 for (const f of ['nautilus/index.html', 'nautilus/app.js',
                  'nautilus/styles.css', 'nautilus/translations.js'])
   if (!sw.includes(f)) throw new Error('sw precache missing ' + f);

@@ -87,42 +87,7 @@ label.check input{width:24px; height:24px; min-height:0}
 .form-grid{display:grid; gap:14px}
 @media(min-width:600px){.form-grid.two{grid-template-columns:1fr 1fr}}
 .onboarding{max-width:560px; margin:8vh auto 0}
-.onboarding .stack button,.onboarding .file-btn{width:100%}
-
-/* Today / flip card */
-.today-head{display:flex; flex-direction:column; gap:8px; margin-bottom:14px}
-.progress-track{height:8px; border-radius:99px; background:var(--surface-2); overflow:hidden}
-#progress-bar{height:100%; width:0; background:var(--accent); border-radius:99px; transition:width .3s ease}
-.flip-card{perspective:1200px; cursor:pointer; max-width:640px; margin:0 auto; outline-offset:4px}
-.flip-inner{
-  position:relative; width:100%; min-height:min(58dvh,480px);
-  transform-style:preserve-3d; transition:transform .45s ease;
-}
-.flip-card.flipped .flip-inner{transform:rotateY(180deg)}
-.card-face{
-  position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden;
-  background:var(--surface); border:1px solid var(--border); border-radius:20px;
-  box-shadow:var(--shadow); padding:26px; display:flex; flex-direction:column; overflow:auto;
-}
-.card-back{transform:rotateY(180deg)}
-.card-kicker{
-  display:flex; justify-content:space-between; gap:10px; margin:0 0 10px;
-  color:var(--accent); font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:.8rem;
-}
-.card-face h3{font-size:1.7rem; line-height:1.25; margin:0 0 14px}
-.card-text{font-size:1.15rem; white-space:pre-wrap; margin:0}
-.card-why{margin:0 0 16px;white-space:pre-wrap;overflow-wrap:anywhere}
-.card-why strong{color:var(--accent)}
-.why-matters{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.why-matters strong{color:var(--accent)}
-.card-extra{margin:16px 0 0; white-space:pre-wrap}
-.flip-hint{margin-top:auto; padding-top:18px; color:var(--muted); font-size:.85rem}
-.today-actions{display:flex; gap:10px; max-width:640px; margin:16px auto 8px}
-.today-actions button{flex:1}
-.today-actions .primary{flex:1.4}
-@media (prefers-reduced-motion:reduce){
-  .flip-inner,#progress-bar{transition:none}
-}
+.onboarding .stack button,.onboarding .file-btn{width:100%}/* Today */
 
 /* Deck list */
 .deck-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px}
@@ -158,14 +123,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
 @media(min-width:1024px){
   main{padding-top:28px}
-  .flip-card{max-width:640px}
 }
 @media(max-width:599px){
   .brand p{display:none}
-  .card-face{padding:20px}
-  .card-face h3{font-size:1.45rem}
-  .card-text{font-size:1.05rem}
-  .today-actions button{padding:10px 8px}
 }
 
 /* ---------- Print ---------- */
@@ -196,11 +156,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   .print-card p{margin:0 0 2mm; white-space:pre-wrap}
   .print-card .foot{margin-top:auto; font-size:7pt; color:#888}
 }
-@media (forced-colors:active){
-  .flip-card,.panel,.deck-item{border:1px solid CanvasText}
+@media (forced-colors:active){.panel, .deck-item{border:1px solid CanvasText}
 }
 
-/* ---------- v2: inline editor + translation banner ---------- */
+/* ---------- translation banner ---------- */
 .translate-banner{
   max-width:880px; margin:14px auto 0; padding:12px 16px;
   background:var(--accent-bg); border:1px solid var(--accent); border-radius:14px;
@@ -209,30 +168,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 }
 .translate-banner p{margin:0; flex:1 1 260px}
 .translate-banner button{min-height:44px}
-.today-main{display:block}
-.today-main.editing{display:grid; gap:16px}
-.inline-editor{margin:0; display:flex; flex-direction:column; gap:12px; max-width:640px; width:100%; margin-inline:auto}
-.inline-editor[hidden]{display:none}
-.today-main.editing .flip-inner{min-height:min(38dvh,340px)}
-@media(min-width:900px){
-  .today-main.editing{grid-template-columns:1fr 1fr; align-items:start; max-width:880px; margin:0 auto}
-  .today-main.editing .flip-card{position:sticky; top:120px}
-  .today-main.editing .inline-editor{max-width:none}
-}
 #translate-dialog{width:min(520px,calc(100vw - 24px))}
-@media print{ .translate-banner,.inline-editor{display:none !important} }
+@media print{.translate-banner{display:none !important} }/* ---------- v2.1: click-to-edit, tooltips, guided tour ---------- */
 
-/* ---------- v2.1: click-to-edit, tooltips, guided tour ---------- */
-.today-actions{flex-wrap:wrap}
-.today-actions button{flex:1 1 18%}
-.editable-field{cursor:text; border-radius:6px; padding:0 4px; margin-inline:-4px;
-  text-decoration:underline dotted transparent; text-underline-offset:4px;
-  transition:background .15s ease, text-decoration-color .15s ease}
-.editable-field:hover,.editable-field:focus-visible{
-  background:var(--accent-bg); text-decoration-color:var(--accent)}
-.editable-field:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
-.editable-field:empty::after{content:attr(data-placeholder); color:var(--muted); font-style:italic}
-#card-category:empty::after,#card-rating:empty::after{content:"✎"; font-style:normal}
 .tooltip{
   position:fixed; z-index:80; width:max-content;
   max-width:min(400px,calc(100vw - 24px));
@@ -264,44 +202,15 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   box-shadow:0 0 0 6px var(--accent-bg), var(--shadow) !important;
   border-radius:12px;
 }
-@media (prefers-reduced-motion:reduce){
-  .editable-field{transition:none}
-}
 @media print{ .guide,.tooltip{display:none !important} }
-body.guide-open .app-header{z-index:71}
+body.guide-open .app-header{z-index:71}/* ---------- toast ---------- */
 
-/* ---------- v2.2: auto-advance on completion ---------- */
-.today-main{position:relative}
-.flip-card.just-rated .card-face{border-color:var(--accent)}
-.rating-feedback{
-  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-  pointer-events:none; z-index:5;
-}
-.rating-feedback[hidden]{display:none}
-.rating-feedback span{
-  width:84px; height:84px; border-radius:50%;
-  background:var(--accent); color:var(--on-accent);
-  display:flex; align-items:center; justify-content:center;
-  font-size:2.6rem; font-weight:800; box-shadow:var(--shadow);
-  animation:rating-pop .35s ease;
-}
-@keyframes rating-pop{
-  from{transform:scale(.6); opacity:0}
-  to{transform:scale(1); opacity:1}
-}
-.today-summary{max-width:640px; margin:16px auto}
-.today-summary[hidden]{display:none}
-.today-summary h3:focus{outline:none}
 #toast{display:flex; gap:14px; align-items:center; justify-content:center}
 #toast[hidden]{display:none}
 #toast-action{
   min-height:36px; padding:4px 14px; border-radius:99px;
   background:transparent; color:inherit; border:1px solid currentColor; font-weight:700;
 }
-@media (prefers-reduced-motion:reduce){
-  .rating-feedback span{animation:none}
-}
-@media print{ .rating-feedback,.today-summary{display:none !important} }
 
 /* ---------- v2.3: Roles view, sorted by rating ---------- */
 .roles-toolbar{display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:6px 0 14px}
@@ -404,26 +313,8 @@ body.guide-open .app-header{z-index:71}
 .role-formula{margin:.35rem 0}
 .game-rating-controls{display:inline-flex;gap:.35rem;align-items:center}
 
-
-/* ---------- v2.7: self-rating + viewport-fit, low/no page scroll ---------- */
+/* ---------- self-rating badge + viewport-fit, low/no page scroll ---------- */
 .self-badge{background:var(--surface-2);color:var(--text);border:1px solid var(--accent)}
-.today-self{max-width:640px;margin:8px auto;padding:14px}
-.self-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.self-head h3{margin:0}.self-head p{margin:2px 0 8px}.self-state{margin:0 0 8px}
-.self-rating-row{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
-.self-rating-btn{min-height:48px;padding:6px 0;font-weight:800}
-.self-rating-btn.selected{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.self-scale{display:flex;justify-content:space-between;margin:4px 0 8px}
-.self-journal-label textarea{min-height:58px}
-.self-actions{margin-top:10px}.self-actions .primary{flex:1}
-.today-journal-details{max-width:640px;margin:8px auto;padding:0 14px}
-.today-journal-details summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:700}
-.today-journal-details .journal{max-height:52dvh;overflow:auto}
-.summary-average{font-size:1.15rem;font-weight:800;color:var(--accent)}
-.summary-distribution{display:flex;align-items:end;gap:6px;margin:10px 0;overflow-x:auto}
-.summary-distribution .dist-item{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:30px}
-.summary-distribution .dist-bar{display:block;width:20px;background:var(--accent);border-radius:4px 4px 0 0}
-.roles-mode{margin:6px 0}.roles-mode button[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent);font-weight:800}
 
 /* App shell: the page itself does not scroll on ordinary phone/tablet/
    desktop viewports. Long content scrolls inside its own panel/list. */
@@ -439,41 +330,7 @@ body.guide-open .app-header{z-index:71}
   #view-onboarding{overflow:auto}
   #view-today{display:grid;grid-template-rows:auto minmax(0,1fr)}
   #view-today[hidden]{display:none}
-  .today-head{margin-bottom:6px;gap:4px}.today-head h2{font-size:1.15rem;margin:0}
-  #today-stage{display:grid;grid-template-rows:minmax(0,1fr) auto auto auto;gap:6px;min-height:0}
-  #today-stage[hidden]{display:none}
-  .today-main{min-height:0;display:flex}
-  .today-main.editing{display:flex}
-  .flip-card{width:min(640px,100%);height:100%;min-height:0}
-  .flip-inner{min-height:0;height:100%}
-  .card-face{padding:18px 20px}
-  .card-face h3{font-size:clamp(1.25rem,4dvh,1.7rem);margin-bottom:8px}
-  .card-text{font-size:clamp(1rem,2.6dvh,1.15rem)}
-  .flip-hint{padding-top:8px}
-  .today-actions{margin:0 auto;width:min(640px,100%)}
-  .today-actions button{min-height:44px}
-  .today-keys{display:none}
-  .today-self{width:min(640px,100%);margin:0 auto;padding:10px 14px}
-  .self-head p{display:none}
-  .self-rating-btn{min-height:44px}
-  .self-journal-label textarea{height:52px;min-height:44px}
-  .today-journal-details{width:min(640px,100%);margin:0 auto;position:relative}
-  .today-journal-details[open] #today-journal{
-    position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:30;
-    max-height:58dvh;overflow:auto;background:var(--surface);
-    border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:0 14px;
-  }
-  .today-summary{
-    position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));
-    transform:translateX(-50%);z-index:40;width:min(640px,calc(100vw - 24px));
-    max-height:72dvh;overflow:auto;box-shadow:var(--shadow);margin:0;
-  }
-  /* Inline editor becomes a drawer/sheet instead of pushing the card away. */
-  .inline-editor{
-    position:fixed;z-index:60;top:0;right:0;bottom:0;width:min(460px,100vw);
-    max-width:none;margin:0;border-radius:0;overflow:auto;box-shadow:var(--shadow);
-    padding-top:calc(16px + env(safe-area-inset-top));
-  }
+
   #view-rpg{display:grid;grid-template-rows:auto auto auto auto auto minmax(0,1fr) auto;min-height:0}
   #role-detail,#roles-list{grid-row:6}
   #roles-list-title{grid-row:5}
@@ -493,34 +350,16 @@ body.guide-open .app-header{z-index:71}
   #view-settings{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
   #view-settings>h2{grid-column:1/-1}
   #view-settings .panel{margin:0;max-height:calc(50dvh - 70px);overflow:auto}
-  #today-stage{grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);
-    grid-template-rows:minmax(0,1fr) auto auto;column-gap:14px}
-  .today-main{grid-row:1;grid-column:1}
-  .today-actions{grid-row:2;grid-column:1}
-  .today-self{grid-row:1/3;grid-column:2;align-self:start;max-height:100%;overflow:auto}
-  .self-head p{display:block}
-  .self-journal-label textarea{height:86px}
-  .today-journal-details{grid-row:3;grid-column:1/-1}
 }
 /* Short viewports / large text / zoom: allow page scroll rather than clip. */
 @media (max-height:619px){
   body{height:auto;overflow:auto}
   main{overflow:visible}
   .view{height:auto}
-  .flip-inner{min-height:380px}
-  .today-summary{position:static;transform:none;width:auto}
-  .inline-editor{position:static;width:auto;max-width:640px}
 }
 @media (max-width:420px){
   .tabs button{font-size:.88rem;padding-inline:2px}
-  .self-rating-row{gap:4px}.self-rating-btn{min-height:44px}
-  .today-actions button{padding-inline:4px}
 }
-@media (forced-colors:active){
-  .self-rating-btn.selected{background:Highlight;color:HighlightText}
-  .summary-distribution .dist-bar{background:Highlight}
-}
-@media print{.today-self,.today-journal-details,.today-summary,.roles-mode{display:none !important}}
 
 /* ---------- v2.8: Needs Attention (automatic sorting, no labels) ---------- */
 .attention-body{margin:0;max-width:620px}
@@ -564,22 +403,6 @@ body.guide-open .app-header{z-index:71}
   .attention-filters button{flex:1}
 }
 @media (forced-colors:active){.attention-item{border:1px solid CanvasText}}
-
-/* ---------- v2.9: open-ended session (no fixed daily set) ---------- */
-.session-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
-.session-controls label{flex:1 1 150px;font-size:.82rem;gap:3px}
-.session-controls select{min-height:44px;padding:7px 10px}
-.session-controls button{min-height:44px;padding:7px 14px}
-@media (min-height:620px){
-  .today-head{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,1.6fr);align-items:end}
-  .session-controls label{flex-basis:130px}
-}
-@media (max-width:560px){
-  .session-controls label{flex-basis:calc(50% - 4px)}
-  .session-controls button{flex:1 1 100%}
-}
-@media print{.session-controls{display:none !important}}
-
 /* ---------- v2.9.1: self-rate a Game from its Attention row ---------- */
 .attention-self-rate{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .attention-rate-btn{min-width:44px;min-height:44px;padding:4px 0;border-radius:10px;font-weight:700}
@@ -595,113 +418,25 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .link-option input:disabled + span{opacity:.5}
 @media (forced-colors:active){.badge.over-limit{border:1px solid CanvasText}}
 
-/* ---------- v3.1: left/right layout, one-line mobile bars ----------
-   Desktop/tablet: card on the left; self-rating, actions and journal
-   stacked in a right-hand column. Mobile: card fills the space, then
-   one-line action bar, one-line 0-9 rating row, collapsible journal.
-   Nothing primary is buried in a tall bottom stack. */
-.self-journal-details summary{
-  min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;
-}
-.self-journal-details .self-journal-label{margin-top:2px}
-.today-actions{flex-wrap:nowrap}
-.today-actions button{
-  flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}
-.self-actions{flex-wrap:nowrap}
-.self-actions button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---------- v3.1: left/right layout, one-line mobile bars ---------- */
 
-@media (min-height:620px){
-  /* Mobile / narrow: compact one-line bars under a flexible card. */
-  .today-head{gap:4px}
-  .today-head h2{font-size:1.05rem}
-  #today-progress{font-size:.85rem;margin:0}
-  .session-controls{flex-wrap:nowrap;gap:6px}
-  .session-controls label{flex:1 1 0;min-width:0}
-  .session-controls label>span{
-    position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);
-  }
-  .session-controls select{min-height:44px;padding:6px 8px}
-  .session-controls button{flex:0 0 auto;min-height:44px;padding:6px 12px;white-space:nowrap}
-  #today-stage{grid-template-rows:minmax(0,1fr) auto auto auto;gap:6px}
-  .today-actions{width:100%;margin:0}
-  .today-actions button{min-height:48px;padding:6px 2px;font-size:.86rem}
-  .today-self{width:100%;margin:0;padding:8px 12px 10px}
-  .self-head{align-items:center}
-  .self-head h3{font-size:1rem}
-  .self-state{display:none}
-  .self-scale{display:none}
-  .self-rating-row{gap:4px;margin-top:6px}
-  .self-rating-btn{min-height:48px;padding:4px 0}
-  .self-journal-details summary{min-height:44px}
-  .self-journal-label textarea{height:52px;min-height:44px}
-  .self-actions{margin-top:6px}
-  .self-actions button{min-height:48px}
-  .today-journal-details{width:100%;margin:0}
-  .today-journal-details summary{min-height:44px}
+@media (min-height:620px){/* Mobile / narrow: compact one-line bars under a flexible card. */
+
 }
 @media (min-height:620px) and (min-width:700px){
   /* Tablet/desktop: left card, right controls column. */
   main,.brand,.tabs{max-width:1040px}
-  .today-head{grid-template-columns:minmax(170px,.8fr) minmax(0,1.4fr)}
-  .session-controls label>span{
-    position:static;width:auto;height:auto;overflow:visible;clip:auto;
-  }
-  #today-stage{
-    grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);
-    grid-template-rows:auto auto minmax(0,1fr);
-    grid-template-areas:"card self" "card actions" "card journal";
-    column-gap:14px;align-items:start;
-  }
-  .today-main{grid-area:card;height:100%}
-  .today-self{grid-area:self;width:100%;max-height:none;overflow:visible}
-  .today-actions{grid-area:actions;width:100%}
-  .today-actions button{font-size:.82rem}
-  .today-journal-details{
-    grid-area:journal;width:100%;align-self:start;max-height:100%;overflow:auto;
-  }
-  .today-journal-details[open] #today-journal{
-    position:static;max-height:36dvh;overflow:auto;
-    border:0;box-shadow:none;padding:0;
-  }
-  .self-head p{display:block}
-  .self-scale{display:flex}
-  .self-journal-label textarea{height:76px}
 }
-@media (min-height:620px) and (min-width:900px){
-  #today-stage{grid-template-columns:minmax(0,1.25fr) minmax(340px,.75fr)}
+@media (max-height:619px){/* Short viewport fallback: page may scroll, bars stay one line. */
+
 }
-@media (max-height:619px){
-  /* Short viewport fallback: page may scroll, bars stay one line. */
-  .today-actions button{min-height:48px;padding:6px 2px;font-size:.86rem}
-  .today-keys{display:none}
-  .session-controls{flex-wrap:nowrap}
-  .session-controls label{flex:1 1 0;min-width:0}
-  .session-controls button{flex:0 0 auto;white-space:nowrap}
-}
-@media (max-width:420px){
-  .today-actions button{font-size:.78rem}
-  .self-rating-btn{padding:4px 0}
-  .session-controls button{padding:6px 8px}
-}
-@media print{.self-journal-details{display:none !important}}
 
 /* v3.1: same one-line treatment for other bottom/action panels */
 .attention-self-rate{display:grid;grid-template-columns:auto repeat(10,minmax(0,1fr));gap:4px;align-items:center}
 .attention-self-rate>span{white-space:nowrap}
 .attention-rate-btn{min-width:0;min-height:44px}
-.today-summary .row{flex-wrap:nowrap}
-.today-summary .row button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
-@media (max-width:560px){
-  .today-summary .row{flex-wrap:wrap}
-  .today-summary .row button{flex:1 1 45%}
-}
 
 /* v3.1 fix: mobile head is one column — date line, then controls line */
-@media (min-height:620px) and (max-width:699px){
-  .today-head{grid-template-columns:1fr}
-  .today-head>div:first-child{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-}
 
 /* ---------- v3.2: Roles full-width left/right, no phantom column ----------
    The old Roles grid assigned detail/list to explicit rows while the
@@ -721,9 +456,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .roles-left{background:var(--surface);border:1px solid var(--border);
   border-radius:var(--radius);padding:12px;min-width:0}
 .roles-right{min-width:0}
-.roles-left .roles-mode{margin:0 0 8px}
-.roles-left .roles-mode button{flex:1 1 0;min-width:0;min-height:44px;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .roles-left .hierarchy-tools{margin:0 0 10px;flex-wrap:nowrap}
 .roles-left .hierarchy-tools button{flex:1 1 0;min-height:44px}
 .roles-left .role-chips{flex-direction:column;flex-wrap:nowrap;margin:0;gap:8px}
@@ -841,7 +573,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
   .type-card-list{grid-template-columns:1fr 1fr;align-content:start}
 }
 
-
 /* v3.12: link pickers show every option — no hidden inner scroll.
    The old .link-list capped at 240px, so only 5 of 8 Roles were
    visible and the rest hid in an unmarked inner scroll area. Now the
@@ -872,19 +603,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
      the list is never cut off inside its own box. */
   .link-option{min-height:44px}
   #card-dialog{width:calc(100vw - 16px);padding:16px}
-}
-/* Visible scrollbars on the surfaces that now carry the scrolling. */
-#card-dialog,.inline-editor{
+}/* Visible scrollbars on the surfaces that now carry the scrolling. */
+#card-dialog{
   scrollbar-gutter:stable;scrollbar-width:thin;
   scrollbar-color:var(--muted) transparent;
-}
-#card-dialog::-webkit-scrollbar,.inline-editor::-webkit-scrollbar{width:10px}
-#card-dialog::-webkit-scrollbar-thumb,.inline-editor::-webkit-scrollbar-thumb{
+}#card-dialog::-webkit-scrollbar{width:10px}#card-dialog::-webkit-scrollbar-thumb{
   background:var(--muted);border-radius:99px;border:2px solid var(--surface);
-}
-#card-dialog::-webkit-scrollbar-track,.inline-editor::-webkit-scrollbar-track{background:transparent}
-/* Save/Cancel stay reachable while the full option list scrolls by. */
-#card-dialog .editor-actions,.inline-editor .editor-actions{
+}#card-dialog::-webkit-scrollbar-track{background:transparent}/* Save/Cancel stay reachable while the full option list scrolls by. */
+#card-dialog .editor-actions{
   position:sticky;bottom:0;z-index:2;background:var(--surface);
   padding:12px 0 4px;border-top:1px solid var(--border);
 }
@@ -959,18 +685,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .picker-option-main{display:flex;flex-direction:column;gap:2px;min-width:0}
 .picker-option:disabled{opacity:.55;cursor:not-allowed}
 .picker-open{margin:4px 0 10px}
-@media print{#picker-dialog{display:none !important}}
-
-/* v3.17/3.18: autosave status bars — sticky, dirty state, saved confirmation. */
-.detail-save-bar,.inline-save-bar{
+@media print{#picker-dialog{display:none !important}}/* v3.17/3.18: autosave status bars — sticky, dirty state, saved confirmation. */
+.detail-save-bar{
   position:sticky;bottom:0;z-index:3;display:flex;align-items:center;
   justify-content:space-between;gap:10px;flex-wrap:wrap;
   background:var(--surface);border-top:1px solid var(--border);
   padding:10px 0 4px;margin-top:10px}
 .detail-save-bar.is-dirty{border-top-color:var(--accent)}
-.save-state{font-weight:700;color:var(--muted)}
-.is-dirty .save-state,.inline-save-bar .save-state{color:var(--accent)}
-.detail-save-bar button,.inline-save-bar button{min-height:44px}
+.save-state{font-weight:700;color:var(--muted)}.is-dirty .save-state{color:var(--accent)}.detail-save-bar button{min-height:44px}
 @media print{.detail-save-bar{display:none !important}}
 
 /* v3.20: Purpose tab uses the same left/right layout as Role.
@@ -1039,7 +761,6 @@ input.is-default-value,textarea.is-default-value{
 input.is-default-value::placeholder,textarea.is-default-value::placeholder{
   color:var(--default-text); opacity:.85; font-style:italic;
 }
-.editable-field.is-default-value:empty::after{color:var(--default-text)}
 .default-badge{
   display:inline-block; vertical-align:middle; margin-left:6px;
   padding:1px 8px; border-radius:999px; font-size:.72rem; font-weight:700;
@@ -1114,8 +835,7 @@ body{
   :root:not([data-theme="light"]) body{
     background:radial-gradient(circle at 12% -10%,rgba(54,78,70,.32),transparent 34%),var(--bg);
   }
-}
-h2,h3,.brand h1,.card-face h3{font-family:var(--font-serif);font-weight:600;letter-spacing:-.02em}
+}h2, h3, .brand h1{font-family:var(--font-serif);font-weight:600;letter-spacing:-.02em}
 .brand p{font-size:.68rem;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
 .app-header{
   background:rgba(244,241,234,.88);border-bottom:1px solid rgba(211,211,203,.78);
@@ -1152,19 +872,11 @@ button.primary:hover{background:var(--on-accent);border-color:var(--on-accent)}
 }
 select,input,textarea{border-radius:12px;background:var(--surface)}
 select:focus,input:focus,textarea:focus{border-color:var(--accent)}
-.card-face{border-radius:22px;box-shadow:var(--shadow)}
-.card-kicker{color:var(--accent)}
-.badge{background:var(--accent-bg);color:var(--on-accent)}
-.self-rating-btn.selected,.nau-rate.selected{
+.badge{background:var(--accent-bg);color:var(--on-accent)}.nau-rate.selected{
   background:var(--accent);border-color:var(--accent);color:#fff;
+}:root[data-theme="dark"] .nau-rate.selected{color:#0c2420}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .nau-rate.selected{color:#0c2420}
 }
-:root[data-theme="dark"] .self-rating-btn.selected,
-:root[data-theme="dark"] .nau-rate.selected{color:#0c2420}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) .self-rating-btn.selected,
-  :root:not([data-theme="light"]) .nau-rate.selected{color:#0c2420}
-}
-.rating-feedback span{background:var(--accent);color:#fff}
 .picker-group{
   margin:10px 0 0;font-family:var(--font-sans);font-size:.72rem;font-weight:800;
   letter-spacing:.11em;text-transform:uppercase;color:var(--accent);
@@ -1174,7 +886,7 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
   main,.brand,.tabs{max-width:1240px}
 }
 
-/* Today: original Nautilus in an iframe, evening strip + card session below */
+/* Today: original Nautilus in an iframe + evening rating strip */
 #nautilus-today{margin:8px 0 14px}
 #nautilus-frame{
   display:block;width:100%;height:calc(100dvh - 230px);min-height:640px;
@@ -1187,32 +899,22 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .nau-evening-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--border)}
 .nau-rate-row{display:inline-flex;gap:3px;flex-wrap:wrap}
 .nau-rate{min-height:38px;min-width:34px;padding:4px 6px;border-radius:9px}
-#today-card-session{padding:10px 18px}
-#today-card-session>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 @media (min-height:620px){
-  /* Today scrolls inside its own view (page stays no-scroll): Nautilus
-     first, then evening strip, then the collapsed card session. */
+  /* Today scrolls inside its own view (page stays no-scroll):
+     Nautilus first, then the evening rating strip. */
   #view-today{display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;padding-right:2px}
-  #view-today[hidden]{display:none}
-  .today-head,#nautilus-today,#today-card-session,#today-empty{flex:none}
-  #today-card-session[open] #today-stage{min-height:min(74dvh,780px)}
+  #view-today[hidden]{display:none}#nautilus-today{flex:none}
 }
-@media print{#nautilus-today{display:none !important}}
+@media print{#nautilus-today,#nautilus-evening{display:none !important}}
 
 /* ---------- v3.26: UI consolidation ----------
-   One header line (no tagline/footer), Nautilus-first Today with a
-   collapsed card session, locked Games/needs-attention queue, and
+   One header line (no tagline/footer), Nautilus-first Today and
    collapsed Settings sections. Spacing tightened/unified; every
    <details> summary shares one treatment. */
 .app-header{padding-top:calc(8px + env(safe-area-inset-top))}
 .tabs{margin-top:6px}
 main{padding:14px 16px 24px}
-.panel{padding:16px;margin:12px 0}
-details.panel>summary,
-#today-card-session>summary,
-.today-journal-details>summary,
-.card-detail-links>summary,
-.self-journal-details>summary{
+details.panel>summary,.card-detail-links>summary{
   min-height:44px;display:flex;align-items:center;gap:8px;
   cursor:pointer;font-weight:700;list-style-position:outside;
 }
@@ -1220,15 +922,11 @@ details.settings-section{padding:6px 16px}
 details.settings-section[open]{padding-bottom:16px}
 details.settings-section>summary h3{margin:0;font-size:1.05rem}
 details.settings-section.stack{gap:12px}
-#today-card-session{padding:6px 16px}
-#today-card-session[open]{padding-bottom:16px}
-.today-actions{max-width:640px}
 .roles-head{grid-template-columns:minmax(150px,1fr) auto}
 @media (max-width:699px){
   .roles-head{grid-template-areas:"title add"}
   main{padding:10px 12px 20px}
-  .panel{padding:14px}
-  details.settings-section,#today-card-session{padding-inline:14px}
+  .panel{padding:14px}details.settings-section{padding-inline:14px}
 }
 .hierarchy-row{display:flex;align-items:center;gap:10px}
 .hierarchy-row .hierarchy-main{flex:1 1 auto;min-width:0;width:auto}
@@ -1264,31 +962,11 @@ details.settings-section.stack{gap:12px}
     "Thonburi","Leelawadee UI","Noto Sans Thai",sans-serif;
   --font-serif:var(--font-sans);
 }
-:root[lang="th"] body{line-height:1.7}
-:root[lang="zh-TW"] h2,:root[lang="zh-TW"] h3,:root[lang="zh-TW"] .brand h1,
-:root[lang="zh-TW"] .card-face h3,
-:root[lang="ja"] h2,:root[lang="ja"] h3,:root[lang="ja"] .brand h1,
-:root[lang="ja"] .card-face h3,
-:root[lang="ko"] h2,:root[lang="ko"] h3,:root[lang="ko"] .brand h1,
-:root[lang="ko"] .card-face h3,
-:root[lang="th"] h2,:root[lang="th"] h3,:root[lang="th"] .brand h1,
-:root[lang="th"] .card-face h3{letter-spacing:0}
-:root[lang="th"] h2,:root[lang="th"] h3,:root[lang="th"] .brand h1,
-:root[lang="th"] .card-face h3{font-weight:700;line-height:1.35}
-/* Uppercase micro-labels only make sense for Latin scripts. */
-:root:not([lang="en"]) .card-kicker,
-:root:not([lang="en"]) .picker-group,
-:root:not([lang="en"]) .brand p{text-transform:none;letter-spacing:.02em}
+:root[lang="th"] body{line-height:1.7}:root[lang="zh-TW"] h2, :root[lang="zh-TW"] h3, :root[lang="zh-TW"] .brand h1, :root[lang="ja"] h2, :root[lang="ja"] h3, :root[lang="ja"] .brand h1, :root[lang="ko"] h2, :root[lang="ko"] h3, :root[lang="ko"] .brand h1, :root[lang="th"] h2, :root[lang="th"] h3, :root[lang="th"] .brand h1{letter-spacing:0}:root[lang="th"] h2, :root[lang="th"] h3, :root[lang="th"] .brand h1{font-weight:700;line-height:1.35}/* Uppercase micro-labels only make sense for Latin scripts. */
+:root:not([lang="en"]) .picker-group, :root:not([lang="en"]) .brand p{text-transform:none;letter-spacing:.02em}
 /* Nothing primary truncates: tabs and action bars wrap. */
 .tabs button{min-width:0;overflow-wrap:anywhere;line-height:1.3}
-button,.file-btn{min-width:0;overflow-wrap:anywhere}
-.today-actions,.self-actions{flex-wrap:wrap}
-.today-actions button,.self-actions button{
-  white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
-.today-summary .row{flex-wrap:wrap}
-.today-summary .row button{
-  white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
-.roles-left .roles-mode button,.rpg-mode button{
+button,.file-btn{min-width:0;overflow-wrap:anywhere}.rpg-mode button{
   white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
 .rpg-add-actions{flex-wrap:wrap;justify-content:flex-end}
 .rpg-add-actions button{white-space:normal;line-height:1.3}
@@ -1314,10 +992,77 @@ label>span{overflow-wrap:anywhere}
 #toast{overflow-wrap:anywhere}
 @media (max-width:420px){
   .tabs button{font-size:.82rem}
-  .today-actions button,.self-actions button{font-size:.82rem}
   .nau-rate{min-width:30px;padding-inline:3px}
   .picker-option{align-items:flex-start}
 }
 @media (prefers-reduced-motion:reduce){
   .tabs button,button,.file-btn{transition:none}
 }
+
+/* ---------- v3.29: accessibility + hover/focus help ----------
+   Larger base/minimum type (incl. high-resolution displays), stronger
+   contrast, 44px touch targets, visible focus, hover/focus highlight
+   with subtle surrounding dim, 200% zoom reflow, reduced motion. */
+:root{--muted:#44554e;--accent:#0a5f59;--border:#c7c0ae}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--muted:#b9c7c0;--border:#3d4f47}}
+:root[data-theme="dark"]{--muted:#b9c7c0;--border:#3d4f47}
+html{font-size:17px}
+@media (min-width:1600px){html{font-size:18px}}
+@media (min-width:2200px){html{font-size:20px}}
+body{font-size:1rem;line-height:1.6}
+.small,.brand p,.deck-item .meta,.journal-when,.journal-latest,.attention-breakdown,
+.default-legend,.roles-head label{font-size:.94rem}
+.badge,.default-badge,.picker-group,.journal-badge{font-size:.82rem}
+.tabs button{font-size:.96rem;min-height:48px}
+.tooltip{font-size:1rem;line-height:1.55}
+button,.file-btn,select,input,textarea,summary,.link-option,.role-chip,
+.role-chip.small,.breadcrumb button,.attention-rate-btn,.nau-rate,#toast-action{
+  min-height:44px}
+.nau-rate{min-width:44px}
+input,textarea,select{font-size:1rem}
+label.check{min-height:44px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;
+  box-shadow:0 0 0 6px var(--accent-bg)}
+/* Hover / keyboard-focus / touch help highlight (JS adds .tip-active
+   while the Why/Use/Example tooltip is showing). */
+[data-tip]{transition:box-shadow 150ms ease,border-color 150ms ease,opacity 150ms ease}
+[data-tip].tip-active,button.tip-active,.role-chip.tip-active,.picker-option.tip-active{
+  outline:3px solid var(--accent);outline-offset:2px;
+  box-shadow:0 0 0 6px var(--accent-bg),var(--shadow);position:relative;z-index:2}
+body.has-tip-active .role-chip:not(.tip-active),
+body.has-tip-active .picker-option:not(.tip-active),
+body.has-tip-active .deck-item:not(.tip-active){opacity:.78}
+@media (hover:hover){
+  button:hover,.file-btn:hover,.role-chip:hover,.picker-option:hover,summary:hover{
+    border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+}
+/* 200% zoom / narrow effective viewport: page scrolls, nothing clips. */
+@media (max-width:760px){
+  body{height:auto;overflow:auto}
+  main{overflow:visible}
+  .view{height:auto}
+  .tabs{flex-wrap:wrap;overflow:visible}
+  .tabs button{flex:1 1 30%}
+  #nautilus-frame{height:72dvh;min-height:520px}
+  .roles-layout,.purpose-layout,.game-layout{grid-template-columns:minmax(0,1fr)}
+  .roles-left,.roles-right,.purpose-left,.purpose-right,.game-left,.game-right{
+    max-height:none;overflow:visible}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto !important;
+    transition-duration:.01ms !important;animation-duration:.01ms !important;
+    animation-iteration-count:1 !important}
+  button:active,.file-btn:active{transform:none}
+}
+@media (forced-colors:active){
+  :focus-visible,[data-tip].tip-active{outline:3px solid Highlight;box-shadow:none}
+  body.has-tip-active .role-chip:not(.tip-active),
+  body.has-tip-active .picker-option:not(.tip-active){opacity:1}
+}
+
+.card-todo-form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;margin:.75rem 0}
+.card-todo-form label{flex:1 1 220px;display:grid;gap:.25rem}
+.card-todo-form input{min-height:44px;width:100%}
+.card-todo-form button{min-height:44px}
+.card-todo-status{flex-basis:100%}
+@media print{.card-todo-form{display:none}}

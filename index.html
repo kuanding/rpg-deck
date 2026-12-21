@@ -23,11 +23,11 @@
     </div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Main">
-    <button role="tab" data-view="today" data-tip="tip.today" aria-selected="true" data-i18n="nav.today">Today</button>
-    <button role="tab" data-view="role" data-tip="tip.role" aria-selected="false" data-i18n="nav.role">Role</button>
-    <button role="tab" data-view="purpose" data-tip="tip.purpose" aria-selected="false" data-i18n="nav.purpose">Purpose</button>
-    <button role="tab" data-view="game" data-tip="tip.game" aria-selected="false" data-i18n="nav.game">Game</button>
-    <button role="tab" data-view="settings" data-tip="tip.settings" aria-selected="false" data-i18n="nav.settings">Settings</button>
+    <button role="tab" id="tab-today" aria-controls="view-today" data-view="today" data-tip="tip.today" aria-selected="true" data-i18n="nav.today">Today</button>
+    <button role="tab" id="tab-role" aria-controls="view-role" data-view="role" data-tip="tip.role" aria-selected="false" data-i18n="nav.role">Role</button>
+    <button role="tab" id="tab-purpose" aria-controls="view-purpose" data-view="purpose" data-tip="tip.purpose" aria-selected="false" data-i18n="nav.purpose">Purpose</button>
+    <button role="tab" id="tab-game" aria-controls="view-game" data-view="game" data-tip="tip.game" aria-selected="false" data-i18n="nav.game">Game</button>
+    <button role="tab" id="tab-settings" aria-controls="view-settings" data-view="settings" data-tip="tip.settings" aria-selected="false" data-i18n="nav.settings">Settings</button>
   </nav>
 </header>
 
@@ -35,10 +35,10 @@
   <section id="view-onboarding" class="view" hidden>
     <div class="panel onboarding">
       <h2 data-i18n="onboarding.title">Your deck, your device</h2>
-      <p data-i18n="onboarding.body">Flip a small deck each morning: who you want to be, why it matters, and the games you are playing. Everything you write is stored only in this browser — no account, no server, no tracking.</p>
+      <p data-i18n="onboarding.body">Plan today in Nautilus, link todos to the Games and Purposes they serve, and rate your Games in the evening: who you want to be, why it matters, and the games you are playing. Everything you write is stored only in this browser — no account, no server, no tracking.</p>
       <div class="stack">
-        <button id="btn-start-template" class="primary" data-i18n="onboarding.template">Start with the example deck</button>
-        <button id="btn-start-blank" data-i18n="onboarding.blank">Start blank</button>
+        <button id="btn-start-template" class="primary" data-tip="tip.onboardingTemplate" data-i18n="onboarding.template">Start with the example deck</button>
+        <button id="btn-start-blank" data-tip="tip.onboardingBlank" data-i18n="onboarding.blank">Start blank</button>
         <label class="file-btn" data-tip="tip.fieldImportFile">
           <span data-i18n="onboarding.import">Import a backup (JSON)</span>
           <input type="file" id="import-file-onboarding" accept="application/json,.json" hidden>
@@ -48,102 +48,14 @@
     </div>
   </section>
 
-  <section id="view-today" class="view">
-    <div id="today-empty" class="panel" hidden>
-      <p data-i18n="today.empty">No cards yet. Add cards in the RPG tab, then go through as many as you like.</p>
-    </div>
+  <section id="view-today" class="view" role="tabpanel" aria-labelledby="tab-today">
     <section id="nautilus-today" aria-label="Nautilus">
       <iframe id="nautilus-frame" title="Nautilus day planner" loading="eager"></iframe>
       <div id="nautilus-evening"></div>
     </section>
-    <details id="today-card-session" class="panel">
-      <summary data-i18n="nau.cardSession">Card session</summary>
-    <div id="today-stage">
-     <div class="today-main" id="today-main">
-      <article id="flip-card" class="flip-card" tabindex="0">
-        <div class="flip-inner">
-          <div class="card-face card-front">
-            <p class="card-kicker"><span id="card-category" class="editable-field" data-edit-field="category" data-tip="tip.fieldCategory" tabindex="0" role="button"></span><span id="card-structure" class="rating" hidden></span></p>
-            <h3 id="card-title" class="editable-field" data-edit-field="title" data-tip="tip.fieldTitle" tabindex="0" role="button"></h3>
-            <p id="card-why-wrap" class="card-why" hidden><strong data-i18n="card.whyMatters">Why this matters / difference I want to make</strong><br><span id="card-why-text" class="editable-field" data-edit-field="whyMatters" data-tip="tip.fieldWhy" tabindex="0" role="button"></span></p>
-            <p id="card-front-text" class="card-text editable-field" data-edit-field="front" data-tip="tip.fieldFront" tabindex="0" role="button"></p>
-            <p class="flip-hint" data-i18n="today.flipHint">Tap the card to flip</p>
-          </div>
-          <div class="card-face card-back">
-            <p class="card-kicker" data-i18n="card.back">Back</p>
-            <p id="card-back-text" class="card-text editable-field" data-edit-field="back" data-tip="tip.fieldBack" tabindex="0" role="button"></p>
-            <p id="card-obstacle-wrap" class="card-extra"><strong data-i18n="card.obstacle">Obstacle</strong><br><span id="card-obstacle" class="editable-field" data-edit-field="obstacle" data-tip="tip.fieldObstacle" tabindex="0" role="button"></span></p>
-            <p id="card-ifthen-wrap" class="card-extra"><strong data-i18n="card.ifThen">If–then</strong><br><span id="card-ifthen" class="editable-field" data-edit-field="ifThen" data-tip="tip.fieldIfThen" tabindex="0" role="button"></span></p>
-          </div>
-        </div>
-      </article>
-      <p id="card-default-legend" class="default-legend" data-tip="tip.defaultValue" hidden></p>
-      <div id="rating-feedback" class="rating-feedback" aria-hidden="true" hidden><span>★</span></div>
-      <form id="inline-editor" class="panel inline-editor" hidden>
-        <div class="row between wrap">
-          <h3 data-i18n="today.editing">Editing this card</h3>
-          <span id="inline-save-state" class="muted small" aria-live="polite"></span>
-        </div>
-        <p id="inline-lang-note" class="muted small"></p>
-        <p id="ie-default-legend" class="default-legend" data-tip="tip.defaultValue" hidden></p>
-        <label data-tip="tip.fieldTitle"><span data-i18n="card.title">Title</span><span class="default-badge" data-default-badge-editor="ie:title" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><input id="ie-title" maxlength="120"></label>
-        <div class="form-grid two">
-          <label data-tip="tip.fieldCategory"><span data-i18n="card.category">Category</span><input id="ie-category" maxlength="40"></label>
-          <label class="check" data-tip="tip.fieldArchive"><input type="checkbox" id="ie-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
-        </div>
-        <label id="ie-why-wrap" hidden data-tip="tip.fieldWhy"><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><span class="default-badge" data-default-badge-editor="ie:whyMatters" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><textarea id="ie-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
-        <label data-tip="tip.fieldFront"><span data-i18n="card.front">Front — the prompt you read first</span><span class="default-badge" data-default-badge-editor="ie:front" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><textarea id="ie-front" rows="3" maxlength="600"></textarea></label>
-        <label data-tip="tip.fieldBack"><span data-i18n="card.backText">Back — evidence, next step, reminder</span><span class="default-badge" data-default-badge-editor="ie:back" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><textarea id="ie-back" rows="3" maxlength="600"></textarea></label>
-        <div class="form-grid two">
-          <label data-tip="tip.fieldObstacle"><span data-i18n="card.obstacle">Obstacle</span><span class="default-badge" data-default-badge-editor="ie:obstacle" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><input id="ie-obstacle" maxlength="200"></label>
-          <label data-tip="tip.fieldIfThen"><span data-i18n="card.ifThen">If–then plan</span><span class="default-badge" data-default-badge-editor="ie:ifThen" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><input id="ie-ifthen" maxlength="200"></label>
-        </div>
-        <fieldset id="ie-links-wrap" class="link-editor" data-tip="tip.fieldLinks" hidden>
-          <legend id="ie-links-legend"></legend>
-          <p class="muted small" data-i18n="hierarchy.linkHint"></p>
-          <p id="ie-links-note" class="muted small" aria-live="polite"></p>
-          <div id="ie-links" class="link-list"></div>
-        </fieldset>
-        <fieldset id="ie-game-links-wrap" class="link-editor" data-tip="tip.fieldLinks" hidden>
-          <legend id="ie-game-links-legend"></legend>
-          <p class="muted small" data-i18n="hierarchy.linkHint"></p>
-          <p id="ie-game-links-note" class="muted small" aria-live="polite"></p>
-          <div id="ie-game-links" class="link-list"></div>
-        </fieldset>
-        <div class="row between wrap editor-actions inline-save-bar">
-          <span id="inline-save-state-bar" class="save-state" aria-live="polite"></span>
-          <div class="row wrap">
-            <button type="button" id="btn-inline-cancel" data-tip="tip.fieldRevert" data-i18n="edit.revert">Cancel changes</button>
-            <button type="submit" data-i18n="today.editDone">Done editing</button>
-          </div>
-        </div>
-      </form>
-     </div>
-      <div class="today-actions">
-        <button id="btn-prev" data-tip="tip.prev" data-i18n="today.prev">← Prev</button>
-        <button id="btn-next" data-tip="tip.next" data-i18n="today.next">Next →</button>
-      </div>
-      <section id="today-self" class="panel today-self" aria-labelledby="today-self-title"></section>
-      <details id="today-journal-details" class="panel today-journal-details">
-        <summary data-i18n="journal.title">Journal</summary>
-        <div id="today-journal"></div>
-      </details>
-    </div>
-    <div id="today-summary" class="panel today-summary" hidden>
-        <h3 id="today-summary-title" tabindex="-1" data-i18n="today.summaryTitle">Today’s self-ratings</h3>
-        <p id="today-summary-body" class="muted"></p>
-        <p id="today-summary-next" class="summary-average" hidden></p>
-        <p id="today-summary-average" class="summary-average"></p>
-        <div class="row wrap">
-          <button id="btn-review-cooling" class="primary" data-i18n="session.reviewCooling" hidden>Review cooling cards</button>
-          <button id="btn-continue-session" class="primary" data-i18n="session.resume">Resume session</button>
-          <button id="btn-end-session-summary" data-i18n="session.end">End session</button>
-        </div>
-    </div>
-    </details>
   </section>
 
-  <section id="view-role" class="view" hidden>
+  <section id="view-role" class="view" role="tabpanel" aria-labelledby="tab-role" hidden>
     <div class="roles-head">
       <div class="roles-titleblock">
         <h2 data-i18n="rpg.roleCards">Role cards</h2>
@@ -164,7 +76,7 @@
     </div>
   </section>
 
-  <section id="view-purpose" class="view" hidden>
+  <section id="view-purpose" class="view" role="tabpanel" aria-labelledby="tab-purpose" hidden>
     <div class="roles-head purpose-head">
       <div class="roles-titleblock">
         <h2 data-i18n="rpg.purposeCards">Purpose cards</h2>
@@ -182,7 +94,7 @@
     </div>
   </section>
 
-  <section id="view-game" class="view" hidden>
+  <section id="view-game" class="view" role="tabpanel" aria-labelledby="tab-game" hidden>
     <div class="roles-head game-head">
       <div class="roles-titleblock">
         <h2 data-i18n="rpg.gameCards">Game cards</h2>
@@ -203,7 +115,7 @@
 
 
 
-  <section id="view-settings" class="view" hidden>
+  <section id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings" hidden>
     <h2 data-i18n="settings.title">Settings</h2>
     <div class="panel form-grid">
       <label data-tip="tip.fieldTheme"><span data-i18n="settings.theme">Theme</span>
@@ -223,11 +135,9 @@
           <option value="th">ไทย</option>
         </select>
       </label>
-      <label class="check" data-tip="tip.fieldAutoAdvance"><input type="checkbox" id="setting-auto-advance" checked>
-        <span data-i18n="settings.autoAdvance">Automatically advance after tapping a rating</span></label>
     </div>
     <details class="panel settings-section" id="settings-print">
-    <summary><h3 data-i18n="print.title">Print your deck on A4</h3></summary>
+    <summary data-tip="tip.printButton"><h3 data-i18n="print.title">Print your deck on A4</h3></summary>
     <div class="form-grid">
       <label data-tip="tip.fieldPrintLayout"><span data-i18n="print.layout">Layout</span>
         <select id="print-layout">
@@ -239,7 +149,7 @@
       <label data-tip="tip.fieldPrintScope"><span data-i18n="print.scope">Cards</span>
         <select id="print-scope">
           <option value="all" data-i18n="print.all">All live cards</option>
-          <option value="game" data-i18n="session.scopeGames">Games only</option>
+          <option value="game" data-i18n="print.gamesOnly">Games only</option>
         </select>
       </label>
       <label data-tip="tip.fieldPrintSides"><span data-i18n="print.sides">Sides</span>
@@ -253,12 +163,12 @@
     </div>
     </details>
     <details class="panel settings-section stack" id="settings-archived">
-      <summary><h3 data-i18n="settings.archivedTitle">Archived cards</h3></summary>
+      <summary data-tip="tip.fieldArchive"><h3 data-i18n="settings.archivedTitle">Archived cards</h3></summary>
       <div id="archived-cards"></div>
       <div id="archived-detail"></div>
     </details>
     <details class="panel settings-section stack" id="settings-data">
-      <summary><h3 data-i18n="settings.data">Your data</h3></summary>
+      <summary data-tip="tip.fieldExport"><h3 data-i18n="settings.data">Your data</h3></summary>
       <div class="row wrap">
         <button id="btn-export" class="primary" data-tip="tip.fieldExport" data-i18n="settings.export">Export backup (JSON)</button>
         <label class="file-btn" data-tip="tip.fieldImportFile">
@@ -277,12 +187,12 @@
       <p id="storage-info" class="muted small"></p>
     </details>
     <details class="panel settings-section stack" id="settings-help">
-      <summary><h3 data-i18n="guide.helpTitle">Help</h3></summary>
+      <summary data-tip="tip.fieldReplayGuide"><h3 data-i18n="guide.helpTitle">Help</h3></summary>
       <div class="row wrap">
         <button id="btn-replay-guide" class="primary" data-tip="tip.fieldReplayGuide" data-i18n="guide.replay">Replay guided tour</button>
       </div>
     </details>
-    <p class="muted small" data-i18n="app.version">Version 3.28.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.29.0</p>
   </section>
 </main>
 
@@ -317,8 +227,8 @@
     <div class="row between editor-actions">
       <span></span>
       <div class="row">
-        <button type="button" id="btn-cancel-card" data-i18n="common.cancel">Cancel</button>
-        <button type="submit" class="primary" data-i18n="common.save">Save</button>
+        <button type="button" id="btn-cancel-card" data-tip="tip.dialogCancel" data-i18n="common.cancel">Cancel</button>
+        <button type="submit" class="primary" data-tip="tip.dialogSave" data-i18n="common.save">Save</button>
       </div>
     </div>
   </form>
@@ -333,7 +243,7 @@
     <input type="search" id="picker-search" data-i18n-placeholder="picker.search" placeholder="Search existing"></label>
   <p id="picker-note" class="muted small" aria-live="polite"></p>
   <div id="picker-list" class="picker-list"></div>
-  <div class="row"><button type="button" id="btn-picker-unmap" data-i18n="nau.unlink" hidden>Unlink</button><button type="button" id="btn-picker-cancel" data-i18n="common.cancel">Cancel</button></div>
+  <div class="row"><button type="button" id="btn-picker-unmap" data-tip="tip.nauUnlink" data-i18n="nau.unlink" hidden>Unlink</button><button type="button" id="btn-picker-cancel" data-tip="tip.pickerCancel" data-i18n="common.cancel">Cancel</button></div>
 </dialog>
 
 <div id="guide" class="guide" hidden>

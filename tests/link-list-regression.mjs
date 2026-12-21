@@ -78,6 +78,6 @@ for (const need of ['max-height:none','overflow:visible',
 if (/\.link-list\{[^}]*max-height:(?!none)/.test(tail)) {
   console.error('link-list still truncates'); process.exit(1);
 }
-for (const need of ['id="f-links" class="link-list"','id="ie-links" class="link-list"','editor-actions']) {
+for (const need of ['id="f-links" class="link-list"','editor-actions']) {
   if (!html.includes(need)) { console.error('html missing '+need); process.exit(1); }
 }

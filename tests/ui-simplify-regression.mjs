@@ -1,7 +1,7 @@
 // Regression v3.26: UI consolidation/simplification. Removed duplicate
 // controls/help stay removed; preserved functions/data/schema/locales/
-// PWA stay; card session locked to Games + needs-attention (stored
-// settings preserved harmlessly); embedded Nautilus hides duplicate
+// PWA stay; v3.29 card session removed entirely (legacy session data
+// ignored on import); embedded Nautilus hides duplicate
 // chrome only when framed. Run: node tests/ui-simplify-regression.mjs
 import fs from 'node:fs'; import vm from 'node:vm';
 const root = new URL('..', import.meta.url).pathname;
@@ -28,6 +28,11 @@ for (const gone of [
   'roles-hint', 'id="purpose-summary"', 'id="game-summary"',
   'settings.autoAdvanceBody', 'print.body', 'settings.archivedBody',
   'settings.dataBody', 'guide.helpBody', 'settings.privacy',
+  'id="today-card-session"', 'id="flip-card"', 'id="btn-prev"',
+  'id="btn-next"', 'id="today-self"', 'id="today-journal-details"',
+  'id="btn-review-cooling"', 'id="btn-continue-session"',
+  'id="btn-end-session-summary"', 'id="today-summary"',
+  'id="setting-auto-advance"',
 ]) if (html.includes(gone)) fail('removed UI still in html: ' + gone);
 // Removed render/wiring hooks absent from app.js (locale keys may stay).
 for (const gone of [
@@ -42,43 +47,26 @@ for (const gone of [
 
 // Preserved controls present.
 for (const need of [
-  'id="nautilus-frame"', 'id="nautilus-evening"',
-  'id="today-card-session"', 'id="flip-card"', 'id="btn-prev"',
-  'id="btn-next"', 'id="today-self"', 'id="today-journal-details"',
-  'id="btn-review-cooling"', 'id="btn-continue-session"',
-  'id="btn-end-session-summary"', 'id="today-summary-body"',
-  'id="today-summary-average"', 'id="roles-summary"',
+  'id="nautilus-frame"', 'id="nautilus-evening"', 'id="roles-summary"',
   'id="btn-add-role"', 'id="btn-add-purpose"', 'id="btn-add-game"',
   'id="role-chips"', 'id="purpose-list"', 'id="game-list"',
-  'id="setting-theme"', 'id="setting-language"',
-  'id="setting-auto-advance"', 'id="settings-print"',
+  'id="setting-theme"', 'id="setting-language"', 'id="settings-print"',
   'id="print-layout"', 'id="btn-print"', 'id="settings-archived"',
   'id="archived-cards"', 'id="btn-export"', 'id="import-file"',
   'id="import-mode"', 'id="btn-reset-template"', 'id="btn-clear"',
-  'id="btn-replay-guide"', 'app.version', 'Version 3.28.0',
+  'id="btn-replay-guide"', 'app.version', 'Version 3.29.0',
   'id="btn-picker-add-new"', 'id="picker-search"',
 ]) if (!html.includes(need)) fail('preserved control missing: ' + need);
-// Summary actions: exactly Review cooling / Resume / End, in that order.
-const sumAt = html.indexOf('id="today-summary"');
-const sum = html.slice(sumAt, html.indexOf('</details>', sumAt));
-const order = ['btn-review-cooling', 'btn-continue-session',
-  'btn-end-session-summary'].map((id) => sum.indexOf(id));
-if (!(order[0] > 0 && order[0] < order[1] && order[1] < order[2]))
-  fail('summary action order');
-// Card session collapsed below Nautilus/evening strip.
-if (/<details id="today-card-session"[^>]*\bopen\b/.test(html))
-  fail('card session must start collapsed');
+// Today is exactly Nautilus frame + evening strip, in that order.
 if (!(html.indexOf('id="nautilus-frame"') <
-      html.indexOf('id="nautilus-evening"') &&
-      html.indexOf('id="nautilus-evening"') <
-      html.indexOf('id="today-card-session"')))
-  fail('Nautilus/evening/card-session order');
-// Settings: theme+language+auto-advance in one panel; Print/Archived/
+      html.indexOf('id="nautilus-evening"')))
+  fail('Nautilus/evening order');
+// Settings: theme+language in one panel; Print/Archived/
 // Data/Help are collapsed <details> sections.
 const setAt = html.indexOf('id="view-settings"');
 const settings = html.slice(setAt, html.indexOf('</main>', setAt));
 const firstPanelEnd = settings.indexOf('</div>');
-for (const id of ['setting-theme', 'setting-language', 'setting-auto-advance'])
+for (const id of ['setting-theme', 'setting-language'])
   if (!(settings.indexOf(id) > 0 && settings.indexOf(id) < firstPanelEnd))
     fail(id + ' not in first settings panel');
 for (const id of ['settings-print', 'settings-archived',
@@ -87,20 +75,19 @@ for (const id of ['settings-print', 'settings-archived',
   if (!m) fail(id + ' is not a details section');
   if (/\bopen\b/.test(m[0])) fail(id + ' must start collapsed');
 }
-if (!css.includes('details.settings-section>summary') ||
-    !css.includes('#today-card-session>summary'))
+if (!css.includes('details.settings-section>summary'))
   fail('unified details summary css missing');
 // Picker: Add new on top, search below, search label sr-only.
 if (!(html.indexOf('id="btn-picker-add-new"') <
       html.indexOf('id="picker-search"'))) fail('picker order');
 if (!html.includes('<span class="sr-only" data-i18n="picker.search">'))
   fail('picker search label not sr-only');
-// Guide flip step points at the flip card.
-if (!source.includes("{ target: '#flip-card', title: 'guide.flip.title'"))
-  fail('guide flip target');
+// Guide Today step points at the Nautilus frame.
+if (!source.includes("{ target: '#nautilus-frame', title: 'guide.today.title'"))
+  fail('guide today target');
 // Version / SW cache.
-if (!source.includes("const APP_VERSION = '3.28.0'")) fail('APP_VERSION');
-if (!sw.includes("const CACHE = 'rpg-deck-v3-28-0'")) fail('SW cache');
+if (!source.includes("const APP_VERSION = '3.29.0'")) fail('APP_VERSION');
+if (!sw.includes("const CACHE = 'rpg-deck-v3-29-0'")) fail('SW cache');
 // Locale parity + version, keys preserved (removed UI keys may remain).
 let firstKeys = null;
 for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
@@ -108,7 +95,7 @@ for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
   const keys = Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys = keys;
   else if (keys !== firstKeys) fail(code + ' locale parity');
-  if (!d['app.version'].includes('3.28.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.29.0')) fail(code + ' version');
 }
 // Embedded Nautilus hooks: JS adds html.embedded only when framed;
 // CSS hides duplicates, keeps Today/gear/syntax/legend/notes/copy.
@@ -156,35 +143,27 @@ const driver=`
     texts:{en:{title:id,category:cat,front:'front '+id,back:'back '+id,
       whyMatters:'why '+id,obstacle:'',ifThen:''}},
     links:{roleIds:[],purposeIds:[]},journal:[],...extra},order);
-  // Stored non-default settings/session survive normalize (harmless),
-  // but the live queue/order are locked to Games + attention.
+  // Legacy session/settings are ignored; cards/checkins survive.
   state=normalizeState({schemaVersion:16,onboarded:true,
     settings:{roleSort:'name',sessionOrder:'random',sessionScope:'all',gamesDefaultV34:true},
     cards:[mk('r','Role',0),mk('p','Purpose',1),mk('g-old','Game',2),mk('g-new','Game',3)],
     session:{id:'s',order:'random',scope:'all',queueIds:['r','p','g-old','g-new'],index:0,seenIds:[],ratedIds:[],skippedIds:[],journalEntryIds:[]},
     checkins:{}});
-  if(state.settings.sessionScope!=='all'||state.settings.sessionOrder!=='random'||state.settings.roleSort!=='name')
-    throw new Error('stored settings not preserved');
-  if(sessionScopeMode()!=='game'||sessionOrderMode()!=='attention'||roleSortMode()!=='attention')
-    throw new Error('modes not locked');
+  if('session' in state) throw new Error('legacy session kept in state');
+  if(state.cards.length!==4) throw new Error('cards lost with legacy session');
   cardById('g-old').updatedAt='2020-01-01T00:00:00.000Z';
   cardById('g-new').updatedAt='2020-06-01T00:00:00.000Z';
-  const queue=sessionCards().map(c=>c.id);
-  if(queue.join(',')!=='g-old,g-new') throw new Error('locked Games queue '+queue);
-  if(state.session.scope!=='game'||state.session.order!=='attention')
-    throw new Error('live session not locked');
-  // Self panel: rating/journal/save/clear kept, help + scale gone.
+  const queue=attentionItems('game').map(i=>i.card.id);
+  if(queue.join(',')!=='g-old,g-new') throw new Error('Games oldest-first '+queue);
+  // Evening strip rates waiting Games; Game detail keeps rating+journal.
   renderToday();
-  const self=$('today-self').innerHTML;
-  if(self.includes('self-scale')||self.includes(locale['today.selfHelp'])||
-     self.includes(locale['today.selfLow'])) throw new Error('self help/scale remains');
-  if(!self.includes('data-self-rating="9"')||!self.includes('id="self-journal-text"')||
-     !self.includes('id="btn-save-self"')) throw new Error('self controls missing');
-  // Derived panel: score/reflection kept, help gone.
-  jumpToCardInSession(cardById('p'),false); renderToday();
-  const derived=$('today-self').innerHTML;
-  if(derived.includes(locale['today.derivedHelp'])) throw new Error('derived help remains');
-  if(!derived.includes('derived-score')) throw new Error('derived score missing');
+  const evening=$('nautilus-evening').innerHTML;
+  if(!evening.includes('data-nau-rate="g-old"')) throw new Error('evening strip missing game');
+  const gameDetail=cardDetailHtml(cardById('g-old'),{hideClose:true});
+  if(!gameDetail.includes('data-attention-self-rate')||
+     !gameDetail.includes('journal-form')||
+     !gameDetail.includes('data-card-todo-form="g-old"'))
+    throw new Error('game detail rating/journal/todo missing');
   // Detail: no derived help / Open in Today; archive+copy+journal kept.
   const detail=cardDetailHtml(cardById('p'),{hideClose:true});
   if(detail.includes('openToday')||detail.includes(locale['roles.openToday'])||

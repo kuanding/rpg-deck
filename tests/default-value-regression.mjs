@@ -9,8 +9,8 @@ for (const needle of ['--default-text:#6b4a00', '--default-text:#f2c96d',
   '.is-default-value', '.default-badge', '.default-legend',
   'forced-colors:active'])
   if (!css.includes(needle)) throw new Error('css missing ' + needle);
-for (const needle of ['id="card-default-legend"', 'id="ie-default-legend"',
-  'id="f-default-legend"', 'data-default-badge-editor="ie:title"',
+for (const needle of ['id="f-default-legend"',
+  'data-default-badge-editor="f:title"',
   'data-default-badge-editor="f:front"'])
   if (!html.includes(needle)) throw new Error('html missing ' + needle);
 
@@ -91,30 +91,22 @@ const driver = `
   if (!isDefaultField(blank, 'title') || !isDefaultField(blank, 'whyMatters') ||
       !isDefaultField(blank, 'back') || isDefaultField(blank, 'front'))
     throw new Error('empty/untitled marking wrong');
-  // Card face classes + legend.
-  renderCardFace(game);
-  if (!document.getElementById('card-front-text').classList.contains('is-default-value'))
-    throw new Error('card face front not marked');
-  if (document.getElementById('card-title').classList.contains('is-default-value'))
-    throw new Error('card face edited title marked');
-  if (document.getElementById('card-default-legend').hidden)
-    throw new Error('card face legend hidden');
   // List preview: Game list title of an untouched example is marked.
   selectedGameId = game.id; renderGameCards();
   const listHtml = document.getElementById('game-list').innerHTML;
   if (!listHtml.includes('role-chip-title is-default-value'))
     throw new Error('game list preview title not marked');
-  // Inline editor refresh: default value marked, edited value normal.
-  document.getElementById('ie-category').value = 'Game';
-  document.getElementById('ie-title').value = displayText(game).fields.title;
-  document.getElementById('ie-front').value = draft.snapshot.front;
-  refreshEditorDefaultUi('ie', draft.snapshot, draft.defaultFields);
-  if (!document.getElementById('ie-front').classList.contains('is-default-value'))
-    throw new Error('inline front not marked');
-  document.getElementById('ie-front').value = 'Mine now';
-  refreshEditorDefaultUi('ie', draft.snapshot, draft.defaultFields);
-  if (document.getElementById('ie-front').classList.contains('is-default-value'))
-    throw new Error('inline edited front still marked');
+  // Dialog editor refresh: default value marked, edited value normal.
+  document.getElementById('f-category').value = 'Game';
+  document.getElementById('f-title').value = displayText(game).fields.title;
+  document.getElementById('f-front').value = draft.snapshot.front;
+  refreshEditorDefaultUi('f', draft.snapshot, draft.defaultFields);
+  if (!document.getElementById('f-front').classList.contains('is-default-value'))
+    throw new Error('dialog front not marked');
+  document.getElementById('f-front').value = 'Mine now';
+  refreshEditorDefaultUi('f', draft.snapshot, draft.defaultFields);
+  if (document.getElementById('f-front').classList.contains('is-default-value'))
+    throw new Error('dialog edited front still marked');
   // Round-trip preserves per-field marking.
   const round = normalizeState(JSON.parse(JSON.stringify(
     { cards: state.cards, checkins: {}, settings: state.settings, onboarded: true })));
@@ -130,7 +122,7 @@ const keySets = codes.map((code) => {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
   for (const k of ['card.defaultValue', 'card.defaultLegend', 'tip.defaultValue'])
     if (!d[k]) throw new Error(code + ' missing ' + k);
-  if (!d['app.version'].includes('3.28.0')) throw new Error(code + ' version');
+  if (!d['app.version'].includes('3.29.0')) throw new Error(code + ' version');
   return Object.keys(d).sort().join(',');
 });
 if (!keySets.every((k) => k === keySets[0])) throw new Error('locale key parity');

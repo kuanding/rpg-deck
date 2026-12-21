@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.28.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.29.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.28.0';
+const APP_VERSION = '3.29.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -18,28 +18,17 @@ const LS_LANG = 'rpg-deck:lang';
 const LS_GUIDE = 'rpg-deck:guide-seen';
 const ROLE_SORTS = ['attention', 'self-asc', 'journal-stale', 'name'];
 const ATTENTION_FILTERS = ['all', 'role', 'purpose', 'game'];
-const SESSION_ORDERS = ['attention', 'hierarchy', 'random'];
 const MAX_ROLES = 8;
 const MAX_PURPOSES_PER_ROLE = 4;
 const MAX_GAMES_PER_PURPOSE = 2;
-const SESSION_SCOPES = ['all', 'game', 'role', 'purpose'];
 const COOLDOWN_DAYS = 2; // updated cards rest 2 calendar days
 
 let allLocales = {};      // code -> UI strings + template
 let locale = {};          // active UI strings
 let localeCode = 'en';
 let state = null;         // {schemaVersion, cards:[], checkins:{}, onboarded, settings}
-let currentIndex = 0;
-let flipped = false;
-let editing = null;       // inline editor session {cardId, snapshot, draft, timer}
-let guide = null;         // guided tour session {steps, index, returnFocus}
-let pendingAdvance = null; // {timer, cardId, targetId, queueDone} during feedback
-let sessionResumePending = true; // first active ensure after load/import
-let reviewingSummary = false; // user chose Review on the session summary
-let explicitOpenCardId = ''; // one card opened directly from the RPG tab
-let reviewCooling = false; // explicit opt-in only: cycle cooling Games
-let selfDrafts = new Map(); // cardId -> unsaved Today self-rating/journal draft
-let detailDrafts = new Map(); // cardId -> explicit-save detail draft {snapshot,draft,dirty,savedAt,saving}
+let guide = null;         // guided tour {steps, index, returnFocus}
+let detailDrafts = new Map(); // cardId -> detail autosave draft {snapshot,draft,dirty,savedAt,saving}
 let rpgMode = 'role'; // last Role/Purpose/Game top tab (legacy RPG destination)
 const RPG_MODES = ['role', 'purpose', 'game'];
 let selectedRoleId = null;     // hierarchy navigation: chosen Role
@@ -204,7 +193,6 @@ async function applyLanguage() {
   });
   $('setting-language').value = localStorage.getItem(LS_LANG) || 'system';
   if (state) {
-    $('setting-auto-advance').checked = autoAdvance();
   }
   if (guide) renderGuideStep();
   if (state) sendCardsToNautilus(true);
@@ -450,35 +438,9 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 17, cards: [], checkins: {}, onboarded: false, session: null,
+  return { schemaVersion: 17, cards: [], checkins: {}, onboarded: false,
     nautilus: normalizeNautilus(null),
-    settings: { autoAdvance: true, roleSort: 'attention',
-      attentionFilter: 'game', rpgMode: 'role', sessionOrder: 'attention', sessionScope: 'game',
-      gamesDefaultV34: true } };
-}
-function normalizeSession(raw, cards = []) {
-  if (!raw || typeof raw !== 'object') return null;
-  const ids = new Set(cards.map((c) => c.id));
-  const clean = (v) => cleanIdList(v).filter((id) => !ids.size || ids.has(id));
-  const queueIds = clean(raw.queueIds);
-  if (!queueIds.length) return null;
-  return {
-    id: typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 120) : uid(),
-    startedAt: String(raw.startedAt || '').slice(0, 40) || new Date().toISOString(),
-    updatedAt: String(raw.updatedAt || '').slice(0, 40) || new Date().toISOString(),
-    endedAt: String(raw.endedAt || '').slice(0, 40) || '',
-    exhaustedAt: String(raw.exhaustedAt || '').slice(0, 40) || '',
-    order: SESSION_ORDERS.includes(raw.order) ? raw.order
-      : raw.order === 'deck' ? 'hierarchy' : 'attention',
-    // Legacy Daily-only sessions migrate to the Games queue.
-    scope: SESSION_SCOPES.includes(raw.scope) ? raw.scope : 'game',
-    queueIds,
-    index: Number.isFinite(raw.index)
-      ? Math.min(queueIds.length - 1, Math.max(0, Math.round(raw.index))) : 0,
-    reviewCooling: raw.reviewCooling === true,
-    seenIds: clean(raw.seenIds), ratedIds: clean(raw.ratedIds),
-    skippedIds: clean(raw.skippedIds), journalEntryIds: cleanIdList(raw.journalEntryIds),
-  };
+    settings: { roleSort: 'attention', attentionFilter: 'game', rpgMode: 'role' } };
 }
 function migrateRpgMode(rawMode, attentionFilter) {
   if (RPG_MODES.includes(rawMode)) return rawMode;
@@ -494,9 +456,6 @@ function normalizeState(raw) {
   pruneLinks(s.cards);
   s.checkins = normalizeCheckins(raw.checkins);
   s.onboarded = raw.onboarded === true;
-  if (typeof raw.settings?.autoAdvance === 'boolean') {
-    s.settings.autoAdvance = raw.settings.autoAdvance;
-  }
   if (ROLE_SORTS.includes(raw.settings?.roleSort)) s.settings.roleSort = raw.settings.roleSort;
   // v3 migration: old importance-rating sorts/orders fall back to attention.
   else if (String(raw.settings?.roleSort || '').startsWith('rating')) s.settings.roleSort = 'attention';
@@ -509,33 +468,7 @@ function normalizeState(raw) {
   s.settings.rpgMode = migrateRpgMode(raw.settings?.rpgMode,
     s.settings.attentionFilter);
   rpgMode = s.settings.rpgMode;
-  if (SESSION_ORDERS.includes(raw.settings?.sessionOrder)) {
-    s.settings.sessionOrder = raw.settings.sessionOrder;
-  } else if (raw.settings?.sessionOrder === 'deck') {
-    s.settings.sessionOrder = 'hierarchy'; // Deck itself is hierarchy-ordered now
-  } else if (raw.settings?.sessionOrder === 'importance') {
-    s.settings.sessionOrder = 'attention';
-  }
-  if (SESSION_SCOPES.includes(raw.settings?.sessionScope)) {
-    s.settings.sessionScope = raw.settings.sessionScope;
-  }
-  // v3.4 one-time migration: Games are the default rating queue.
-  // Older data had no explicit-default marker, so move it to Games once;
-  // after that, any scope the user picks (including All) is preserved.
-  const gamesDefaultMigrated = raw.settings?.gamesDefaultV34 !== true;
-  if (gamesDefaultMigrated) s.settings.sessionScope = 'game';
-  s.settings.gamesDefaultV34 = true;
   s.nautilus = normalizeNautilus(raw.nautilus);
-  s.session = normalizeSession(raw.session, s.cards);
-  if (gamesDefaultMigrated && s.session) {
-    const gameIds = new Set(s.cards.filter((c) => !c.archived && isGameCard(c))
-      .map((c) => c.id));
-    s.session.scope = 'game';
-    s.session.queueIds = s.session.queueIds.filter((id) => gameIds.has(id));
-    s.session.index = Math.min(s.session.index || 0,
-      Math.max(0, s.session.queueIds.length - 1));
-    if (!s.session.queueIds.length) s.session = null; // rebuilt as Games
-  }
   return s;
 }
 function templateCards() {
@@ -554,204 +487,6 @@ function templateCards() {
 const sortedCards = () => [...state.cards].sort((a, b) => a.order - b.order);
 const liveCards = () => sortedCards().filter((c) => !c.archived);
 
-/* ---------- open-ended Today session ----------
-   There is no fixed daily set and no finish line: a session is a queue
-   built from the chosen scope/order (Games by default). The user goes
-   through as many cards as they feel like, ends any time, and can resume
-   later — the queue and session counts persist in state.session. All
-   live Games rotate regardless of any legacy daily/parking flag;
-   archived cards are excluded. Purpose/Role
-   cards are reflection cards, not part of the default rating queue. */
-function sessionScopeCards(scope = sessionScopeMode()) {
-  const cards = liveCards();
-  if (['role', 'purpose', 'game'].includes(scope)) {
-    return cards.filter((c) => categoryKind(c) === scope);
-  }
-  return cards;
-}
-function hierarchyQueue(cards) {
-  const allowed = new Set(cards.map((c) => c.id));
-  const out = [], seen = new Set();
-  const push = (card) => {
-    if (card && allowed.has(card.id) && !seen.has(card.id)) {
-      seen.add(card.id); out.push(card);
-    }
-  };
-  const byAttention = (a, b) => compareRoles(a, b, 'attention');
-  for (const role of cards.filter(isRoleCard).sort(byAttention)) {
-    push(role);
-    for (const purpose of purposesForRole(role.id)) {
-      push(purpose);
-      gamesForPurpose(purpose.id).forEach(push);
-    }
-  }
-  cards.filter(isPurposeCard).sort(byAttention).forEach((purpose) => {
-    push(purpose); gamesForPurpose(purpose.id).forEach(push);
-  });
-  cards.filter(isGameCard).sort(byAttention).forEach(push);
-  cards.forEach(push); // anything else, in stored order
-  return out;
-}
-function buildSessionQueue(order = sessionOrderMode(), scope = sessionScopeMode()) {
-  const cards = sessionScopeCards(scope);
-  let ordered;
-  if (order === 'attention') {
-    ordered = cards.map((card) => attentionInfo(card)).sort(compareAttention)
-      .map((info) => info.card);
-  } else if (order === 'hierarchy') {
-    ordered = hierarchyQueue(cards);
-  } else if (order === 'random') {
-    ordered = [...cards];
-    for (let i = ordered.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
-    }
-  } else {
-    ordered = hierarchyQueue(cards);
-  }
-  // 2-day rotation: Games updated within the last 2 calendar days rest.
-  // Normal queues contain waiting cards only, in every order/scope. When
-  // no Games wait, Today shows its done/cooling state instead of cycling
-  // cards already rated today; cooling Games return only after the user
-  // explicitly chooses Review cooling cards (or opens one directly).
-  const infos = new Map(ordered.map((c) => [c.id, attentionInfo(c)]));
-  return ordered.filter((c) => !infos.get(c.id).cooling).map((c) => c.id);
-}
-function coolingGameCards(scope = sessionScopeMode()) {
-  const memo = new Map();
-  return sessionScopeCards(scope)
-    .filter((card) => isGameCard(card))
-    .map((card) => attentionInfo(card, new Date(), memo))
-    .filter((info) => info.cooling)
-    .sort((a, b) => a.nextEligibleKey.localeCompare(b.nextEligibleKey) ||
-      a.card.order - b.card.order)
-    .map((info) => info.card);
-}
-function startSession(order = sessionOrderMode(), scope = sessionScopeMode()) {
-  const now = new Date().toISOString();
-  state.session = {
-    id: uid(), startedAt: now, updatedAt: now, endedAt: '', exhaustedAt: '',
-    order, scope, reviewCooling: false,
-    queueIds: buildSessionQueue(order, scope), index: 0,
-    seenIds: [], ratedIds: [], skippedIds: [], journalEntryIds: [],
-  };
-  currentIndex = 0; flipped = false; reviewingSummary = false;
-  explicitOpenCardId = ''; reviewCooling = false;
-  sessionResumePending = false;
-  return state.session;
-}
-function ensureSession() {
-  if (!state) return null;
-  if (!state.session) {
-    if (!state.cards.length) return null;
-    return startSession();
-  }
-  const session = state.session;
-  session.order = sessionOrderMode(); // v3.26 locked queue
-  session.scope = sessionScopeMode();
-  const ids = new Set(liveCards().map((c) => c.id));
-  session.queueIds = session.queueIds.filter((id) => ids.has(id));
-  session.seenIds = session.seenIds.filter((id) => ids.has(id));
-  session.ratedIds = session.ratedIds.filter((id) => ids.has(id));
-  session.skippedIds = session.skippedIds.filter((id) => ids.has(id));
-  reviewCooling = session.reviewCooling === true;
-  if (!session.endedAt && !session.exhaustedAt && state.cards.length) {
-    // Normal rotation never auto-presents a cooling Game. Replenish all
-    // waiting cards in scope; preserve one explicitly opened card, and
-    // preserve the cooling queue only in explicit review mode. If no
-    // Games wait (Games scope), the queue is legitimately empty and
-    // Today renders the done/cooling summary.
-    const currentId = session.queueIds[session.index || 0];
-    const memo = new Map();
-    const isCooling = (id) => {
-      const card = cardById(id);
-      return !!card && attentionInfo(card, new Date(), memo).cooling;
-    };
-    if (reviewCooling) {
-      const desired = coolingGameCards(session.scope).map((c) => c.id);
-      session.queueIds = desired;
-      session.index = Math.max(0, desired.indexOf(currentId));
-    } else {
-      const desired = buildSessionQueue(session.order, session.scope);
-      const desiredSet = new Set(desired);
-      const explicitId = explicitOpenCardId && ids.has(explicitOpenCardId)
-        ? explicitOpenCardId : '';
-      // Rebuild in the current sort order (oldest update first for the
-      // Attention order), so a just-updated card sinks to the bottom of
-      // the queue instead of keeping its stale position. An explicitly
-      // opened card stays reachable at the front.
-      const kept = explicitId && !desiredSet.has(explicitId)
-        ? [explicitId, ...desired] : [...desired];
-      session.queueIds = kept;
-      const anchor = explicitId || (desiredSet.has(currentId) ? currentId : desired[0]);
-      session.index = Math.max(0, kept.indexOf(anchor));
-    }
-    sessionResumePending = false;
-  }
-  session.index = Math.min(Math.max(session.index || 0, 0),
-    Math.max(0, session.queueIds.length - 1));
-  currentIndex = session.index;
-  return session;
-}
-const sessionCards = () => {
-  const session = ensureSession();
-  return session ? session.queueIds.map(cardById).filter(Boolean) : [];
-};
-const currentSessionCard = () => sessionCards()[currentIndex] || null;
-function touchSession() {
-  // Do NOT call ensureSession() here: it restores currentIndex from
-  // session.index, which would undo the move/advance the caller just
-  // made and strand the user on the same card.
-  const session = state?.session;
-  if (!session) return null;
-  session.index = currentIndex;
-  session.updatedAt = new Date().toISOString();
-  return session;
-}
-function markSessionSeen(card) {
-  const session = ensureSession();
-  if (session && card && !session.seenIds.includes(card.id)) {
-    session.seenIds.push(card.id);
-  }
-}
-function sessionStats() {
-  const session = ensureSession();
-  if (!session) return { seen: 0, rated: 0, skipped: 0, journals: 0,
-    average: null, ratings: [] };
-  const ratings = session.ratedIds
-    .map((id) => selfRatingRecord(id)?.rating)
-    .filter((value) => Number.isFinite(value));
-  return {
-    seen: session.seenIds.length,
-    rated: ratings.length,
-    skipped: session.skippedIds.filter((id) => !session.ratedIds.includes(id)).length,
-    journals: session.journalEntryIds.length,
-    average: ratings.length
-      ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length : null,
-    ratings,
-  };
-}
-function jumpToCardInSession(card, flip = false) {
-  if (!card) return false;
-  let session = ensureSession();
-  if (!session) session = startSession();
-  session.endedAt = ''; session.exhaustedAt = '';
-  session.reviewCooling = false; reviewCooling = false;
-  explicitOpenCardId = card.id;
-  let idx = session.queueIds.indexOf(card.id);
-  if (idx < 0) {
-    // Opening a card from Roles/Attention always works, whatever the
-    // session scope: insert it right after the current card.
-    idx = Math.min(session.queueIds.length, currentIndex + 1);
-    session.queueIds.splice(idx, 0, card.id);
-  }
-  currentIndex = idx; flipped = flip; reviewingSummary = false;
-  sessionResumePending = false; // explicit open wins over resume rotation
-  touchSession(); // before ensureSession in markSessionSeen, or an
-  // out-of-scope Role/Purpose insert would be pruned as not desired
-  markSessionSeen(card); touchSession();
-  return true;
-}
 function cleanIdList(raw) {
   return [...new Set((Array.isArray(raw) ? raw : [])
     .filter((x) => typeof x === 'string' && x).map((x) => x.slice(0, 120)))];
@@ -831,15 +566,10 @@ function selfRatingBadge(card) {
   return ` <span class="badge self-badge" title="${esc(t('self.badgeTitle',
     { rating, date: latest.date }))}">${esc(label)}</span>`;
 }
-const autoAdvance = () => state?.settings?.autoAdvance !== false; // default on
-// v3.26 UI consolidation: ordering is locked to needs-attention /
- // last-update. Any stored roleSort/sessionOrder/sessionScope values are
- // preserved in settings/export, harmlessly unused.
+// Ordering is locked to needs-attention / last-update.
 const roleSortMode = () => 'attention';
 const attentionFilterMode = () => ATTENTION_FILTERS.includes(state?.settings?.attentionFilter)
   ? state.settings.attentionFilter : 'game'; // default Games: one chain, not Role+Purpose+Game x3
-const sessionOrderMode = () => 'attention'; // locked (see above)
-const sessionScopeMode = () => 'game'; // locked: Games only
 
 /* Display text: user cards/journal always show the source/original
    exactly as written, whatever the UI language. Only untouched
@@ -1170,9 +900,7 @@ function firstWaitingGame() {
 }
 function focusNextWaiting(scrollState, kind = 'game') {
   let el = null;
-  if (kind === 'today') {
-    el = document.querySelector('#today-self [data-self-rating]') || $('flip-card');
-  } else if (kind === 'purpose') {
+  if (kind === 'purpose') {
     el = (!$('view-purpose').hidden &&
         document.querySelector('#purpose-list [data-type-act="detail"]')) ||
       document.querySelector('#role-detail [data-hier-act="add-purpose"]') ||
@@ -1196,675 +924,20 @@ function setRpgMode(mode, persist = true) {
   if (persist && state) save();
 }
 
-function renderCardFace(card) {
-  const isEditingThis = editing && editing.cardId === card.id;
-  const fields = isEditingThis ? editing.draft : displayText(card).fields;
-  $('card-category').textContent = fields.category || '';
-  const structureEl = $('card-structure');
-  structureEl.textContent = '';
-  structureEl.hidden = true;
-  $('card-title').textContent = fields.title;
-  const isPurpose = categoryKind({ category: fields.category, texts: {} }) === 'purpose';
-  $('card-why-wrap').hidden = !isPurpose;
-  $('card-why-text').textContent = fields.whyMatters || '';
-  $('card-why-text').dataset.placeholder = t('card.emptyWhyMatters');
-  $('card-front-text').textContent = fields.front;
-  $('card-back-text').textContent = fields.back;
-  $('card-obstacle').textContent = fields.obstacle;
-  $('card-ifthen').textContent = fields.ifThen;
-  $('card-obstacle-wrap').hidden = !fields.obstacle;
-  $('card-ifthen-wrap').hidden = !fields.ifThen;
-  const faceFields = { title: 'card-title', whyMatters: 'card-why-text',
-    front: 'card-front-text', back: 'card-back-text',
-    obstacle: 'card-obstacle', ifThen: 'card-ifthen' };
-  for (const [field, id] of Object.entries(faceFields)) {
-    $(id).classList.toggle('is-default-value',
-      isDefaultField(card, field, fields[field]));
-  }
-  const legend = $('card-default-legend');
-  if (legend) {
-    const hasDefault = defaultFieldsFor(card, fields).length > 0;
-    legend.hidden = !hasDefault;
-    legend.innerHTML = hasDefault
-      ? `<span class="default-legend-swatch" aria-hidden="true"></span>${esc(t('card.defaultLegend'))}` : '';
-  }
-  $('flip-card').setAttribute('aria-label', fields.title + ' — ' + t('today.flipHint'));
-  $('card-front-text').dataset.placeholder = t('card.emptyFront');
-  $('card-back-text').dataset.placeholder = t('card.emptyBack');
-  const fieldLabels = { title: 'card.title', category: 'card.category',
-    whyMatters: 'card.whyMatters', front: 'card.front', back: 'card.back',
-    obstacle: 'card.obstacle', ifThen: 'card.ifThen' };
-  document.querySelectorAll('[data-edit-field]').forEach((el) => {
-    const field = el.dataset.editField;
-    el.setAttribute('aria-label', t('card.editFieldLabel', { field: t(fieldLabels[field]) }) +
-      (isDefaultField(card, field, fields[field]) ? ' — ' + t('card.defaultValue') : ''));
-  });
-}
-function ratedTodayCards(cards = sessionCards()) {
-  const ratings = checkin().selfRatings;
-  return cards.filter((card) => Number.isFinite(ratings[card.id]?.rating));
-}
 function todayJournalEntry(card) {
   const record = selfRatingRecord(card.id);
   return (card.journal || []).find((entry) => entry.id === record?.journalEntryId) ||
     (card.journal || []).find((entry) =>
       entry.kind === 'daily-self-rating' && entry.dateKey === todayKey()) || null;
 }
-function selfDraft(card) {
-  if (!selfDrafts.has(card.id)) {
-    const record = selfRatingRecord(card.id);
-    const entry = todayJournalEntry(card);
-    const reflection = ['role', 'purpose'].includes(categoryKind(card))
-      ? todayReflectionEntry(card) : null;
-    selfDrafts.set(card.id, {
-      rating: ['role', 'purpose'].includes(categoryKind(card)) ? null : (record?.rating ?? null),
-      text: '', dirty: false, appendedKey: '', appendedEntryId: '',
-    });
-  }
-  return selfDrafts.get(card.id);
-}
-function todayReflectionEntry(card) {
-  return (card.journal || []).find((entry) =>
-    entry.kind === 'reflection' && entry.dateKey === todayKey()) || null;
-}
-function renderDerivedPanel(card, panel) {
-  const info = attentionSelfInfo(card);
-  const entry = todayReflectionEntry(card);
-  const draft = selfDraft(card);
-  const score = info.average == null ? '—' : formatRatingValue(info.average, true);
-  const sig = ['derived', card.id, localeCode, entry?.updatedAt || '',
-    info.average ?? '', info.childCount, draft.dirty ? 'dirty' : 'clean'].join(':');
-  if (panel.dataset.sig === sig && panel.innerHTML) return;
-  panel.dataset.sig = sig;
-  panel.innerHTML = `
-    <div class="self-head"><div>
-      <h3 id="today-self-title">${esc(t('today.derivedTitle'))}</h3>
-    </div></div>
-    <p class="derived-score" data-tip="tip.fieldDerivedScore"><strong>${esc(score)} / 9</strong>
-      <span class="muted small">${esc(info.average == null
-        ? t('today.derivedNone') : t('today.derivedFrom', { count: info.childCount }))}</span></p>
-    <details class="self-journal-details" open>
-      <summary data-tip="tip.fieldReflection">${esc(t('today.reflectionLabel'))}</summary>
-      <label class="self-journal-label" data-tip="tip.fieldReflection"><span class="sr-only">${esc(t('today.reflectionLabel'))}</span>
-        <textarea id="self-journal-text" rows="3" maxlength="2000"
-          placeholder="${esc(t('today.reflectionPlaceholder'))}">${esc(draft.text)}</textarea></label>
-    </details>
-    <div class="row wrap self-actions">
-      <button type="button" id="btn-save-self" class="primary" data-tip="tip.saveReflection">${esc(t('today.saveReflectionNext'))}</button>
-    </div>`;
-}
-function renderSelfPanel(card) {
-  const panel = $('today-self');
-  if (['role', 'purpose'].includes(categoryKind(card))) {
-    renderDerivedPanel(card, panel); return;
-  }
-  const record = selfRatingRecord(card.id);
-  const entry = todayJournalEntry(card);
-  const draft = selfDraft(card);
-  if (!draft.dirty) draft.rating = record?.rating ?? null;
-  const sig = [card.id, localeCode, record?.updatedAt || '', entry?.updatedAt || '',
-    record?.rating ?? '', draft.dirty ? 'dirty' : 'clean'].join(':');
-  if (panel.dataset.sig === sig && panel.innerHTML) return;
-  panel.dataset.sig = sig;
-  const ratingButtons = Array.from({ length: 10 }, (_, value) =>
-    `<button type="button" class="self-rating-btn${draft.rating === value ? ' selected' : ''}"
-      data-self-rating="${value}" aria-pressed="${draft.rating === value}"
-      aria-label="${esc(t('today.selfRatingLabel'))} ${value}">${value}</button>`).join('');
-  panel.innerHTML = `
-    <div class="self-head">
-      <div>
-        <h3 id="today-self-title">${esc(t('today.selfTitle'))}</h3>
-      </div>
-    </div>
-    ${record ? `<p class="muted small self-state">${esc(t('today.selfRatedState',
-      { rating: formatRatingValue(record.rating, false) }))}</p>` : ''}
-    <div class="self-rating-row" role="group" aria-label="${esc(t('today.selfRatingLabel'))}"
-      data-tip="tip.selfRating">${ratingButtons}</div>
-    <details class="self-journal-details"${draft.text || window.matchMedia('(min-width:700px)').matches ? ' open' : ''}>
-      <summary data-tip="tip.fieldJournal">${esc(t('today.selfJournalLabel'))}</summary>
-      <label class="self-journal-label" data-tip="tip.fieldJournal"><span class="sr-only">${esc(t('today.selfJournalLabel'))}</span>
-        <textarea id="self-journal-text" rows="2" maxlength="2000"
-          placeholder="${esc(t('today.selfJournalPlaceholder'))}">${esc(draft.text)}</textarea></label>
-    </details>
-    <div class="row wrap self-actions">
-      <button type="button" id="btn-save-self" class="primary" data-tip="tip.saveSelf">${esc(t(record ? 'today.updateSelf' : 'today.saveSelf'))}</button>
-      ${record ? `<button type="button" id="btn-clear-self">${esc(t('today.clearSelf'))}</button>` : ''}
-    </div>`;
-}
-function rotationInfo() {
-  // Rotation counts are Games only, whatever the session scope: cooling
-  // applies to Games, so counting Roles/Purposes as "waiting" would make
-  // e.g. "0 waiting · 20 cooling" impossible to interpret.
-  const memo = new Map();
-  const games = liveCards().filter((card) => isGameCard(card));
-  let waiting = 0;
-  const coolingInfos = [];
-  for (const card of games) {
-    const info = attentionInfo(card, new Date(), memo);
-    if (info.cooling) coolingInfos.push(info); else waiting++;
-  }
-  coolingInfos.sort((a, b) => a.nextEligibleKey.localeCompare(b.nextEligibleKey));
-  const nextReturnKey = coolingInfos[0]?.nextEligibleKey || '';
-  return { total: games.length, waiting, cooling: coolingInfos.length,
-    nextReturnKey,
-    nextReturnCount: nextReturnKey
-      ? coolingInfos.filter((i) => i.nextEligibleKey === nextReturnKey).length : 0 };
-}
-function rotationCounts() {
-  const { waiting, cooling } = rotationInfo();
-  return { waiting, cooling };
-}
-function isDoneCoolingState() {
-  const session = state?.session;
-  if (!session || reviewCooling || explicitOpenCardId) return false;
-  if (session.scope !== 'game') return false;
-  const info = rotationInfo();
-  return info.total > 0 && info.waiting === 0 && info.cooling > 0;
-}
-function formatDateKey(key) {
-  if (!key) return '';
-  return new Intl.DateTimeFormat(localeCode,
-    { weekday: 'short', month: 'long', day: 'numeric' })
-    .format(new Date(key + 'T12:00:00'));
-}
-function renderTodaySummary(cards) {
-  const session = ensureSession();
-  const stats = sessionStats();
-  const doneCooling = isDoneCoolingState();
-  const show = !!session && !reviewingSummary && !pendingAdvance &&
-    (doneCooling || !!session.endedAt || !!session.exhaustedAt);
-  $('today-summary').hidden = !show;
-  if (!show) return;
-  const info = rotationInfo();
-  $('today-summary-title').textContent = doneCooling && !session.endedAt
-    ? t('session.doneTitle')
-    : t(session.endedAt ? 'session.endedTitle' : 'session.exhaustedTitle');
-  $('today-summary-body').textContent = doneCooling
-    ? t('session.doneBody', { cooling: info.cooling })
-    : t('session.summaryBody', { seen: stats.seen, rated: stats.rated,
-        skipped: stats.skipped, journals: stats.journals });
-  $('today-summary-next').hidden = !(doneCooling && info.nextReturnKey);
-  $('today-summary-next').textContent = doneCooling && info.nextReturnKey
-    ? t('session.doneNextReturn', { count: info.nextReturnCount,
-        date: formatDateKey(info.nextReturnKey), cooling: info.cooling }) : '';
-  // Done/cooling: no Resume/Go-again/New-session loop back into cards
-  // rated today. Reviewing cooling Games is an explicit opt-in, and
-  // End session remains available until the user actually ends.
-  $('btn-review-cooling').hidden = !(doneCooling && info.cooling > 0);
-  $('btn-end-session-summary').hidden = !!session.endedAt;
-  $('btn-continue-session').hidden = doneCooling;
-  $('btn-continue-session').textContent = t(session.endedAt
-    ? 'session.resume' : 'session.goAgain');
-}
-function sessionProgressText(stats) {
-  const counts = rotationCounts();
-  return t('session.progress', { rated: stats.rated, skipped: stats.skipped,
-    journals: stats.journals }) + ' · ' +
-    t('session.rotationCounts', counts) +
-    (reviewCooling ? ' · ' + t('session.reviewCoolingMode') : '');
-}
-function renderToday() {
-  renderNautilusFrame();
-  const session = ensureSession();
-  const cards = sessionCards();
-  const ended = (!!(session?.endedAt || session?.exhaustedAt) || isDoneCoolingState()) && !reviewingSummary;
-  $('today-empty').hidden = cards.length > 0 || ended;
-  $('today-empty').textContent = state.cards.length
-    ? t('session.emptyScope') : t('today.empty');
-  $('today-stage').hidden = cards.length === 0 || ended;
-  if (!cards.length || ended) {
-    renderTodaySummary(cards);
-    return;
-  }
-  currentIndex = Math.min(Math.max(currentIndex, 0), cards.length - 1);
-  const card = cards[currentIndex];
-  markSessionSeen(card); touchSession();
-  renderCardFace(card);
-  setFlipped(flipped);
-  $('btn-prev').disabled = cards.length <= 1;
-  $('btn-next').disabled = cards.length <= 1;
-  renderSelfPanel(card);
-  renderTodaySummary(cards);
-  const journalSig = card.id + ':' + (card.journal || []).length + ':' +
-    (latestJournal(card)?.updatedAt || '') + ':' + localeCode + ':' + journalQuery;
-  if ($('today-journal').dataset.sig !== journalSig) {
-    $('today-journal').dataset.sig = journalSig;
-    $('today-journal').innerHTML = journalHtml(card, { form: false });
-  }
-  const summary = $('today-journal-details')?.querySelector('summary');
-  if (summary) summary.textContent = `${t('journal.title')} (${(card.journal || []).length})`;
-  $('today-main').classList.toggle('editing', !!editing);
-  $('inline-editor').hidden = !editing;
-  if (editing) updateInlineNote(card);
-}
-function setFlipped(v) {
-  flipped = v;
-  $('flip-card').classList.toggle('flipped', v);
-  if (v) {
-    const card = currentSessionCard();
-    if (card && !checkin().reviewed.includes(card.id)) {
-      checkin().reviewed.push(card.id); save();
-    }
-  }
-}
-function move(delta) {
-  if (pendingAdvance) cancelPendingAdvance();
-  const cards = sessionCards();
-  if (cards.length <= 1 || isDoneCoolingState()) return;
-  const memo = new Map();
-  let next = -1;
-  for (let step = 1; step <= cards.length; step++) {
-    const idx = (currentIndex + delta * step % cards.length + cards.length) % cards.length;
-    if (reviewCooling || !attentionInfo(cards[idx], new Date(), memo).cooling) {
-      next = idx; break;
-    }
-  }
-  if (next < 0 || next === currentIndex) {
-    // No waiting card to move to: stop at done, never cycle cooling.
-    explicitOpenCardId = '';
-    if (state.session) { state.session.queueIds = []; state.session.index = 0; }
-    currentIndex = 0; flipped = false; save(); renderToday(); return;
-  }
-  if (editing) closeInlineEditor(true);
-  explicitOpenCardId = '';
-  const scrollState = captureScrollState();
-  currentIndex = next; flipped = false; touchSession(); save(); renderToday();
-  focusNextWaiting(scrollState, 'today');
-}
-/* Next card in this session not yet self-rated in the session, wrapping
-   around. Skipped-for-now cards are avoided first; -1 when the whole
-   queue has been rated or skipped (the user can always go again). */
-function nextUnratedIndex(cards, fromIndex, avoidSkipped = true) {
-  const day = checkin();
-  const session = ensureSession();
-  const sessionRated = new Set(session?.ratedIds || []);
-  const skipped = new Set([...(day.skipped || []), ...(session?.skippedIds || [])]);
-  const memo = new Map();
-  const info = (card) => attentionInfo(card, new Date(), memo);
-  const ordered = [];
-  for (let step = 1; step <= cards.length; step++) {
-    ordered.push((fromIndex + step) % cards.length);
-  }
-  if (reviewCooling) {
-    const candidates = ordered.filter((idx) => idx !== fromIndex &&
-      info(cards[idx]).cooling);
-    candidates.sort((a, b) => info(cards[a]).nextEligibleKey
-      .localeCompare(info(cards[b]).nextEligibleKey));
-    return candidates[0] ?? -1;
-  }
-  const phases = [
-    // 1) waiting, not rated this session/today, not skipped
-    (idx) => !info(cards[idx]).cooling && !sessionRated.has(cards[idx].id) &&
-      !day.selfRatings[cards[idx].id] && (!avoidSkipped || !skipped.has(cards[idx].id)),
-    // 2) waiting skipped cards come back after the others
-    (idx) => !info(cards[idx]).cooling && !sessionRated.has(cards[idx].id) &&
-      !day.selfRatings[cards[idx].id],
-    // 3) any other waiting card. Cooling cards are never an automatic
-    // fallback: waiting exhausted means the done/cooling state.
-    (idx) => !info(cards[idx]).cooling && idx !== fromIndex,
-  ];
-  for (const phase of phases) {
-    const candidates = ordered.filter(phase);
-    if (!candidates.length) continue;
-    return candidates[0];
-  }
-  return -1;
-}
-function cancelPendingAdvance() {
-  if (!pendingAdvance) return;
-  clearTimeout(pendingAdvance.timer);
-  pendingAdvance = null;
-  $('rating-feedback').hidden = true;
-  $('flip-card').classList.remove('just-rated');
-}
-function finishPendingAdvance() {
-  if (!pendingAdvance) return false;
-  const pending = pendingAdvance;
-  clearTimeout(pending.timer);
-  pendingAdvance = null;
-  $('rating-feedback').hidden = true;
-  $('flip-card').classList.remove('just-rated');
-  const session = state?.session;
-  try {
-    if (session && pending.targetId) {
-      session.queueIds = session.queueIds.filter((id) => id !== pending.cardId);
-      if (!session.queueIds.includes(pending.targetId)) {
-        session.queueIds.push(pending.targetId);
-      }
-      explicitOpenCardId = '';
-      currentIndex = Math.max(0, session.queueIds.indexOf(pending.targetId));
-      flipped = false; touchSession(); save();
-    } else if (session && pending.queueDone) {
-      session.queueIds = session.queueIds.filter((id) => id !== pending.cardId);
-      explicitOpenCardId = '';
-      session.exhaustedAt = new Date().toISOString(); touchSession(); save();
-    }
-  } finally {
-    const scrollState = captureScrollState();
-    renderToday();
-    if (pending.queueDone && !$('today-summary').hidden) {
-      focusNoScroll($('today-summary-title'), scrollState);
-    } else {
-      focusNextWaiting(scrollState, 'today');
-    }
-  }
-  return true;
-}
-function selfSnapshot(card) {
-  const entry = todayJournalEntry(card);
-  return {
-    cardId: card.id,
-    record: selfRatingRecord(card.id) ? clone(selfRatingRecord(card.id)) : null,
-    skipped: checkin().skipped.includes(card.id),
-    entry: entry ? clone(entry) : null,
-  };
-}
-async function undoSelfRating(snapshot) {
-  cancelPendingAdvance();
-  const card = cardById(snapshot.cardId);
-  if (!card) return;
-  const day = checkin();
-  const ratingBeforeUndo = latestSelfRating(card.id)?.rating ?? null;
-  if (snapshot.record) day.selfRatings[card.id] = clone(snapshot.record);
-  else delete day.selfRatings[card.id];
-  recordSelfRatingHistory(card, ratingBeforeUndo, snapshot.record?.rating ?? null);
-  day.skipped = day.skipped.filter((id) => id !== card.id);
-  if (snapshot.skipped) day.skipped.push(card.id);
-  // Journal is append-only: undo restores the rating record only and
-  // leaves every journal entry exactly as written.
-  selfDrafts.delete(card.id);
-  reviewingSummary = false;
-  const session = ensureSession();
-  if (session) {
-    session.endedAt = ''; session.exhaustedAt = '';
-    session.ratedIds = session.ratedIds.filter((id) => id !== card.id);
-    if (snapshot.record && !session.ratedIds.includes(card.id)) {
-      session.ratedIds.push(card.id);
-    }
-    session.skippedIds = session.skippedIds.filter((id) => id !== card.id);
-    if (snapshot.skipped) session.skippedIds.push(card.id);
-  }
-  jumpToCardInSession(card, false);
-  await save(); renderToday(); renderDeck(); renderRoles(); renderAttention();
-  toast(t('today.undone'));
-}
-function flushInlineEditorForToday() {
-  if (!editing) return currentSessionCard();
-  const editingId = editing.cardId;
-  closeInlineEditor(true);
-  const card = cardById(editingId);
-  if (!card) { renderToday(); return null; }
-  jumpToCardInSession(card, flipped);
-  return card;
-}
-/* Tapping a number in Today IS rating the card: persist it immediately
-   (no journal required, no auto-advance) so Needs Attention, badges and
-   derived Role/Purpose values clear/update at once. The Save button then
-   saves the optional journal text and advances. A pre-tap snapshot is
-   kept on the draft so Undo after Save still restores the prior state. */
-async function persistDraftRating(card, rating) {
-  if (!card || rating == null || ['role', 'purpose'].includes(categoryKind(card))) return false;
-  if (pendingAdvance?.cardId === card.id) cancelPendingAdvance();
-  const wasSameRating = selfRatingRecord(card.id)?.rating === rating;
-  const draft = selfDraft(card);
-  if (!draft.snapshot) draft.snapshot = selfSnapshot(card);
-  draft.rating = rating;
-  const day = checkin();
-  const existing = day.selfRatings[card.id];
-  const ratingBefore = latestSelfRating(card.id)?.rating ?? null;
-  const ratedAt = new Date().toISOString();
-  day.selfRatings[card.id] = { rating,
-    journalEntryId: existing?.journalEntryId || todayJournalEntry(card)?.id || '',
-    updatedAt: ratedAt };
-  recordSelfRatingHistory(card, ratingBefore, rating, ratedAt);
-  touchCard(card, ratedAt);
-  day.skipped = day.skipped.filter((id) => id !== card.id);
-  const session = ensureSession();
-  if (session) {
-    markSessionSeen(card);
-    if (!session.ratedIds.includes(card.id)) session.ratedIds.push(card.id);
-    session.skippedIds = session.skippedIds.filter((id) => id !== card.id);
-    touchSession();
-  }
-  save(); // storage latency must never block rotation
-  renderDeck(); renderRoles(); renderAttention();
-  return wasSameRating;
-}
-function scheduleRatingAdvance(card, force = false) {
-  if (['role', 'purpose'].includes(categoryKind(card))) return;
-  if ((!autoAdvance() && !force) || editing) return;
-  const draft = selfDraft(card);
-  clearTimeout(draft.advanceTimer);
-  // Brief pause so the selected rating is visible and the user can tap
-  // into the journal instead; journal focus/input cancels the advance.
-  draft.advanceTimer = setTimeout(() => {
-    if (currentSessionCard()?.id === card.id && !editing && !pendingAdvance) {
-      saveSelfRating();
-    }
-  }, 900);
-}
-async function saveSelfRating() {
-  if (pendingAdvance) { finishPendingAdvance(); return; }
-  const card = flushInlineEditorForToday();
-  if (!card) return;
-  const draft = selfDraft(card);
-  clearTimeout(draft.advanceTimer);
-  const snapshot = draft.snapshot || selfSnapshot(card);
-  const isDerivedCard = ['role', 'purpose'].includes(categoryKind(card));
-  if (isDerivedCard) draft.rating = null; // reflection only, never direct rating
-  const day = checkin();
-  const now = new Date().toISOString();
-  const ratingBeforeSave = latestSelfRating(card.id)?.rating ?? null;
-  let entry = null;
-  const text = String(draft.text || '').trim().slice(0, 2000);
-  const appendKey = text ? [todayKey(), isDerivedCard ? 'reflection' : 'daily-self-rating',
-    draft.rating ?? '', text].join('\u0000') : '';
-  if (text && draft.appendedKey === appendKey && draft.appendedEntryId) {
-    entry = (card.journal || []).find((x) => x.id === draft.appendedEntryId) || null;
-  } else if (text) {
-    // Append-only: every new journal/reflection text is a new entry;
-    // existing entries are never edited or removed.
-    entry = { id: uid(), createdAt: now, updatedAt: now, sourceLocale: localeCode,
-      texts: { [localeCode]: { text, origin: 'original', stale: false, updatedAt: now } },
-      kind: isDerivedCard ? 'reflection' : 'daily-self-rating',
-      dateKey: todayKey(), selfRating: isDerivedCard ? null : (draft.rating ?? null) };
-    card.journal = card.journal || [];
-    card.journal.unshift(entry);
-    draft.appendedKey = appendKey; draft.appendedEntryId = entry.id;
-  }
-  if (draft.rating != null) {
-    recordSelfRatingHistory(card, ratingBeforeSave, draft.rating, now);
-    day.selfRatings[card.id] = { rating: draft.rating,
-      journalEntryId: entry?.id || '', updatedAt: now };
-  }
-  day.skipped = day.skipped.filter((id) => id !== card.id);
-  const session = ensureSession();
-  if (session) {
-    markSessionSeen(card);
-    if (draft.rating != null && !session.ratedIds.includes(card.id)) session.ratedIds.push(card.id);
-    session.skippedIds = session.skippedIds.filter((id) => id !== card.id);
-    if (entry && !session.journalEntryIds.includes(entry.id)) {
-      session.journalEntryIds.push(entry.id);
-    }
-    // Append-only journal ids already in the session stay recorded.
-    touchSession();
-  }
-  draft.dirty = false; draft.snapshot = null; draft.text = '';
-  reviewingSummary = false;
-  if (draft.rating != null || text || entry) touchCard(card, now);
-  save(); // do not let IndexedDB latency strand the user on this card
-  const cards = sessionCards();
-  // Save & next is explicit: it always advances, even with no change
-  // and even when tap-to-auto-advance is turned off.
-  const fallbackTarget = nextUnratedIndex(cards, currentIndex, true);
-  const targetCard = fallbackTarget >= 0 && cards[fallbackTarget]?.id !== card.id
-    ? cards[fallbackTarget] : null;
-  // No waiting target = done. Do not fall back to a cooling card rated
-  // today; explicit Review cooling is the only way back into them.
-  const queueDone = !targetCard;
-  pendingAdvance = { cardId: card.id, targetId: targetCard?.id || '',
-    queueDone, timer: null };
-  $('today-self').dataset.sig = '';
-  renderToday(); renderDeck(); renderRoles(); renderAttention();
-  $('flip-card').classList.add('just-rated');
-  $('rating-feedback').hidden = false;
-  toast(queueDone ? t(isDerivedCard ? 'today.reflectionSavedQueueDone' : 'session.savedQueueDone') : t(isDerivedCard ? 'today.reflectionSavedNext' : 'today.savedNext'),
-    { label: t('today.undo'), run: () => undoSelfRating(snapshot) });
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  pendingAdvance.timer = setTimeout(finishPendingAdvance, reduced ? 300 : 650);
-}
-async function clearSelfRating() {
-  if (pendingAdvance) cancelPendingAdvance();
-  const card = currentSessionCard();
-  if (!card || ['role', 'purpose'].includes(categoryKind(card)) || !selfRatingRecord(card.id)) return;
-  const snapshot = selfSnapshot(card);
-  const ratingBeforeClear = selfRatingRecord(card.id)?.rating ?? null;
-  checkin().selfRatings[card.id] = { rating: null,
-    journalEntryId: selfRatingRecord(card.id)?.journalEntryId || '',
-    updatedAt: new Date().toISOString() };
-  recordSelfRatingHistory(card, ratingBeforeClear, null);
-  const session = ensureSession();
-  if (session) {
-    session.ratedIds = session.ratedIds.filter((id) => id !== card.id);
-    session.exhaustedAt = ''; explicitOpenCardId = card.id; touchSession();
-  }
-  selfDrafts.delete(card.id);
-  reviewingSummary = false;
-  await save();
-  $('today-self').dataset.sig = '';
-  renderToday(); renderDeck(); renderRoles(); renderAttention();
-  toast(t('today.undone'), { label: t('today.undo'), run: () => undoSelfRating(snapshot) });
-}
-async function skipToday() {
-  if (pendingAdvance) { finishPendingAdvance(); return; }
-  const card = flushInlineEditorForToday();
-  if (!card) return;
-  const day = checkin();
-  if (!day.skipped.includes(card.id)) day.skipped.push(card.id);
-  const session = ensureSession();
-  if (session) {
-    markSessionSeen(card);
-    if (!session.skippedIds.includes(card.id)) session.skippedIds.push(card.id);
-    touchSession();
-  }
-  save();
-  const cards = sessionCards();
-  let target = nextUnratedIndex(cards, currentIndex, true);
-  let onlySkipped = false;
-  if (target === -1) {
-    target = nextUnratedIndex(cards, currentIndex, false);
-    onlySkipped = target >= 0;
-  }
-  if (target >= 0 && target !== currentIndex) {
-    explicitOpenCardId = '';
-    currentIndex = target; flipped = false; touchSession(); save();
-  } else if (session) {
-    explicitOpenCardId = '';
-    session.exhaustedAt = new Date().toISOString(); touchSession(); save();
-  }
-  const scrollState = captureScrollState();
-  renderToday();
-  focusNextWaiting(scrollState, 'today');
-  toast(t(onlySkipped ? 'today.skippedLast' : 'today.skipped'));
-}
-async function restartToday() {
-  if (!confirm(t('today.restartConfirm'))) return;
-  cancelPendingAdvance();
-  const day = checkin();
-  // Legacy done/reviewed history is preserved; only the new self-rating
-  // flow resets. Journal entries stay and are reused on re-rating.
-  for (const [cardId, record] of Object.entries(day.selfRatings)) {
-    if (record && Number.isFinite(record.rating)) {
-      recordSelfRatingHistory(cardById(cardId), record.rating, null);
-      day.selfRatings[cardId] = { rating: null,
-        journalEntryId: record.journalEntryId || '',
-        updatedAt: new Date().toISOString() };
-    }
-  }
-  day.skipped = [];
-  selfDrafts.clear();
-  startSession(sessionOrderMode(), sessionScopeMode());
-  $('today-self').dataset.sig = '';
-  await save(); renderToday(); renderDeck(); renderRoles();
-  toast(t('today.restarted'));
-}
-async function endSession() {
-  if (pendingAdvance) cancelPendingAdvance();
-  if (editing) closeInlineEditor(true);
-  const session = ensureSession();
-  if (!session) return;
-  session.reviewCooling = false; reviewCooling = false; explicitOpenCardId = '';
-  session.endedAt = new Date().toISOString(); touchSession();
-  reviewingSummary = false;
-  await save(); renderToday();
-  focusNoScroll($('today-summary-title'), captureScrollState());
-}
-async function reviewCoolingCards() {
-  if (pendingAdvance) cancelPendingAdvance();
-  if (editing) closeInlineEditor(true);
-  let session = ensureSession();
-  if (!session) session = startSession();
-  const cooling = coolingGameCards(session.scope);
-  if (!cooling.length) { renderToday(); return; }
-  session.endedAt = ''; session.exhaustedAt = '';
-  session.reviewCooling = true; reviewCooling = true;
-  explicitOpenCardId = ''; reviewingSummary = false;
-  session.queueIds = cooling.map((c) => c.id);
-  currentIndex = 0; session.index = 0; flipped = false;
-  touchSession(); save(); renderToday();
-  focusNoScroll($('flip-card'), captureScrollState());
-}
-async function resumeSession() {
-  const session = ensureSession();
-  if (!session) return;
-  if (isDoneCoolingState()) { renderToday(); return; }
-  if (session.exhaustedAt && !session.endedAt) {
-    // Queue finished but Games wait again (e.g. a new day): fresh queue.
-    // If none wait, isDoneCoolingState above keeps the done summary.
-    startSession(session.order, session.scope);
-    await save(); renderToday(); toast(t('session.started'));
-    return;
-  }
-  session.endedAt = ''; session.exhaustedAt = '';
-  reviewingSummary = false;
-  sessionResumePending = true;
-  const cards = sessionCards();
-  const next = nextUnratedIndex(cards, currentIndex, true);
-  if (next >= 0) currentIndex = next;
-  flipped = false; touchSession();
-  await save(); renderToday(); toast(t('session.resumed'));
-}
-async function newSession() {
-  if (editing) closeInlineEditor(true);
-  startSession(sessionOrderMode(), sessionScopeMode());
-  await save(); renderToday(); toast(t('session.started'));
-}
-async function changeSessionSetting() {
-  // v3.26: order/scope controls removed; queue is locked to Games +
-  // needs-attention. Kept harmless for any legacy caller.
-  if (editing) closeInlineEditor(true);
-  startSession(sessionOrderMode(), sessionScopeMode());
-  await save(); renderToday(); toast(t('session.changed'));
-}
-
-/* The why-matters field belongs to Purpose cards. It stays in the data
-   model for every card (so changing category never loses text), but its
-   editor rows only show while the category is Purpose. */
+function renderToday() { renderNautilusFrame(); }
 function updateWhyEditorVisibility() {
-  const inlinePurpose = categoryKind({ category: $('ie-category')?.value, texts: {} }) === 'purpose';
   const dialogPurpose = categoryKind({ category: $('f-category')?.value, texts: {} }) === 'purpose';
-  if ($('ie-why-wrap')) $('ie-why-wrap').hidden = !inlinePurpose;
   if ($('f-why-wrap')) $('f-why-wrap').hidden = !dialogPurpose;
 }
 
-/* ---------- inline editor (Today) ---------- */
-function updateInlineNote() {
-  $('inline-lang-note').textContent = t('today.editLang');
-}
-const EDIT_INPUTS = { title: 'ie-title', category: 'ie-category', whyMatters: 'ie-why',
-  front: 'ie-front', back: 'ie-back', obstacle: 'ie-obstacle', ifThen: 'ie-ifthen' };
+/* ---------- card dialog editor ---------- */
 const EDITOR_INPUTS = {
-  ie: EDIT_INPUTS,
   f: { title: 'f-title', category: 'f-category', whyMatters: 'f-why',
     front: 'f-front', back: 'f-back', obstacle: 'f-obstacle', ifThen: 'f-ifthen' },
 };
@@ -1894,212 +967,6 @@ function refreshEditorDefaultUi(prefix, baseline, defaults) {
       ? `<span class="default-legend-swatch" aria-hidden="true"></span>${esc(t('card.defaultLegend'))}` : '';
   }
 }
-function focusEditField(field) {
-  const input = $(EDIT_INPUTS[field] || 'ie-title');
-  if (!input) return;
-  input.focus();
-  if (input.select) input.select();
-  input.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-}
-function openInlineEditor(focusField = 'title') {
-  if (pendingAdvance) cancelPendingAdvance();
-  const card = currentSessionCard();
-  if (!card) return;
-  if (editing) { focusEditField(focusField); return; }
-  if (['back', 'obstacle', 'ifThen'].includes(focusField)) setFlipped(true);
-  else if (['title', 'category', 'whyMatters', 'front'].includes(focusField)) setFlipped(false);
-  const disp = displayText(card);
-  editing = {
-    cardId: card.id,
-    snapshot: clone({ texts: card.texts, archived: card.archived,
-      sourceLocale: card.sourceLocale, templateId: card.templateId,
-      linksById: Object.fromEntries(state.cards.map((c) => [c.id, c.links])) }),
-    draft: { ...cleanFields(disp.fields) },
-    defaultBaseline: { ...cleanFields(disp.fields) },
-    defaultFields: cleanDefaultFields(card.defaultFields),
-    historyBaseline: { fields: { ...cleanFields(disp.fields) }, archived: card.archived,
-      linksById: linkSnapshotById(), titlesById: titleSnapshotById(), recorded: false },
-    draftArchived: card.archived,
-    timer: null, dirty: false, saving: false, savedAt: '', savedSignature: '',
-  };
-  $('ie-title').value = editing.draft.title;
-  $('ie-category').value = editing.draft.category;
-  $('ie-why').value = editing.draft.whyMatters || '';
-  updateWhyEditorVisibility();
-  $('ie-front').value = editing.draft.front;
-  $('ie-back').value = editing.draft.back;
-  $('ie-obstacle').value = editing.draft.obstacle;
-  $('ie-ifthen').value = editing.draft.ifThen;
-  $('ie-archived').checked = card.archived;
-  renderLinkEditor('ie', card, editing.draft.category);
-  editing.savedSignature = inlineSignature();
-  refreshEditorDefaultUi('ie', editing.defaultBaseline, editing.defaultFields);
-  updateInlineSaveUi();
-  renderToday();
-  focusEditField(focusField);
-}
-function readInlineDraft() {
-  editing.draft = {
-    title: $('ie-title').value, category: $('ie-category').value,
-    whyMatters: $('ie-why').value,
-    front: $('ie-front').value, back: $('ie-back').value,
-    obstacle: $('ie-obstacle').value, ifThen: $('ie-ifthen').value,
-  };
-  editing.draftArchived = $('ie-archived').checked;
-}
-function inlineSignature() {
-  if (!editing) return '';
-  return JSON.stringify([editing.draft, editing.draftArchived, readLinkEditor('ie')]);
-}
-function updateInlineSaveUi() {
-  if (!editing) return;
-  const text = saveStateText(editing);
-  for (const id of ['inline-save-state', 'inline-save-state-bar']) {
-    const el = $(id); if (el) el.textContent = text;
-  }
-  const cancel = $('btn-inline-cancel');
-  if (cancel) cancel.disabled = editing.saving;
-}
-async function saveInlineEditor() {
-  if (!editing || editing.saving) return false;
-  clearTimeout(editing.timer);
-  readInlineDraft();
-  const ok = await autosaveInline(true);
-  if (ok && editing) toast(saveStateText(editing));
-  return ok;
-}
-async function autosaveInline(final = false) {
-  if (!editing) return false;
-  const card = state.cards.find((c) => c.id === editing.cardId);
-  if (!card) return false;
-  editing.saving = true; updateInlineSaveUi();
-  const signatureAtStart = inlineSignature();
-  const draftKind = categoryKind({ category: editing.draft.category, texts: {} });
-  const wasKind = categoryKind(card);
-  // Structure limit: turning a card into a Role needs a free Role slot
-  // (unarchiving a Role counts too). Keep the old category if full.
-  const becomesRole = draftKind === 'role' &&
-    (wasKind !== 'role' || (card.archived && !editing.draftArchived));
-  if (becomesRole && roleCount() >= MAX_ROLES) {
-    editing.draft.category = displayText(card).fields.category;
-    $('ie-category').value = editing.draft.category;
-    toast(limitMessage('roleFull'));
-  }
-  const beforeMeta = JSON.stringify([card.archived, card.links]);
-  commitCardText(card, editing.draft);
-  const selection = readLinkEditor('ie');
-  const linkError = validateLinkSelection(card, selection);
-  if (linkError) {
-    // Text still saves; the link change that would break a limit does not.
-    toast(linkError);
-    renderLinkEditor('ie', card, editing.draft.category);
-  } else {
-    applyLinkSelection(card, selection);
-  }
-  if (final) { card.archived = editing.draftArchived; }
-  if (beforeMeta !== JSON.stringify([card.archived, card.links])) touchCard(card);
-  if (final && editing.historyBaseline) {
-    const baseline = editing.historyBaseline;
-    const extra = new Map([[card.id, [
-      ...fieldHistoryChanges(baseline.fields, cleanFields(displayText(card).fields)),
-      ...(baseline.archived !== card.archived
-        ? [{ field: 'archived', from: baseline.archived, to: card.archived }] : []),
-    ]]]);
-    const entries = recordLinkHistory(baseline.linksById, baseline.titlesById,
-      new Date().toISOString(), extra);
-    if (entries.length) baseline.recorded = true;
-    // Checkpoint: later edits in this editor form the next entry.
-    editing.historyBaseline = { fields: { ...cleanFields(displayText(card).fields) },
-      archived: card.archived, linksById: linkSnapshotById(),
-      titlesById: titleSnapshotById(), recorded: baseline.recorded };
-  }
-  const ok = await save();
-  if (editing) {
-    editing.saving = false;
-    if (ok && !linkError) {
-      editing.savedAt = new Date().toISOString();
-      editing.savedSignature = signatureAtStart;
-      editing.defaultBaseline = { ...cleanFields(displayText(card).fields) };
-      editing.defaultFields = cleanDefaultFields(card.defaultFields);
-      refreshEditorDefaultUi('ie', editing.defaultBaseline, editing.defaultFields);
-    }
-    editing.dirty = inlineSignature() !== editing.savedSignature;
-    updateInlineSaveUi();
-  }
-  return ok && !linkError;
-}
-function onInlineInput() {
-  if (!editing) return;
-  const prevMode = $('ie-links-wrap').dataset.mode;
-  const prevChecked = readLinkEditor('ie');
-  readInlineDraft();
-  const cardNow = state.cards.find((c) => c.id === editing.cardId);
-  if (cardNow && linkModeFor(editing.draft.category, null) !== prevMode) {
-    renderLinkEditor('ie', cardNow, editing.draft.category);
-  } else if (prevChecked) {
-    // keep checkbox state as-is; autosave applies it below
-  }
-  editing.dirty = inlineSignature() !== editing.savedSignature;
-  refreshEditorDefaultUi('ie', editing.defaultBaseline, editing.defaultFields);
-  updateInlineSaveUi();
-  const card = currentSessionCard();
-  if (card && card.id === editing.cardId) renderCardFace(card); // live preview
-  clearTimeout(editing.timer);
-  editing.timer = setTimeout(autosaveInline, 500);
-}
-function closeInlineEditor(keep) {
-  if (!editing) return;
-  clearTimeout(editing.timer);
-  const card = state.cards.find((c) => c.id === editing.cardId);
-  const wasEditing = editing;
-  editing = null;
-  if (card && !keep) {
-    if (wasEditing.historyBaseline?.recorded) {
-      const beforeLinks = linkSnapshotById();
-      const beforeTitles = titleSnapshotById();
-      const beforeFields = { ...cleanFields(displayText(card).fields) };
-      const beforeArchived = card.archived;
-      card.texts = wasEditing.snapshot.texts;
-      card.archived = wasEditing.snapshot.archived;
-      card.sourceLocale = wasEditing.snapshot.sourceLocale;
-      card.templateId = wasEditing.snapshot.templateId;
-      for (const c of state.cards) {
-        if (wasEditing.snapshot.linksById?.[c.id]) c.links = wasEditing.snapshot.linksById[c.id];
-      }
-      syncLegacy(card);
-      recordLinkHistory(beforeLinks, beforeTitles, new Date().toISOString(),
-        new Map([[card.id, [
-          ...fieldHistoryChanges(beforeFields, cleanFields(displayText(card).fields)),
-          ...(beforeArchived !== card.archived
-            ? [{ field: 'archived', from: beforeArchived, to: card.archived }] : []),
-        ]]]));
-      save(); renderToday(); renderDeck(); return;
-    }
-    card.texts = wasEditing.snapshot.texts;
-    card.archived = wasEditing.snapshot.archived;
-    card.sourceLocale = wasEditing.snapshot.sourceLocale;
-    card.templateId = wasEditing.snapshot.templateId;
-    for (const c of state.cards) {
-      if (wasEditing.snapshot.linksById?.[c.id]) c.links = wasEditing.snapshot.linksById[c.id];
-    }
-    syncLegacy(card);
-    save();
-  } else if (card) {
-    // Flush any pending autosave synchronously into state, then persist.
-    editing = wasEditing;
-    readInlineDraft();
-    const pending = autosaveInline(true);
-    editing = null;
-    pending.then(() => { renderToday(); renderDeck(); });
-  }
-  renderToday(); renderDeck();
-}
-
-/* Deck reads as the structure itself: live Role -> its Purposes ->
-   their Games, then unattached Purposes/Games and anything else;
-   archived cards live in Settings, not here. There is no manual
-   moving: the stored card.order is preserved in data/export and only
-   breaks ties between siblings. */
 function deckHierarchyCards(cards = state.cards) {
   const byStored = (a, b) => a.order - b.order;
   const traverse = (pool) => {
@@ -2399,6 +1266,79 @@ function gameSelfRateHtml(card) {
         aria-label="${esc(t('attention.selfRateLabel'))} ${value}">${value}</button>`).join('')}
   </div>`;
 }
+
+/* Add today's Nautilus todo straight from a card detail (Role, Purpose
+   or Game): the block is auto-linked to this card, a mapping rule is
+   remembered, and an "added" journal entry lands on the card. */
+function cardTodoFormHtml(card) {
+  if (!card || card.archived ||
+      !['role', 'purpose', 'game'].includes(categoryKind(card))) return '';
+  const title = displayText(card).fields.title;
+  return `<form class="card-todo-form" data-card-todo-form="${esc(card.id)}"
+      data-tip="tip.cardTodo">
+    <label><span>${esc(t('cardTodo.label'))}</span>
+      <input data-card-todo-input autocomplete="off" maxlength="500"
+        placeholder="${esc(t('cardTodo.placeholder'))}"
+        aria-label="${esc(t('cardTodo.label'))}: ${esc(title)}"></label>
+    <button type="submit" class="primary">${esc(t('cardTodo.button'))}</button>
+    <span class="card-todo-status muted small" data-card-todo-status
+      aria-live="polite"></span>
+  </form>`;
+}
+function addTodoFromCard(card, rawText) {
+  if (!card || card.archived) return null;
+  let text = String(rawText || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (!text) return null;
+  text = text.replace(/^(DONE|CANCELED|CANCELLED)\b\s*/i, '');
+  if (!/^(TODO|DOING|NOW|LATER|WAITING)\b/i.test(text) &&
+      !nauParseTimeRange(text).range) text = 'TODO ' + text;
+  if (!nauFrameSeeded) seedNautilusStorage();
+  const dateKey = todayKey();
+  const journal = ensureNauJournal(dateKey);
+  nau().selectedDate = dateKey;
+  const probe = normalizeNauBlock({ id: uid(), text, indent: 0 });
+  const sig = nauSignature(parseNauBlock(probe));
+  const existing = journal.blocks.find((b) =>
+    b.rpg?.cardId === card.id && !parseNauBlock(b).done &&
+    nauSignature(parseNauBlock(b)) === sig);
+  if (existing) return { block: existing, dateKey, existed: true };
+  const block = normalizeNauBlock({ id: uid(), text, indent: 0,
+    lineageId: uid() });
+  journal.blocks.push(block);
+  nauMapBlock(block, card); // link + mapping rule + journal "added"
+  return { block, dateKey, existed: false };
+}
+async function submitCardTodo(form) {
+  const card = cardById(form?.dataset?.cardTodoForm);
+  const input = form?.querySelector('[data-card-todo-input]');
+  if (!card || !input) return;
+  const result = addTodoFromCard(card, input.value);
+  if (!result) { input.focus(); return; }
+  await save();
+  syncNautilusStorageFromState();
+  postToNautilus({ type: 'rpg-nautilus-add-block',
+    dateKey: result.dateKey, block: result.block });
+  const title = displayText(card).fields.title;
+  const message = t(result.existed ? 'cardTodo.exists' : 'cardTodo.added',
+    { title });
+  const scrollState = captureScrollState();
+  renderRpg(); renderNautilusEvening();
+  restoreScrollState(scrollState);
+  document.querySelectorAll(
+    `[data-card-todo-form="${CSS.escape(card.id)}"]`).forEach((f) => {
+      const status = f.querySelector('[data-card-todo-status]');
+      if (status) status.textContent = message;
+      const field = f.querySelector('[data-card-todo-input]');
+      if (field) field.value = '';
+    });
+  const visible = [...document.querySelectorAll(
+    `[data-card-todo-form="${CSS.escape(card.id)}"] [data-card-todo-input]`)]
+    .find((el) => el.offsetParent !== null);
+  if (visible) { try { visible.focus({ preventScroll: true }); }
+    catch { visible.focus(); } }
+  toast(message, { label: t('cardTodo.goToday'),
+    run: () => showView('today') });
+}
 function cardDetailHtml(card, options = {}) {
   if (!card) return '';
   const f = displayText(card).fields;
@@ -2410,6 +1350,7 @@ function cardDetailHtml(card, options = {}) {
       : categoryKind(card) === 'game'
         ? `${typeCardLinks(card)}${gameSelfRateHtml(card)}` : ''}
     ${cardDetailFieldsHtml(card)}
+    ${cardTodoFormHtml(card)}
     <div class="row wrap card-detail-actions">
       ${card.archived
         ? `<button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(card.id)}">${esc(t('deck.restore'))}</button>`
@@ -2627,7 +1568,7 @@ function pruneLinks(cards) {
 
 /* ---------- structure limits: 8 Roles / 4 Purposes / 2 Games ----------
    Archived cards do not count toward limits and are hidden from
-   sessions and hierarchy (they stay visible in their card-type view, restorable).
+   hierarchy (they stay visible in their card-type view, restorable).
    Existing over-limit data is never deleted: it is flagged, additions
    that would grow it further are blocked, detach/archive stay
    available until it is back within the limit. */
@@ -3054,7 +1995,7 @@ function renderHierarchy(roles) {
     <div class="row wrap">
       <button data-tip="tip.fieldAddPurpose" data-hier-act="add-purpose" data-id="${esc(role.id)}" class="primary">${esc(t('hierarchy.addPurpose'))}</button>
       ${copyCardButtonHtml(role)}
-    </div>${cardDetailFieldsHtml(role)}`;
+    </div>${cardDetailFieldsHtml(role)}${cardTodoFormHtml(role)}`;
   if (!purpose) {
     html += `<h4>${esc(t('hierarchy.purposesOf', { title: rf.title }))}</h4>`;
     html += purposes.length
@@ -3077,7 +2018,7 @@ function renderHierarchy(roles) {
         <button data-tip="tip.fieldLinks" data-hier-act="detach-purpose" data-id="${esc(purpose.id)}">${esc(t('hierarchy.detachFromRole'))}</button>
         <button data-tip="tip.fieldPickerAdd" data-hier-act="add-role" data-id="${esc(purpose.id)}">${esc(t('picker.addRole'))}</button>
         <button data-tip="tip.fieldAddGame" data-hier-act="add-game" data-id="${esc(purpose.id)}" class="primary">${esc(t('hierarchy.addGame'))}</button>
-      </div>${cardDetailFieldsHtml(purpose)}
+      </div>${cardDetailFieldsHtml(purpose)}${cardTodoFormHtml(purpose)}
       <h4>${esc(t('hierarchy.gamesOf', { title: pf.title }))}</h4>`;
     html += games.length
       ? `<ol class="hierarchy-list">${games.map((g) => hierarchyRow(g, 'select-game')).join('')}</ol>`
@@ -3090,7 +2031,7 @@ function renderHierarchy(roles) {
 </div>
         <div class="row wrap">
           <button data-tip="tip.fieldLinks" data-hier-act="detach-game" data-id="${esc(game.id)}">${esc(t('hierarchy.detachFromPurpose'))}</button>
-        </div>${cardDetailFieldsHtml(game)}${journalHtml(game)}</div>`;
+        </div>${cardDetailFieldsHtml(game)}${cardTodoFormHtml(game)}${journalHtml(game)}</div>`;
     }
     html += '</div>';
   }
@@ -3110,15 +2051,6 @@ function stepRole(delta) {
   const next = roles[(i + delta + roles.length) % roles.length];
   selectRole(next.id);
 }
-function openCardInTodayOrEditor(card) {
-  if (!card) return;
-  if (editing) closeInlineEditor(true);
-  jumpToCardInSession(card, true); // any live card
-  save();
-  showView('today');
-  focusNoScroll($('flip-card'), captureScrollState());
-}
-
 function renderRpg() {
   if (!state) return;
   if (!RPG_MODES.includes(rpgMode)) rpgMode = migrateRpgMode(state.settings.rpgMode, state.settings.attentionFilter);
@@ -3140,16 +2072,6 @@ function renderRpg() {
   renderGameCards();
 }
 const renderRoles = renderRpg; // legacy internal calls render Role/Purpose/Game
-function openRole(card) {
-  if (!card) return;
-  if (editing) closeInlineEditor(true);
-  jumpToCardInSession(card, false);
-  save();
-  showView('today');
-  focusNoScroll($('flip-card'), captureScrollState());
-}
-
-
 /* ---------- card ordering score: automatic, no labels or pins ----------
    No importance rating. attention = (9 - recent self-rating average)
    + journal-staleness bonus, so cards lived low and journaled rarely
@@ -3358,7 +2280,7 @@ function attentionItems(filter = attentionFilterMode(), now = new Date()) {
 }
 /* Self-rate a Game from its Game-card row: saves today's self-rating
    only — no journal entry required. */
-async function selfRateFromAttention(card, rating) {
+async function selfRateFromAttention(card, rating, { quiet = false } = {}) {
   if (categoryKind(card) !== 'game') return;
   const day = checkin();
   const existing = day.selfRatings[card.id];
@@ -3372,12 +2294,6 @@ async function selfRateFromAttention(card, rating) {
   recordSelfRatingHistory(card, ratingBefore, rating, ratedAt);
   touchCard(card, ratedAt);
   day.skipped = day.skipped.filter((id) => id !== card.id);
-  const session = state.session;
-  if (session && session.queueIds.includes(card.id)) {
-    if (!session.ratedIds.includes(card.id)) session.ratedIds.push(card.id);
-    session.skippedIds = session.skippedIds.filter((id) => id !== card.id);
-  }
-  selfDrafts.delete(card.id);
   // In the Game tab the rated card sinks to the bottom; select the
   // next waiting Game at the top instead of following it down.
   if (!$('view-game').hidden && selectedGameId === card.id) {
@@ -3387,6 +2303,7 @@ async function selfRateFromAttention(card, rating) {
   const scrollState = captureScrollState();
   await save();
   renderAttention(); renderDeck(); renderRoles();
+  if (quiet) return;
   toast(t('attention.selfRatedToast',
     { title: displayText(card).fields.title, rating }));
   // Updated card sank to the bottom; stay at the top and focus the
@@ -3588,7 +2505,7 @@ function applyLinkSelection(card, selection) {
 /* ---------- card editor dialog (Deck) ---------- */
 function openEditor(card, preset) {
   $('dialog-title').textContent = card ? t('deck.edit') : t('deck.new');
-  $('dialog-lang-note').textContent = card ? t('today.editLang') : '';
+  $('dialog-lang-note').textContent = card ? t('edit.langNote') : '';
   const f = card ? displayText(card).fields : { ...cleanFields({}), ...(preset?.fields || {}) };
   $('f-id').value = card?.id || '';
   $('f-title').value = f.title;
@@ -3671,10 +2588,6 @@ async function submitCard(ev) {
       ...ownChanges,
       ...(archived ? [{ field: 'archived', from: false, to: true }] : []),
     ], new Date().toISOString(), 'card-created');
-    if (state.session && !card.archived &&
-        !state.session.queueIds.includes(card.id)) {
-      state.session.queueIds.push(card.id);
-    }
     if (pendingTodoMap) {
       sendCardsToNautilus(true);
       postToNautilus({ type: 'rpg-nautilus-map',
@@ -3976,7 +2889,7 @@ function nauEveningStripHtml(journal) {
       (mappedGameIds.has(a.card.id) ? 1 : 0) || compareAttention(a, b))
     .slice(0, 6).map((info) => info.card);
   if (!games.length) return '';
-  return `<section class="panel nau-evening" aria-label="${esc(t('nau.evening'))}">
+  return `<section class="panel nau-evening" data-tip="tip.nauEvening" aria-label="${esc(t('nau.evening'))}">
     <h3>${esc(t('nau.evening'))}</h3>
     <p class="muted small">${esc(t('nau.eveningHelp'))}</p>
     ${games.map((g) => {
@@ -3991,8 +2904,8 @@ function nauEveningStripHtml(journal) {
       return `<div class="nau-evening-row">
         <span class="nau-evening-title">${esc(displayText(g).fields.title)}
           ${doneToday ? `<span class="badge">✓ ${doneToday}</span>` : ''}</span>
-        <span class="nau-rate-row" role="group"
-          aria-label="${esc(t('today.selfRatingLabel'))} ${esc(displayText(g).fields.title)}">
+        <span class="nau-rate-row" data-tip="tip.selfRating" role="group"
+          aria-label="${esc(t('self.ratingLabel'))} ${esc(displayText(g).fields.title)}">
           ${Array.from({ length: 10 }, (_, v) =>
             `<button type="button" class="nau-rate${record?.rating === v ? ' selected' : ''}"
               data-nau-rate="${esc(g.id)}" data-rating="${v}">${v}</button>`).join('')}
@@ -4052,7 +2965,6 @@ async function applyNautilusPreferences(data) {
   localStorage.setItem(LS_LANG, language);
   applyTheme();
   if (before.language !== language) {
-    if (editing) closeInlineEditor(true);
     await applyLanguage();
     renderToday(); renderDeck(); renderRoles(); renderAttention();
     renderPrintSummary(); renderStorageInfo();
@@ -4133,7 +3045,7 @@ function renderNautilusEvening() {
     b.addEventListener('click', async () => {
       const card = cardById(b.dataset.nauRate);
       if (!card) return;
-      await persistDraftRating(card, Number(b.dataset.rating));
+      await selfRateFromAttention(card, Number(b.dataset.rating), { quiet: true });
       renderToday();
     }));
 }
@@ -4289,7 +3201,7 @@ function buildPrintArea() {
 
 /* ---------- shared RPG + Nautilus backup format ----------
    One file for both apps: {format:'rpg-nautilus', formatVersion:1,
-   rpg:{cards,checkins,settings,session,onboarded},
+   rpg:{cards,checkins,settings,onboarded},
    nautilus:{version,selectedDate,settings,journals,mappingRules,...}}.
    Legacy RPG backups (cards at top level, optional nautilus) and legacy
    Nautilus backups (journals at top level) still import. */
@@ -4314,7 +3226,7 @@ function parseSharedBackup(data) {
   // Legacy RPG Deck backup / seed.
   if (Array.isArray(data.cards)) {
     return { rpg: { cards: data.cards, checkins: data.checkins,
-        settings: data.settings, session: data.session,
+        settings: data.settings,
         onboarded: data.onboarded },
       nautilus: isPlainObject(data.nautilus) ? data.nautilus : null,
       source: 'legacy-rpg' };
@@ -4331,7 +3243,7 @@ function stashSharedRpg() {
   // Keep standalone Nautilus (same origin) exporting current cards too.
   try { localStorage.setItem('rpg-nautilus-shared-rpg', JSON.stringify({
     cards: sortedCards(), checkins: state.checkins,
-    settings: state.settings, session: state.session,
+    settings: state.settings,
     onboarded: state.onboarded })); } catch {}
 }
 function buildSharedBackup() {
@@ -4342,7 +3254,7 @@ function buildSharedBackup() {
     app: 'rpg-deck', schemaVersion: 17, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     rpg: { cards: sortedCards(), checkins: state.checkins,
-      settings: state.settings, session: state.session,
+      settings: state.settings,
       onboarded: state.onboarded },
     nautilus: state.nautilus,
   };
@@ -4426,9 +3338,6 @@ async function importBackup(file, mode) {
     pruneLinks(state.cards);
     selectedRoleId = null; selectedPurposeId = null; selectedGameId = null;
     state.checkins = normalizeCheckins(data.checkins);
-    if (typeof data.settings?.autoAdvance === 'boolean') {
-      state.settings.autoAdvance = data.settings.autoAdvance;
-    }
     if (ROLE_SORTS.includes(data.settings?.roleSort)) {
       state.settings.roleSort = data.settings.roleSort;
     } else if (String(data.settings?.roleSort || '').startsWith('rating')) {
@@ -4441,22 +3350,9 @@ async function importBackup(file, mode) {
     state.settings.rpgMode = migrateRpgMode(data.settings?.rpgMode,
       state.settings.attentionFilter);
     rpgMode = state.settings.rpgMode;
-    if (SESSION_ORDERS.includes(data.settings?.sessionOrder)) {
-      state.settings.sessionOrder = data.settings.sessionOrder;
-    } else if (data.settings?.sessionOrder === 'deck') {
-      state.settings.sessionOrder = 'hierarchy';
-    } else if (data.settings?.sessionOrder === 'importance') {
-      state.settings.sessionOrder = 'attention';
-    }
-    // Legacy Daily-only scope migrates to Games.
-    state.settings.sessionScope = SESSION_SCOPES.includes(data.settings?.sessionScope)
-      ? data.settings.sessionScope : 'game';
-    state.session = normalizeSession(data.session, state.cards);
     if (data.nautilus) state.nautilus = normalizeNautilus(data.nautilus);
   }
   state.onboarded = true;
-  cancelPendingAdvance(); reviewingSummary = false; sessionResumePending = true;
-  currentIndex = state.session?.index || 0; flipped = false; editing = null; selfDrafts.clear();
   await save();
   // A backup carrying Nautilus replaces the embedded planner's store;
   // one without it leaves the standalone Nautilus days untouched (they
@@ -4483,8 +3379,6 @@ async function startWith(cards) {
   if (settings) state.settings = settings;
   state.cards = cards;
   state.onboarded = true;
-  cancelPendingAdvance(); reviewingSummary = false;
-  currentIndex = 0; flipped = false; editing = null; selfDrafts.clear();
   await save();
   showView(cards.length ? 'today' : 'role');
  
@@ -4492,7 +3386,7 @@ async function startWith(cards) {
 
 
 /* ---------- tooltips ---------- */
-let tipTimer = null, tipHideTimer = null, tipDescribedEl = null;
+let tipTimer = null, tipHideTimer = null, tipDescribedEl = null, tipActiveEl = null;
 function positionTooltip(target) {
   const tip = $('tooltip');
   const r = target.getBoundingClientRect();
@@ -4522,12 +3416,18 @@ function showTooltip(target) {
     tipDescribedEl.removeAttribute('aria-describedby');
   tipDescribedEl = control || null;
   if (tipDescribedEl) tipDescribedEl.setAttribute('aria-describedby', 'tooltip');
+  if (tipActiveEl && tipActiveEl !== target) tipActiveEl.classList?.remove('tip-active');
+  tipActiveEl = target;
+  target.classList?.add('tip-active');
+  document.body.classList.add('has-tip-active');
   positionTooltip(target);
 }
 function hideTooltip() {
   clearTimeout(tipTimer); clearTimeout(tipHideTimer);
   if (tipDescribedEl) tipDescribedEl.removeAttribute('aria-describedby');
   tipDescribedEl = null;
+  if (tipActiveEl) { tipActiveEl.classList?.remove('tip-active'); tipActiveEl = null; }
+  document.body.classList.remove('has-tip-active');
   $('tooltip').hidden = true;
 }
 function wireTooltips() {
@@ -4567,12 +3467,9 @@ function wireTooltips() {
 /* ---------- guided tour (coach marks) ---------- */
 function guideSteps() {
   return [
-    { target: '#card-title', title: 'guide.edit.title', body: 'guide.edit.body' },
-    { target: '#flip-card', title: 'guide.flip.title', body: 'guide.flip.body' },
-    { target: '.today-actions', title: 'guide.move.title', body: 'guide.move.body' },
-    { target: '#today-card-session', title: 'guide.session.title', body: 'guide.session.body' },
+    { target: '#nautilus-frame', title: 'guide.today.title', body: 'guide.today.body' },
     { target: '[data-view="role"]', title: 'guide.rpg.title', body: 'guide.rpg.body' },
-    { target: '#today-self', title: 'guide.journal.title', body: 'guide.journal.body' },
+    { target: '[data-view="game"]', title: 'guide.journal.title', body: 'guide.journal.body' },
     { target: '[data-view="settings"]', title: 'guide.language.title', body: 'guide.language.body' },
     { target: '[data-view="settings"]', title: 'guide.print.title', body: 'guide.print.body' },
   ].filter((step) => {
@@ -4581,11 +3478,11 @@ function guideSteps() {
   });
 }
 function maybeAutoGuide() {
-  if (guide || editing || !state?.onboarded) return;
+  if (guide || !state?.onboarded) return;
   if (localStorage.getItem(LS_GUIDE)) return;
   if (!state.cards.length) return; // wait until there is a card to point at
   setTimeout(() => {
-    if (!guide && !editing && !$('view-today').hidden &&
+    if (!guide && !$('view-today').hidden &&
         !$('card-dialog').open) startGuide(false);
   }, 400);
 }
@@ -4596,8 +3493,6 @@ function startGuide(force) {
     return;
   }
   if ($('view-today').hidden) showView('today');
-  const cardSession = $('today-card-session');
-  if (cardSession) cardSession.open = true; // tour targets live inside it
   hideTooltip();
   guide = { steps: guideSteps(), index: 0, returnFocus: document.activeElement };
   if (!guide.steps.length) { guide = null; return; }
@@ -4667,8 +3562,27 @@ function guideMove(delta) {
 
 /* ---------- wiring ---------- */
 function wire() {
-  document.querySelectorAll('.tabs [data-view]').forEach((b) => {
+  const tabButtons = [...document.querySelectorAll('.tabs [data-view]')];
+  tabButtons.forEach((b, i) => {
     b.addEventListener('click', () => showView(b.dataset.view));
+    b.addEventListener('keydown', (e) => {
+      let next = null;
+      if (e.key === 'ArrowRight') next = tabButtons[(i + 1) % tabButtons.length];
+      else if (e.key === 'ArrowLeft')
+        next = tabButtons[(i - 1 + tabButtons.length) % tabButtons.length];
+      else if (e.key === 'Home') next = tabButtons[0];
+      else if (e.key === 'End') next = tabButtons[tabButtons.length - 1];
+      if (!next) return;
+      e.preventDefault();
+      showView(next.dataset.view);
+      next.focus();
+    });
+  });
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest?.('[data-card-todo-form]');
+    if (!form) return;
+    e.preventDefault();
+    submitCardTodo(form);
   });
   $('btn-start-template').addEventListener('click', () => startWith(templateCards()));
   $('btn-start-blank').addEventListener('click', () => startWith([]));
@@ -4677,105 +3591,12 @@ function wire() {
     e.target.value = '';
   });
 
-  $('flip-card').addEventListener('click', (e) => {
-    if (guide || pendingAdvance) return;
-    if (window.getSelection?.().toString()) return; // selecting text, not a tap
-    const field = e.target.closest?.('[data-edit-field]');
-    if (field) { openInlineEditor(field.dataset.editField); return; }
-    setFlipped(!flipped); // empty space flips; text edits
-  });
-  $('flip-card').addEventListener('keydown', (e) => {
-    const field = e.target.closest?.('[data-edit-field]');
-    if (field && (e.key === 'Enter' || e.key === 'F2')) {
-      e.preventDefault(); openInlineEditor(field.dataset.editField);
-    }
-  });
-  $('btn-prev').addEventListener('click', () => move(-1));
-  $('btn-next').addEventListener('click', () => move(1));
-  $('today-self').addEventListener('click', (e) => {
-    const ratingBtn = e.target.closest?.('[data-self-rating]');
-    const card = currentSessionCard();
-    if (ratingBtn && card) {
-      const rating = Number(ratingBtn.dataset.selfRating);
-      persistDraftRating(card, rating).then((wasSameRating) => {
-        $('today-self').dataset.sig = ''; renderToday();
-        focusNoScroll(document.querySelector(`[data-self-rating="${rating}"]`), captureScrollState());
-        scheduleRatingAdvance(card, wasSameRating);
-      });
-      return;
-    }
-    if (e.target.closest?.('#btn-save-self')) saveSelfRating();
-    else if (e.target.closest?.('#btn-clear-self')) clearSelfRating();
-  });
-  $('today-self').addEventListener('input', (e) => {
-    const card = currentSessionCard();
-    if (!card) return;
-    const draft = selfDraft(card);
-    if (e.target.id === 'self-journal-text') draft.text = e.target.value;
-    else return;
-    draft.dirty = true;
-    clearTimeout(draft.advanceTimer);
-    const saveBtn = $('btn-save-self'); if (saveBtn) saveBtn.disabled = false;
-  });
-  $('today-self').addEventListener('focusin', (e) => {
-    if (e.target.id === 'self-journal-text') {
-      const card = currentSessionCard();
-      if (card) clearTimeout(selfDraft(card).advanceTimer);
-    }
-  });
-  $('btn-end-session-summary').addEventListener('click', endSession);
-  $('btn-review-cooling').addEventListener('click', reviewCoolingCards);
-  $('btn-continue-session').addEventListener('click', resumeSession);
-  $('setting-auto-advance').addEventListener('change', async (e) => {
-    state.settings.autoAdvance = e.target.checked;
-    await save();
-  });
-  $('inline-editor').addEventListener('input', onInlineInput);
-  $('inline-editor').addEventListener('change', onInlineInput);
-  $('inline-editor').addEventListener('submit', (e) => { e.preventDefault(); closeInlineEditor(true); });
-  $('btn-inline-cancel').addEventListener('click', () => closeInlineEditor(false));
   document.addEventListener('keydown', (e) => {
-    if (guide) {
-      if (e.key === 'Escape') endGuide();
-      else if (e.key === 'ArrowRight') guideMove(1);
-      else if (e.key === 'ArrowLeft') guideMove(-1);
-      return;
-    }
-    if (e.key === 'Escape') hideTooltip();
-    if ($('card-dialog').open || $('picker-dialog').open) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && editing) {
-      e.preventDefault(); saveInlineEditor(); return;
-    }
-    if (e.key === 'Escape' && editing) { closeInlineEditor(false); return; }
-    if ($('view-today').hidden) return;
-    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
-    if (document.activeElement?.dataset?.editField && (e.key === ' ' || e.key === 'Enter')) {
-      e.preventDefault();
-      openInlineEditor(document.activeElement.dataset.editField);
-      return;
-    }
-    if (e.key === 'ArrowLeft' && !editing) move(-1);
-    else if (e.key === 'ArrowRight' && !editing) move(1);
-    else if (e.key === ' ') { e.preventDefault(); setFlipped(!flipped); }
-    else if (/^[0-9]$/.test(e.key) && !editing) {
-      const card = currentSessionCard();
-      if (card) {
-        persistDraftRating(card, Number(e.key)).then((wasSameRating) => {
-          $('today-self').dataset.sig = ''; renderToday();
-          scheduleRatingAdvance(card, wasSameRating);
-        });
-      }
-    } else if (e.key.toLowerCase() === 's') saveSelfRating(); // flushes editor first
-    else if (e.key.toLowerCase() === 'e' && !editing) openInlineEditor('title');
+    if (!guide) return;
+    if (e.key === 'Escape') endGuide();
+    else if (e.key === 'ArrowRight') guideMove(1);
+    else if (e.key === 'ArrowLeft') guideMove(-1);
   });
-  let touchX = null;
-  $('flip-card').addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
-  $('flip-card').addEventListener('touchend', (e) => {
-    if (touchX == null || editing) { touchX = null; return; }
-    const dx = e.changedTouches[0].clientX - touchX;
-    touchX = null;
-    if (Math.abs(dx) > 60) move(dx < 0 ? 1 : -1);
-  }, { passive: true });
 
   const typeCardClick = async (e) => {
     const copyBtn = e.target.closest('button[data-copy-card]');
@@ -4831,7 +3652,7 @@ function wire() {
       if (isPurposeCard(card)) selectedPurposeId = null;
       if (isGameCard(card)) selectedGameId = null;
       renderRpg();
-    } else if (act === 'open') openCardInTodayOrEditor(card);
+    } else if (act === 'open') gotoCard(card);
     else if (act === 'archive' || act === 'restore') {
       if (act === 'restore' && isRoleCard(card) && roleCount() >= MAX_ROLES) {
         toast(limitMessage('roleFull')); return;
@@ -4896,7 +3717,7 @@ function wire() {
     } else if ((act === 'view-purpose' || act === 'view-game') && card) gotoCard(card);
     else if (act === 'select-game' && card) { selectedGameId = card.id; renderRoles(); }
     else if (act === 'goto-role' && card) gotoCard(card);
-    else if (act === 'open' || act === 'open-game') openCardInTodayOrEditor(card);
+    else if (act === 'open' || act === 'open-game') gotoCard(card);
  else if (act === 'add-purpose') openPicker('role-purpose', btn.dataset.id);
     else if (act === 'add-game') openPicker('purpose-game', btn.dataset.id);
     else if (act === 'add-role') openPicker('purpose-role', btn.dataset.id); else if (act === 'attach-purpose' && card) {
@@ -5028,7 +3849,6 @@ function wire() {
   $('card-form').addEventListener('input', () =>
     refreshEditorDefaultUi('f', dialogDefaultBaseline, dialogDefaultFields));
   $('f-category').addEventListener('input', updateWhyEditorVisibility);
-  $('ie-category').addEventListener('input', updateWhyEditorVisibility);
   $('btn-cancel-card').addEventListener('click', () => $('card-dialog').close());
 
   for (const id of ['print-layout', 'print-scope', 'print-sides']) {
@@ -5042,7 +3862,6 @@ function wire() {
     localStorage.setItem(LS_THEME, e.target.value); applyTheme();
   });
   $('setting-language').addEventListener('change', async (e) => {
-    if (editing) closeInlineEditor(true);
     localStorage.setItem(LS_LANG, e.target.value);
     await applyLanguage();
     renderToday(); renderDeck(); renderRoles(); renderAttention(); renderPrintSummary(); renderStorageInfo();
@@ -5073,8 +3892,7 @@ function wire() {
     try { localStorage.removeItem(NAU_LS_KEY); } catch { /* ignore */ }
     nauFrameSeeded = true; // do not re-seed from the cleared state
     reloadNautilusFrame();
-    cancelPendingAdvance(); reviewingSummary = false;
-    state = emptyState(); currentIndex = 0; flipped = false; editing = null; selfDrafts.clear();
+      state = emptyState();
     toast(t('toast.cleared'));
     showView('onboarding');
   });

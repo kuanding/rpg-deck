@@ -20,7 +20,7 @@ const loc = Object.fromEntries(codes.map((c) =>
 const keys = Object.keys(loc.en).sort().join(',');
 for (const c of codes) {
   if (Object.keys(loc[c]).sort().join(',') !== keys) fail(c + ' parity');
-  if (!loc[c]['app.version'].includes('3.28.0')) fail(c + ' version');
+  if (!loc[c]['app.version'].includes('3.29.0')) fail(c + ' version');
   for (const k of Object.keys(loc.en)) {
     const ph = (v) => [...String(v).matchAll(/\{(\w+)\}/g)]
       .map((m) => m[1]).sort().join(',');
@@ -51,14 +51,14 @@ for (const sheet of [css, nauCss]) {
   if (!/overflow-wrap:anywhere/.test(sheet)) fail('wrap-anywhere missing');
 }
 // Wrapping, not truncation, on primary bars; tooltip scrolls.
-if (!css.includes('.today-actions,.self-actions{flex-wrap:wrap}'))
-  fail('action bars still nowrap');
+if (css.includes('.today-actions') || css.includes('.self-actions'))
+  fail('removed session action bars remain in CSS');
 if (!/\.tooltip\{[^}]*overflow-y:auto/.test(css.slice(css.indexOf('v3.27'))))
   fail('tooltip does not scroll');
 if (!css.includes('.tabs button{min-width:0')) fail('tabs min-width');
 // Nautilus muted contrast on canvas (was #73807b = 3.65:1).
 if (nauCss.includes('--muted: #73807b')) fail('low-contrast muted remains');
-if (!nauCss.includes('--muted: #55665f')) fail('muted contrast fix missing');
+if (!nauCss.includes('--muted:#44554e')) fail('muted contrast fix missing');
 if (!nauCss.includes('html.embedded #settings-button{position:static}'))
   fail('embedded gear still fixed on mobile');
 // Dark theme variables exist in both sheets.
@@ -66,6 +66,6 @@ for (const sheet of [css, nauCss])
   if (!sheet.includes('#111816') || !sheet.includes('#63c7ba'))
     fail('dark Nautilus palette missing');
 // Version / cache.
-if (!source.includes("const APP_VERSION = '3.28.0'")) fail('APP_VERSION');
-if (!sw.includes("const CACHE = 'rpg-deck-v3-28-0'")) fail('SW cache');
+if (!source.includes("const APP_VERSION = '3.29.0'")) fail('APP_VERSION');
+if (!sw.includes("const CACHE = 'rpg-deck-v3-29-0'")) fail('SW cache');
 console.log('theme-locale regression: PASS');

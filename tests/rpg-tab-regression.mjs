@@ -101,7 +101,7 @@ if (tabs.join(',')!=='today,role,purpose,game,settings') { console.error('tabs '
 for (const gone of ['view-roles','view-attention','view-deck','view-print','view-rpg','data-view="rpg"','data-rpg-mode','data-view="roles"','data-view="attention"','data-view="deck"','data-view="print"']) {
   if (html.includes(gone) || source.includes(gone)) { console.error('still contains '+gone); process.exit(1); }
 }
-for (const need of ['id="view-role"','id="view-purpose"','id="view-game"','id="rpg-purpose-panel"','id="rpg-game-panel"','id="settings-print"','id="print-layout"','id="print-scope"','id="print-sides"','id="btn-print"','id="f-game-links"','id="ie-game-links"']) {
+for (const need of ['id="view-role"','id="view-purpose"','id="view-game"','id="rpg-purpose-panel"','id="rpg-game-panel"','id="settings-print"','id="print-layout"','id="print-scope"','id="print-sides"','id="btn-print"','id="f-game-links"']) {
   if (!html.includes(need)) { console.error('missing '+need); process.exit(1); }
 }
 let firstKeys=null;

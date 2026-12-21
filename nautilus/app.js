@@ -205,12 +205,14 @@
         (card?.title ? ` · ${card.title}` : "") +
         (card?.archived ? ` · ${t("rpgArchived")}` : "") +
         (block.rpg.auto ? ` · ${t("rpgAuto")}` : "");
-      chip.title = t("rpgChangeLink");
+      chip.dataset.tip = "tipLinkChip";
+      chip.dataset.ariaAction = t("rpgChangeLink");
     } else {
       chip.textContent = t("rpgLink");
-      chip.title = t("rpgLinkTitle");
+      chip.dataset.tip = "tipLinkChip";
+      chip.dataset.ariaAction = t("rpgLinkTitle");
     }
-    chip.setAttribute("aria-label", `${chip.title}: ${parsed.description}`);
+    chip.setAttribute("aria-label", `${chip.dataset.ariaAction}: ${parsed.description}`);
     chip.addEventListener("click", () =>
       postToParent({
         type: "rpg-nautilus-open-picker",
@@ -226,7 +228,7 @@
       unlink.type = "button";
       unlink.className = "rpg-link-unlink";
       unlink.textContent = "×";
-      unlink.title = t("rpgUnlink");
+      unlink.dataset.tip = "tipUnlinkChip";
       unlink.setAttribute("aria-label", `${t("rpgUnlink")}: ${parsed.description}`);
       unlink.addEventListener("click", () => unmapBlock(block.id));
       wrap.append(unlink);
@@ -330,7 +332,7 @@
     document.getElementById("syntax-copy").innerHTML = t("hintHtml");
     document.getElementById("site-credit").innerHTML = t("creditHtml");
 
-    setAttribute("today-button", "title", "todayButton");
+    setAttribute("journal-date", "aria-label", "chooseDate");
     setAttribute("settings-button", "aria-label", "settingsAria");
     setAttribute("mobile-settings-button", "aria-label", "settingsAria");
     setAttribute("previous-day", "aria-label", "previousDay");
@@ -967,7 +969,7 @@
       handle.type = "button";
       handle.className = "drag-handle";
       handle.textContent = "⠿";
-      handle.title = t("dragReorder");
+      handle.dataset.tip = "tipDrag";
       handle.setAttribute("aria-label", t("dragReorder"));
       handle.addEventListener("pointerdown", (event) => beginPointerDrag(event, block.id));
 
@@ -978,8 +980,8 @@
       marker.className = parsed.type === "task" ? "task-toggle" : "block-bullet";
       if (parsed.type === "task") {
         marker.type = "button";
-        marker.title = parsed.done ? t("markUndone") : t("markDone");
-        marker.setAttribute("aria-label", marker.title);
+        marker.dataset.tip = "tipDone";
+        marker.setAttribute("aria-label", parsed.done ? t("markUndone") : t("markDone"));
         marker.addEventListener("click", () => toggleDone(block.id));
       }
 
@@ -989,6 +991,7 @@
       input.value = block.text;
       input.placeholder = t("blockPlaceholder");
       input.dataset.id = block.id;
+      input.dataset.tip = "tipBlockInput";
       input.setAttribute("aria-label", t("blockContent"));
       input.addEventListener("input", () => {
         const wasDone = parseBlock(block, state.settings).done;
@@ -1026,7 +1029,7 @@
       deleteButton.type = "button";
       deleteButton.className = "block-delete";
       deleteButton.textContent = "×";
-      deleteButton.title = t("deleteBlock");
+      deleteButton.dataset.tip = "tipDelete";
       deleteButton.setAttribute("aria-label", t("deleteBlock"));
       deleteButton.addEventListener("click", () => deleteBlock(block.id));
 
@@ -1431,6 +1434,7 @@
       tabindex: event.todo && !event.done ? "0" : "-1",
       role: event.todo && !event.done ? "button" : "img",
       "aria-label": `${event.description}, ${formatClock(start)}–${formatClock(end)}`,
+      "data-tip": event.todo && !event.done ? "tipSpiralTask" : "tipSpiral",
     });
     const title = svgElement(
       "title",
@@ -1623,6 +1627,7 @@
     overflow.forEach((event) => {
       const button = document.createElement("button");
       button.type = "button";
+      button.dataset.tip = "tipOverflowItem";
       button.textContent = event.description;
       button.addEventListener("click", () => {
         const input = document.querySelector(
@@ -1700,7 +1705,9 @@
     document.documentElement.dataset.theme = resolved;
   }
 
+  let settingsOpener = null;
   function openSettings() {
+    settingsOpener = document.activeElement;
     const drawer = document.getElementById("settings-drawer");
     const settings = state.settings;
     document.getElementById("workday-start").value = timeInputValue(settings.workdayStart);
@@ -1722,7 +1729,7 @@
     drawer.classList.remove("open");
     drawer.setAttribute("aria-hidden", "true");
     document.getElementById("settings-button").setAttribute("aria-expanded", "false");
-    document.getElementById("settings-button").focus();
+    (settingsOpener?.focus ? settingsOpener : document.getElementById("settings-button")).focus();
   }
 
   function commitSettings() {
@@ -2104,8 +2111,7 @@
       return {
         rpg: Array.isArray(data.cards)
           ? { cards: data.cards, checkins: data.checkins,
-              settings: data.settings, session: data.session,
-              onboarded: data.onboarded }
+              settings: data.settings, onboarded: data.onboarded }
           : null,
         nautilus: isPlainObject(data.nautilus) ? data.nautilus : null,
         source: "legacy-rpg",
@@ -2121,7 +2127,10 @@
   }
   function stashRpg(rpg) {
     try {
-      if (rpg) localStorage.setItem(SHARED_RPG_KEY, JSON.stringify(rpg));
+      if (rpg) {
+        const { session: _legacySession, ...rest } = rpg;
+        localStorage.setItem(SHARED_RPG_KEY, JSON.stringify(rest));
+      }
       else localStorage.removeItem(SHARED_RPG_KEY);
     } catch { /* storage unavailable: export simply omits rpg */ }
   }
@@ -2132,7 +2141,7 @@
       app: "Nautilus Static",
       exportedAt: new Date().toISOString(),
       rpg: rpgSection || { cards: [], checkins: {}, settings: {},
-        session: null, onboarded: false },
+        onboarded: false },
       nautilus: currentState,
     };
   }
@@ -2235,7 +2244,95 @@
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
   }
 
+
+  /* ---------- tooltips: Why/Use/Example on hover, focus and touch ----------
+     Mirrors RPG Deck: hovering or keyboard-focusing a control highlights
+     it (and its block row) and shows help; touch shows it alongside the
+     tap. No visible clutter until invoked; Escape/scroll/resize dismiss. */
+  let tipTimer = null, tipHideTimer = null, tipDescribedEl = null, tipActiveEl = null;
+  function positionTooltip(target) {
+    const tip = document.getElementById("tooltip");
+    if (!tip) return;
+    const r = target.getBoundingClientRect();
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let left = r.left + r.width / 2 - w / 2;
+    left = Math.min(Math.max(left, 8), Math.max(8, window.innerWidth - w - 8));
+    let top = r.top - h - 8;
+    if (top < 8) top = r.bottom + 8;
+    top = Math.min(top, Math.max(8, window.innerHeight - h - 8));
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+  function showTooltip(target) {
+    if (!target?.dataset?.tip) return;
+    const tip = document.getElementById("tooltip");
+    if (!tip) return;
+    tip.textContent = t(target.dataset.tip);
+    const control = target.matches?.("label")
+      ? target.querySelector("input,textarea,select,button") : target;
+    if (tipDescribedEl && tipDescribedEl !== control)
+      tipDescribedEl.removeAttribute("aria-describedby");
+    tipDescribedEl = control || null;
+    if (tipDescribedEl) tipDescribedEl.setAttribute("aria-describedby", "tooltip");
+    if (tipActiveEl && tipActiveEl !== target) {
+      tipActiveEl.classList?.remove("tip-active");
+      tipActiveEl.closest?.(".block-row")?.classList.remove("tip-active");
+    }
+    tipActiveEl = target;
+    target.classList?.add("tip-active");
+    target.closest?.(".block-row")?.classList.add("tip-active");
+    document.body.classList.add("has-tip-active");
+    positionTooltip(target);
+  }
+  function hideTooltip() {
+    clearTimeout(tipTimer); clearTimeout(tipHideTimer);
+    if (tipDescribedEl) tipDescribedEl.removeAttribute("aria-describedby");
+    tipDescribedEl = null;
+    if (tipActiveEl) {
+      tipActiveEl.classList?.remove("tip-active");
+      tipActiveEl.closest?.(".block-row")?.classList.remove("tip-active");
+      tipActiveEl = null;
+    }
+    document.body.classList.remove("has-tip-active");
+    const tip = document.getElementById("tooltip");
+    if (tip) tip.hidden = true;
+  }
+  function wireTooltips() {
+    document.addEventListener("mouseover", (e) => {
+      const el = e.target.closest?.("[data-tip]");
+      if (!el) return;
+      clearTimeout(tipTimer);
+      tipTimer = setTimeout(() => showTooltip(el), 350);
+    });
+    document.addEventListener("mouseout", (e) => {
+      const el = e.target.closest?.("[data-tip]");
+      if (el && !el.contains(e.relatedTarget)) hideTooltip();
+    });
+    document.addEventListener("focusin", (e) => {
+      const el = e.target.closest?.("[data-tip]");
+      if (el) showTooltip(el);
+    });
+    document.addEventListener("focusout", hideTooltip);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hideTooltip();
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch") return;
+      const el = e.target.closest?.("[data-tip]");
+      if (!el) return;
+      showTooltip(el);
+      clearTimeout(tipHideTimer);
+      const tip = document.getElementById("tooltip");
+      tipHideTimer = setTimeout(hideTooltip,
+        Math.min(12000, Math.max(5000, (tip?.textContent || "").length * 45)));
+    }, { passive: true });
+    window.addEventListener("scroll", hideTooltip, { passive: true, capture: true });
+    window.addEventListener("resize", hideTooltip);
+  }
+
   function bindEvents() {
+    wireTooltips();
     document.getElementById("add-block").addEventListener("click", () => addBlock());
     document.getElementById("work-notes-input").addEventListener("input", (event) => {
       currentJournal().notes = event.currentTarget.value;
@@ -2279,8 +2376,19 @@
       saveState();
     });
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && document.getElementById("settings-drawer").classList.contains("open")) {
-        closeSettings();
+      const drawer = document.getElementById("settings-drawer");
+      if (!drawer.classList.contains("open")) return;
+      if (event.key === "Escape") { closeSettings(); return; }
+      if (event.key !== "Tab") return;
+      const focusable = [...drawer.querySelectorAll(
+        "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]",
+      )].filter((el) => el.getClientRects().length > 0);
+      if (!focusable.length) return;
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault(); first.focus();
       }
     });
     const themeQuery = matchMedia("(prefers-color-scheme: dark)");
@@ -2346,6 +2454,16 @@
             });
           }
         }
+      } else if (data.type === "rpg-nautilus-add-block" && data.block?.id &&
+          /^\d{4}-\d{2}-\d{2}$/.test(data.dateKey || "") && state) {
+        // Todo created from an RPG card detail: insert once, jump to
+        // that day so "Go to Today" shows it linked.
+        const journal = ensureJournal(data.dateKey);
+        if (!journal.blocks.some((b) => b.id === data.block.id))
+          journal.blocks.push(normalizeBlock(data.block));
+        state.selectedDate = data.dateKey;
+        saveState(true);
+        renderPage();
       } else if (data.type === "rpg-nautilus-map" && data.card?.id) {
         applyRpgMap(data.blockId, data.card);
       } else if (data.type === "rpg-nautilus-unmap") {

@@ -1,11 +1,11 @@
 # RPG Deck
 
-A local-first open-ended index-card deck for your **Role, Purpose and Games**.
-Start with your cards and go through as many as you feel like — who you
-want to be, why it matters, and the games you are playing — then self-rate
-how you lived each Game today and optionally journal about it. Purpose
-and Role scores derive from their Games. There is no
-fixed daily set, no completion checkbox, and no finish line.
+A local-first index-card deck for your **Role, Purpose and Games**, with
+the original Nautilus day planner as Today. Plan the day, link todos to
+the Games/Purposes they serve, then self-rate how you lived each Game
+today and journal the evidence. Purpose and Role scores derive from
+their Games. There is no fixed daily set, no completion checkbox, and
+no finish line.
 
 One public page for everyone; **each person's data stays in their own
 browser**. No account, no server, no analytics, no build step.
@@ -25,50 +25,45 @@ browser**. No account, no server, no analytics, no build step.
   score anywhere. Only **daily self-rating + journal** drive ordering.
   A legacy `rating` field on old cards is preserved in storage/export
   but never shown or used.
-- **Today (original Nautilus + card link)** — Mick's original Nautilus
-  day planner is the primary Today surface, each todo linkable to a
-  Role/Purpose/Game; linked todos rank on top, evening self-rating
-  strip and the collapsed card session below it. Embedded Nautilus
-  hides its duplicate brand, topbar import/export, site credit,
-  edition nav and hint lines (Today button, settings gear/drawer,
-  syntax card, legend, notes and copy summary stay; standalone
-  Nautilus is unchanged).
-- **Card session (open-ended)** — no fixed daily set. The queue is
-  locked to **Games only**, ordered by **Needs Attention**
-  (last-update, oldest first); there are no order/scope controls
-  (stored legacy settings are preserved harmlessly, unused).
-  **2-day rotation applies to Games:** every Game gets a turn — waiting
-  Games come first, and a Game directly updated by self-rating or
-  journal rests for 2 calendar days, then returns (normal queues hold
-  only waiting Games; when no Games wait, Today shows a done/cooling
-  summary (one summary line + average) with the next return
-  date/count instead of repeating cards rated today. **Review
-  cooling cards** is an explicit opt-in). Purpose/Role
-  cards are not in the default rating queue and never cool down; opening
-  one shows its **derived score** (mean-of-means from its Games) plus an
-  optional **reflection journal** instead of rating buttons. Legacy
-  direct Purpose/Role ratings are preserved in storage/export but never
-  shown or used. Go through as many Games as you feel like
-  (tap the card / Space to flip, Prev/Next, swipe or ← → to move),
-  self-rate **“How did I live this today?”** (0–9) with an optional
-  journal. Summary actions are **Review cooling cards**, **Resume**
-  and **End session** only.
-  **Save & next advances** to the next waiting Game with Undo, or stops
-  at the done summary when none wait,
-  even with no change; tapping a rating number also advances after a
-  brief pause (toggle that tap behaviour in Settings). **Click any
-  text** on the card (or `E`) to edit inline with live preview and
-  autosave; clicking empty space flips. A guided tour explains this;
-  replay it from Settings → Help.
-- **Viewport-fit, left/right UI** — on tablet/desktop the card sits on
-  the **left** and self-rating, actions and journal form a **right-hand
-  column**; on mobile the card fills the space above a **one-line action
-  bar** (Prev / Next), a **one-line 0–9 self-rating
-  row**, and collapsible journal sections, so nothing primary is buried
-  in a tall bottom stack. The page itself does not scroll on ordinary
-  heights; long lists scroll inside their panels, the card editor is a
-  drawer, and short viewports / large text / zoom fall back to normal
-  page scrolling instead of clipping.
+- **Today = original Nautilus + evening rating** — Mick's original
+  Nautilus day planner is the whole Today surface (no card session, no
+  extra tab): type todos with duration/fixed-time/progress/urgent
+  syntax, link any todo to a Role/Purpose/Game (linked todos rank and
+  schedule first, fixed events keep their time), and rate Games 0–9 in
+  the evening strip below. Embedded Nautilus hides its duplicate brand,
+  topbar import/export, site credit, edition nav and hint lines (Today
+  button, settings gear/drawer, syntax card, legend, notes and copy
+  summary stay; standalone Nautilus is unchanged).
+- **Add todo from a card** — every Role/Purpose/Game detail has an
+  "Add today's todo" input: type the action (duration/time syntax
+  works) and it lands in today's Nautilus auto-linked to that card,
+  with a remembered mapping rule and an "added" journal entry on the
+  card. Feedback offers **Go to Today**; duplicates already on Today
+  are detected instead of added twice.
+- **Self-rating + 2-day rotation** — rate Games **“How did I live this
+  today?”** (0–9) in the evening strip or Game detail, with journal
+  evidence. A Game updated by rating/journal/edit rests 2 calendar
+  days (cooling), then returns as waiting; lists sort by last update,
+  oldest first, so updated cards sink to the bottom. Purpose/Role
+  scores derive mean-of-means from their Games; their journals are for
+  reflection. Legacy direct Purpose/Role ratings are preserved in
+  storage/export but never shown or used.
+- **Why/Use/Example help everywhere** — hovering, keyboard-focusing or
+  touching any control, field, card, todo or link chip highlights it
+  (subtly dimming surrounding cards/rows) and shows a localized
+  Why/Use/Example tooltip, in the RPG shell and inside Nautilus, so no
+  tutorial is necessary. Escape/scroll dismisses; a short guided tour
+  remains in Settings → Help.
+- **Accessibility** — larger base/minimum type (scaling up on
+  high-resolution displays), stronger contrast, 44px touch targets,
+  visible focus rings, tablist arrow-key navigation, drawer focus
+  trap/return, 200% zoom reflow (page scrolls instead of clipping),
+  reduced-motion and forced-colors support.
+- **Viewport-fit, left/right UI** — Role/Purpose/Game each use the same
+  left-list/right-detail layout; mobile stacks list above detail. The
+  page itself does not scroll on ordinary heights; long lists scroll
+  inside their panels, and short viewports / large text / zoom fall
+  back to normal page scrolling instead of clipping.
 - **RPG tab — Role / Purpose / Game card views** — three sub-tabs view
   the three card types. **Role** lists every Role (max 8) on the left
   with Purposes counter (n/4), derived score and last update; the right
@@ -103,7 +98,7 @@ browser**. No account, no server, no analytics, no build step.
   + journal-staleness bonus; Purpose/Role scores derive mean-of-means
   from Games.
 - **Journal (append-only)** — every Role, Purpose and Game card keeps
-  its own dated journal. Add new entries in Today, detail, hierarchy
+  its own dated journal. Add new entries in detail, hierarchy
   and the card editor; existing entries are read-only, never edited or
   deleted. Latest entry is on top, entry text on the left and
   date/time on the right (smaller below on narrow screens). Count
@@ -146,7 +141,7 @@ browser**. No account, no server, no analytics, no build step.
   text yours and it then stays as written. Legacy per-language texts
   from older versions are preserved in storage/export, unused.
 - **Theme** — follows the system light/dark setting; override in
-  Settings, where theme, language and auto-advance share one panel
+  Settings, where theme and language share one panel
   and Print / Archived cards / Your data / Help are collapsed
   sections (all controls, archived restore, export/import, print
   and guide replay included).
@@ -207,7 +202,8 @@ js/theme-init.js        applies saved theme/language before first paint
 locales/*.json          UI strings + example deck per language
 nautilus/               original Nautilus day planner (embedded in Today;
                         copied from github.com/kuanding/Nautilus html/,
-                        plus a per-todo Role/Purpose/Game link chip)
+                        plus a per-todo Role/Purpose/Game link chip,
+                        Why/Use/Example tooltips and accessibility layer)
 manifest.webmanifest    PWA manifest
 sw.js                   service worker (offline cache)
 icons/                  app icons
@@ -1162,3 +1158,34 @@ MIT — do what you like with it.
   future format versions are rejected.
 - Service-worker cache `rpg-deck-v3-28-0`. New
   `tests/shared-format-regression.mjs`.
+
+## Version 3.29.0 changes
+
+- **Card session removed from Today** — Today is now only the original
+  Nautilus day planner plus the evening self-rating strip; no extra
+  tab. Flip card, Prev/Next, inline Today editor, session summary,
+  auto-advance setting and their code/locales/CSS are deleted. Game
+  detail rating/journal, evening rating, last-update sort and the
+  2-day cooling rotation are unchanged. Exports no longer write
+  `rpg.session`; legacy backups containing it import with the session
+  ignored and cards/checkins/Nautilus intact.
+- **Why/Use/Example tooltips across Today/Nautilus** — every Nautilus
+  control/field (date nav, syntax, block input/drag/done/delete, link
+  chip/unlink, add block, completed/overflow, now/spiral/legend, work
+  notes, copy summary, all settings drawer fields) plus parent
+  onboarding/dialog/settings summaries, localized in
+  en/zh-TW/ja/ko/th, on hover, keyboard focus and touch, with
+  highlight + subtle surrounding dim, `aria-describedby`, Escape and
+  scroll dismissal, and no visible clutter.
+- **Accessibility review (shell + Nautilus)** — base type 17px scaling
+  to 18/20px on high-resolution displays, minimum text raised,
+  contrast strengthened, 44px touch targets, visible focus rings,
+  tablist arrow/Home/End keys, settings-drawer focus trap and focus
+  return, 200% zoom reflow, reduced-motion and forced-colors rules.
+- **Add todo from card detail** — Role/Purpose/Game details create
+  today's Nautilus todo auto-linked to the card (mapping rule +
+  journal "added" entry, duplicate guard, Go to Today feedback).
+- Service-worker cache `rpg-deck-v3-29-0`. Session-era tests updated;
+  new `tests/today-nautilus-only-regression.mjs`,
+  `tests/accessibility-regression.mjs` and
+  `tests/card-todo-regression.mjs`.

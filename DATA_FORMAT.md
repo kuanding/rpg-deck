@@ -9,13 +9,12 @@ standalone). Both apps export and import exactly this envelope:
   "formatVersion": 1,
   "app": "rpg-deck",
   "schemaVersion": 17,
-  "appVersion": "3.28.0",
+  "appVersion": "3.29.0",
   "exportedAt": "2026-12-21T00:00:00.000Z",
   "rpg": {
     "cards": [],
     "checkins": {},
     "settings": {},
-    "session": null,
     "onboarded": true
   },
   "nautilus": {
@@ -48,5 +47,8 @@ standalone). Both apps export and import exactly this envelope:
   present. Contents are then normalized field by field as before.
 - Backward compatible imports: legacy RPG backups (cards at top level,
   optional nested `nautilus`), legacy Nautilus backups (journals at top
-  level), and private seeds. Exports are always the shared envelope,
+  level), and private seeds. Legacy files may contain `rpg.session`
+  (the removed card-session queue); it is accepted and ignored, and
+  cards, checkins and Nautilus data import normally. Exports never
+  write `session`. Exports are always the shared envelope,
   named `rpg-nautilus-backup-YYYY-MM-DD.json` from both apps.

@@ -1,4 +1,5 @@
-// Regression: waiting=0 shows done/cooling, never cycles rated-today Games.
+// Regression v3.29: all Games cooling -> evening strip empty, no card
+// session cycles them; Game detail rating/journal/todo still work.
 // Run: node tests/done-cooling-regression.mjs
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -67,36 +68,25 @@ const driver = `
   // Screenshot: 16 rated today (current g0 rated 3), 4 updated yesterday.
   for(let i=0;i<16;i++) state.checkins[today].selfRatings['g'+i]={rating:i===0?3:5,journalEntryId:'',updatedAt:new Date().toISOString()};
   for(let i=16;i<20;i++) state.checkins[yesterday].selfRatings['g'+i]={rating:5,journalEntryId:'',updatedAt:new Date(yesterday+'T12:00:00').toISOString()};
-  state.session={id:'s',startedAt:'',updatedAt:'',endedAt:'',exhaustedAt:'',order:'attention',scope:'game',queueIds:cards.map(c=>c.id),index:0,seenIds:[],ratedIds:cards.slice(0,16).map(c=>c.id),skippedIds:[],journalEntryIds:[]};
-  currentIndex=0; sessionResumePending=true; explicitOpenCardId=''; reviewCooling=false;
-  const info=rotationInfo();
-  if(info.waiting!==0||info.cooling!==20||info.total!==20) throw new Error('counts '+JSON.stringify(info));
-  if(info.nextReturnKey!==addDaysKey(today,1)||info.nextReturnCount!==4) throw new Error('return '+JSON.stringify(info));
+  for(const c of cards) c.updatedAt='';
+  const infos=attentionItems('game');
+  const cooling=infos.filter(i=>i.cooling), waiting=infos.filter(i=>!i.cooling);
+  if(waiting.length!==0||cooling.length!==20) throw new Error('counts '+waiting.length+'/'+cooling.length);
+  const nextReturn=cooling.map(i=>i.nextEligibleKey).sort()[0];
+  if(nextReturn!==addDaysKey(today,1)) throw new Error('next return '+nextReturn);
+  if(cooling.filter(i=>i.nextEligibleKey===nextReturn).length!==4)
+    throw new Error('next return count');
+  // Evening strip shows no unmapped cooling Games; Today has no session.
   renderToday();
-  if(!$('today-stage').hidden) throw new Error('cooling card auto-presented');
-  if($('today-summary').hidden) throw new Error('done summary hidden');
-  if($('today-summary-title').textContent!==locale['session.doneTitle']) throw new Error('done title');
-  if(!$('today-summary-next').textContent.includes('4')) throw new Error('next return text');
-  if($('btn-review-cooling').hidden||$('btn-end-session-summary').hidden) throw new Error('review/end buttons hidden');
-  if(!$('btn-continue-session').hidden) throw new Error('loop buttons visible');
-  if(!$('today-summary-body').textContent.includes('20')) throw new Error('summary counts '+$('today-summary-body').textContent);
-  move(1); await skipToday(); renderToday();
-  if(!$('today-stage').hidden||reviewCooling) throw new Error('Next/Skip cycled cooling');
-  // Explicit opt-in review cycles cooling only.
-  await reviewCoolingCards();
-  if(!reviewCooling||$('today-stage').hidden) throw new Error('review did not open');
-  const first=currentSessionCard().id; move(1);
-  if(currentSessionCard().id===first) throw new Error('review Next did not cycle');
-  // Explicit direct open still allows editing a rated-today card, then
-  // Save/next stops at done instead of cycling another cooling card.
-  jumpToCardInSession(cardById('g0'),false); renderToday();
-  if(reviewCooling||$('today-stage').hidden||currentSessionCard().id!=='g0') throw new Error('explicit open failed');
-  await saveSelfRating();
-  if(!pendingAdvance?.queueDone) throw new Error('save did not stop at done');
-  finishPendingAdvance(); renderToday();
-  if(!$('today-stage').hidden||$('today-summary').hidden) throw new Error('after save not done');
-  await endSession();
-  if(!state.session.endedAt||reviewCooling) throw new Error('end session');
+  if($('nautilus-evening').innerHTML.includes('data-nau-rate'))
+    throw new Error('cooling games in evening strip');
+  // Explicit Game detail still allows rating/journal/todo on a cooling card.
+  const detail=cardDetailHtml(cardById('g0'),{hideClose:true});
+  if(!detail.includes('data-attention-self-rate')||
+     !detail.includes('journal-form')||
+     !detail.includes('data-card-todo-form="g0"'))
+    throw new Error('cooling detail controls missing');
+  const info={waiting:waiting.length,cooling:cooling.length,nextReturn};
   console.log('done-cooling regression: PASS',info);
   process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});

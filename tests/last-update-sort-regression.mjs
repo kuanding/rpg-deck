@@ -42,16 +42,16 @@ const driver=`
   let ids=attentionItems('game').map(i=>i.card.id);
   // never first (score tie -> deck order), then oldest -> newest.
   if (ids.join(',')!=='never-b,never-a,old,mid,recent') throw new Error('attention order '+ids);
-  // Session queue: same order, cooling (recent, <2d) excluded.
-  let queue=buildSessionQueue('attention','game');
+  // Waiting list: same order, cooling (recent, <2d) excluded.
+  let queue=attentionItems('game').filter(i=>!i.cooling).map(i=>i.card.id);
   if (queue.join(',')!=='never-b,never-a,old,mid') throw new Error('queue '+queue);
   // Self-rating from Attention moves the card to the bottom immediately.
   await selfRateFromAttention(cardById('never-b'), 5);
   ids=attentionItems('game').map(i=>i.card.id);
   if (ids[ids.length-1]!=='never-b') throw new Error('rated card not bottom '+ids);
   if (!cardById('never-b').updatedAt) throw new Error('rating did not stamp card');
-  queue=buildSessionQueue('attention','game');
-  if (queue.includes('never-b')) throw new Error('cooling rated card still queued '+queue);
+  queue=attentionItems('game').filter(i=>!i.cooling).map(i=>i.card.id);
+  if (queue.includes('never-b')) throw new Error('cooling rated card still waiting '+queue);
   // Journal update sinks the next card (delay avoids same-ms ties).
   await new Promise(r=>setTimeout(r,3));
   await addJournalEntry(cardById('never-a'),'note');

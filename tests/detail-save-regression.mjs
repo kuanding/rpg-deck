@@ -6,8 +6,9 @@ const root=new URL('..',import.meta.url).pathname;
 const source=fs.readFileSync(root+'js/app.js','utf8');
 const html=fs.readFileSync(root+'index.html','utf8');
 const css=fs.readFileSync(root+'css/styles.css','utf8');
-if(html.includes('id="btn-inline-save"')||!html.includes('id="inline-save-state-bar"'))
-  throw new Error('inline editor should autosave with status, no Save button');
+if(html.includes('id="btn-inline-save"')||html.includes('id="inline-save-state-bar"')||
+   html.includes('id="inline-editor"'))
+  throw new Error('removed Today inline editor remains');
 if(!css.includes('.detail-save-bar')||!css.includes('position:sticky'))
   throw new Error('sticky detail save bar css missing');
 class El{constructor(id=''){this.id=id;this.dataset={};this.style={};this.hidden=false;this.disabled=false;
@@ -76,7 +77,7 @@ const driver=`
    throw new Error('saved field did not survive reload');
  const exported=JSON.stringify({cards:sortedCards()});
  if(!exported.includes('saved front'))throw new Error('saved field missing from export');
- // Inline editor save-state text helpers.
+ // Save-state text helpers.
  if(saveStateText({dirty:true,saving:false,savedAt:''})!=='Unsaved changes')
    throw new Error('unsaved label wrong');
  if(!saveStateText({dirty:false,saving:false,savedAt:new Date().toISOString()}).startsWith('Saved ✓'))

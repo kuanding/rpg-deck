@@ -1,4 +1,5 @@
-// Regression: pre-rated cooling current card must not strand Today.
+// Regression v3.29: 2-day Game rotation in list/evening strip; rating
+// cools + sinks; Roles never cool and have no direct rating.
 // Run: node tests/rotation-regression.mjs
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -39,7 +40,7 @@ const documentStub = {
 };
 const storage = new Map();
 const context = {
-  console, setTimeout, clearTimeout, Intl, Date, Math, JSON, Map, Set, Promise,
+  console, process, setTimeout, clearTimeout, Intl, Date, Math, JSON, Map, Set, Promise,
   document: documentStub,
   window: { matchMedia: () => ({ matches:false }), getSelection: () => ({ toString:() => '' }) },
   matchMedia: () => ({ matches:false }),
@@ -69,60 +70,28 @@ const driver = `
   for (const id of ['graceful','c1','c2','c3','c4','c5','c6']) {
     state.checkins[today].selfRatings[id] = {rating:6,journalEntryId:'',updatedAt:new Date().toISOString()};
   }
-  state.session = {id:'s',startedAt:'',updatedAt:'',endedAt:'',exhaustedAt:'',
-    order:'attention',scope:'game',queueIds:cards.slice(1).map(c=>c.id),index:0,
-    seenIds:[],ratedIds:['graceful'],skippedIds:[],journalEntryIds:[]};
-  currentIndex = 0; sessionResumePending = true;
-  const counts = rotationCounts();
+  for(const c of cards) if(!['graceful','c1','c2','c3','c4','c5','c6'].includes(c.id)) c.updatedAt='';
+  const infos=attentionItems('game');
+  const counts={waiting:infos.filter(i=>!i.cooling).length,
+    cooling:infos.filter(i=>i.cooling).length};
   if (counts.waiting !== 33 || counts.cooling !== 6) throw new Error('counts '+JSON.stringify(counts));
+  if (attentionInfo(cardById('graceful')).cooling) throw new Error('Role must not cool');
+  const first=infos.find(i=>!i.cooling)?.card;
+  if (!first || categoryKind(first) !== 'game') throw new Error('first waiting not Game');
   renderToday();
-  const first = currentSessionCard();
-  if (!first || categoryKind(first) !== 'game') throw new Error('default queue not Games: '+first?.id);
-  if (attentionInfo(first).cooling) throw new Error('resume landed on cooling card '+first.id);
-  const panelHtml = $('today-self').innerHTML;
-  if (/id="btn-save-self"[^>]*disabled/.test(panelHtml)) throw new Error('Save & next rendered disabled');
-  if ($('btn-next').disabled || $('btn-prev').disabled) {
-    throw new Error('Next/Prev disabled with full queue');
-  }
-  // Next click path (move) advances and wraps.
-  const beforeNext = currentIndex; move(1);
-  if (currentIndex === beforeNext) throw new Error('Next did not advance');
-  move(-1);
-  if (currentIndex !== beforeNext) throw new Error('Prev did not return');
-  // Explicitly opening a Role shows derived/reflection panel (no rating
-  // buttons) and Save reflection & next advances without direct rating.
-  jumpToCardInSession(cardById('graceful'), false); renderToday();
-  if ($('today-self').innerHTML.includes('data-self-rating')) throw new Error('Role panel still has rating buttons '+currentSessionCard().id+' '+categoryKind(currentSessionCard())+' '+$('today-self').innerHTML.slice(0,300));
-  if (!$('today-self').innerHTML.includes('Derived from your Games')) throw new Error('Role derived panel missing');
-  if (/id="btn-save-self"[^>]*disabled/.test($('today-self').innerHTML)) {
-    throw new Error('Save & next disabled on pre-rated card');
-  }
-  await saveSelfRating();
-  if (!pendingAdvance) throw new Error('Save & next created no pending advance');
-  finishPendingAdvance();
-  if (currentSessionCard().id === 'graceful') throw new Error('Save reflection & next stayed on graceful');
-  // Tapping the same rating advances (force), even if auto-advance off.
-  state.settings.autoAdvance = false;
-  jumpToCardInSession(cardById('c1'), false); renderToday();
-  const wasSame = await persistDraftRating(cardById('c1'), 6);
-  if (!wasSame) throw new Error('same-rating not detected');
-  scheduleRatingAdvance(cardById('c1'), wasSame);
-  await new Promise(r=>setTimeout(r,1000));
-  if (pendingAdvance) finishPendingAdvance();
-  if (currentSessionCard().id === 'c1') throw new Error('same-rating tap did not advance');
-  // Skip always rotates.
-  const beforeSkip = currentSessionCard().id;
-  await skipToday();
-  if (currentSessionCard().id === beforeSkip) throw new Error('Skip did not advance');
-  // Next during pending feedback interrupts instead of dead-ending.
-  const cur = currentSessionCard();
-  await persistDraftRating(cur, 5);
-  await saveSelfRating();
-  if (!pendingAdvance) throw new Error('expected pending feedback');
-  const pendingCard = currentSessionCard().id;
-  move(1);
-  if (pendingAdvance) throw new Error('Next did not cancel pending feedback');
-  if (currentSessionCard().id === pendingCard) throw new Error('Next during pending did not move');
+  const evening=$('nautilus-evening').innerHTML;
+  if(!evening.includes('data-nau-rate="'+first.id+'"')) throw new Error('evening missing waiting game');
+  if(evening.includes('data-nau-rate="c1"')) throw new Error('cooling game in evening strip');
+  // Rating a waiting Game from detail/evening cools it and sinks it last.
+  await selfRateFromAttention(first, 7, {quiet:true});
+  const after=attentionItems('game');
+  if(!attentionInfo(first).cooling) throw new Error('rated game not cooling');
+  if(after.at(-1).card.id!==first.id) throw new Error('rated game not bottom');
+  if(after.filter(i=>!i.cooling).length!==32) throw new Error('waiting after rating');
+  // Role detail: derived badge, no direct rating buttons, todo form kept.
+  const roleDetail=cardDetailHtml(cardById('graceful'),{hideClose:true});
+  if(roleDetail.includes('data-attention-self-rate')) throw new Error('Role direct rating');
+  if(!roleDetail.includes('data-card-todo-form="graceful"')) throw new Error('Role todo form');
   console.log('rotation regression: PASS', {first:first.id, counts});
 })().catch(e=>{ console.error(e); process.exit(1); });
 `;
