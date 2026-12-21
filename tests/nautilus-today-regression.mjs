@@ -33,7 +33,7 @@ if (!css.includes('--accent:#0d6f69') || !css.includes('--bg:#111816') ||
   throw new Error('Nautilus theme variables missing in RPG css');
 if (css.includes('.nau-spiral') || css.includes('.nau-blocks'))
   throw new Error('clean-room planner css should be gone');
-if (!sw.includes('rpg-deck-v3-26-0')) throw new Error('sw cache not bumped');
+if (!sw.includes('rpg-deck-v3-28-0')) throw new Error('sw cache not bumped');
 for (const f of ['nautilus/index.html', 'nautilus/app.js',
                  'nautilus/styles.css', 'nautilus/translations.js'])
   if (!sw.includes(f)) throw new Error('sw precache missing ' + f);
@@ -159,7 +159,7 @@ const mk=(id,title,category,links={})=>normalizeCard({id,sourceLocale:'en',
 state=normalizeState({onboarded:true,settings:{gamesDefaultV34:true},cards:[
  mk('r1','Creator','Role'),mk('p1','Make something','Purpose',{roleIds:['r1']}),
  mk('g1','Blogging','Game',{purposeIds:['p1']}),mk('g2','Music','Game')]});
-if(state.schemaVersion!==16)throw new Error('schema not 16');
+if(state.schemaVersion!==17)throw new Error('schema not 17');
 const today=todayKey();
 // Parent normalize keeps Role links/rules + Nautilus settings.
 const norm=normalizeNautilus({selectedDate:today,

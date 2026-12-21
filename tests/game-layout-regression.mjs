@@ -105,5 +105,5 @@ for (const code of ['en','zh-TW','ja','ko','th']) {
   if (!firstKeys) firstKeys=keys; else if (keys!==firstKeys) { console.error(code+' locale parity'); process.exit(1); }
   for (const k of ['hierarchy.prevGame','hierarchy.nextGame','tip.gamePrev','tip.gameNext'])
     if (!(k in d)) { console.error(code+' missing '+k); process.exit(1); }
-  if (!d['app.version'].includes('3.26.0')) { console.error(code+' version'); process.exit(1); }
+  if (!d['app.version'].includes('3.28.0')) { console.error(code+' version'); process.exit(1); }
 }

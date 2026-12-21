@@ -58,7 +58,7 @@ const driver = `
   allLocales = { en: locale };
   state = normalizeState({ onboarded: true, settings: { gamesDefaultV34: true },
     cards: templateCards() });
-  if (state.schemaVersion !== 16) throw new Error('schema not 16');
+  if (state.schemaVersion!==17) throw new Error('schema not 17');
   const game = state.cards.find((c) => c.templateId === 'template-3');
   for (const f of ['title', 'front', 'back', 'obstacle', 'ifThen'])
     if (!isDefaultField(game, f)) throw new Error('template field not default: ' + f);
@@ -130,7 +130,7 @@ const keySets = codes.map((code) => {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
   for (const k of ['card.defaultValue', 'card.defaultLegend', 'tip.defaultValue'])
     if (!d[k]) throw new Error(code + ' missing ' + k);
-  if (!d['app.version'].includes('3.26.0')) throw new Error(code + ' version');
+  if (!d['app.version'].includes('3.28.0')) throw new Error(code + ' version');
   return Object.keys(d).sort().join(',');
 });
 if (!keySets.every((k) => k === keySets[0])) throw new Error('locale key parity');

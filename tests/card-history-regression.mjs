@@ -35,7 +35,7 @@ const driver=`
    mk('p2','Calm home','Purpose',{roleIds:['r1']}),
    mk('g1','Phones away','Game',{purposeIds:['p1']},[oldJournal])],
   checkins:{'2026-12-19':{selfRatings:{g1:{rating:5,journalEntryId:'',updatedAt:'2026-12-19T09:00:00.000Z'}}}}});
- if(state.schemaVersion!==16)throw new Error('schema not 14');
+ if(state.schemaVersion!==17)throw new Error('schema not 17');
  const game=cardById('g1');
  // Typing/autosave coalesces: no history until blur/flush, then one entry.
  updateDetailDraftField('g1','title','Phones');
@@ -114,6 +114,6 @@ for(const code of ['en','zh-TW','ja','ko','th']){
   'journal.historyEmpty','journal.historyArchived','journal.historyRestored',
   'journal.historyLinkAdded','journal.historyLinkRemoved','journal.historySelfRating'])
   if(!d[k]){console.error(code+' missing '+k);process.exit(1)}
- if(d['app.version']!=='Version 3.26.0'&&!d['app.version'].includes('3.26.0')){
+ if(d['app.version']!=='Version 3.28.0'&&!d['app.version'].includes('3.28.0')){
   console.error(code+' version '+d['app.version']);process.exit(1)}
 }

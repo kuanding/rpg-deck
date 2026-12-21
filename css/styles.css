@@ -24,6 +24,11 @@
     --default-text:#f2c96d; --default-bg:#3a2d12; --default-border:#c99a3c;
 }
 *{box-sizing:border-box}
+/* v3.26.1: author display rules (button inline-flex, desktop
+   #view-settings grid) must never override the hidden attribute —
+   without this, hidden buttons (Retry, picker Unlink, summary
+   actions, toast action) and the Settings view rendered visibly. */
+[hidden]{display:none !important}
 html{-webkit-text-size-adjust:100%}
 body{
   margin:0; background:var(--bg); color:var(--text);
@@ -949,7 +954,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .picker-add-new{align-self:flex-start}
 .picker-search-wrap{display:flex;flex-direction:column;gap:6px;font-weight:700}
 .picker-list{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0}
-.picker-option{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%;min-height:48px}
+.picker-option{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%;min-height:48px;flex:none}
+.picker-group{flex:none}
 .picker-option-main{display:flex;flex-direction:column;gap:2px;min-width:0}
 .picker-option:disabled{opacity:.55;cursor:not-allowed}
 .picker-open{margin:4px 0 10px}
@@ -1229,3 +1235,89 @@ details.settings-section.stack{gap:12px}
 .picker-search-wrap{gap:0}
 .journal-form label{gap:0}
 @media print{.settings-section{display:none !important}}
+
+/* ---------- v3.27: theme/CSS + locale layout audit ----------
+   One Nautilus visual system, tested en/zh-TW/ja/ko/th in light/dark
+   at mobile and desktop widths. Long labels wrap instead of being
+   ellipsis-truncated; tooltips scroll instead of clipping; locale
+   font stacks and line-height follow the UI language. */
+:root[lang="zh-TW"]{
+  --font-sans:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",
+    "PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
+  --font-serif:"Iowan Old Style","Palatino Linotype","Songti TC","PMingLiU",
+    "Noto Serif TC",serif;
+}
+:root[lang="ja"]{
+  --font-sans:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",
+    "Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;
+  --font-serif:"Iowan Old Style","Palatino Linotype","Hiragino Mincho ProN",
+    "Yu Mincho","Noto Serif JP",serif;
+}
+:root[lang="ko"]{
+  --font-sans:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",
+    "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+  --font-serif:"Iowan Old Style","Palatino Linotype","AppleMyungjo",
+    "Batang","Noto Serif KR",serif;
+}
+:root[lang="th"]{
+  --font-sans:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",
+    "Thonburi","Leelawadee UI","Noto Sans Thai",sans-serif;
+  --font-serif:var(--font-sans);
+}
+:root[lang="th"] body{line-height:1.7}
+:root[lang="zh-TW"] h2,:root[lang="zh-TW"] h3,:root[lang="zh-TW"] .brand h1,
+:root[lang="zh-TW"] .card-face h3,
+:root[lang="ja"] h2,:root[lang="ja"] h3,:root[lang="ja"] .brand h1,
+:root[lang="ja"] .card-face h3,
+:root[lang="ko"] h2,:root[lang="ko"] h3,:root[lang="ko"] .brand h1,
+:root[lang="ko"] .card-face h3,
+:root[lang="th"] h2,:root[lang="th"] h3,:root[lang="th"] .brand h1,
+:root[lang="th"] .card-face h3{letter-spacing:0}
+:root[lang="th"] h2,:root[lang="th"] h3,:root[lang="th"] .brand h1,
+:root[lang="th"] .card-face h3{font-weight:700;line-height:1.35}
+/* Uppercase micro-labels only make sense for Latin scripts. */
+:root:not([lang="en"]) .card-kicker,
+:root:not([lang="en"]) .picker-group,
+:root:not([lang="en"]) .brand p{text-transform:none;letter-spacing:.02em}
+/* Nothing primary truncates: tabs and action bars wrap. */
+.tabs button{min-width:0;overflow-wrap:anywhere;line-height:1.3}
+button,.file-btn{min-width:0;overflow-wrap:anywhere}
+.today-actions,.self-actions{flex-wrap:wrap}
+.today-actions button,.self-actions button{
+  white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+.today-summary .row{flex-wrap:wrap}
+.today-summary .row button{
+  white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+.roles-left .roles-mode button,.rpg-mode button{
+  white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+.rpg-add-actions{flex-wrap:wrap;justify-content:flex-end}
+.rpg-add-actions button{white-space:normal;line-height:1.3}
+.deck-actions{flex-wrap:wrap}
+.deck-actions button{white-space:normal;line-height:1.3}
+.picker-option{overflow-wrap:anywhere}
+.picker-option .badge{flex:0 0 auto;white-space:nowrap}
+.role-chip-title,.role-chip-meta{overflow-wrap:anywhere}
+.journal-when{white-space:normal}
+.nau-evening-title{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.nau-rate-row{flex:0 1 auto;justify-content:flex-end}
+select{max-width:100%;text-overflow:ellipsis}
+label{min-width:0}
+label>span{overflow-wrap:anywhere}
+.default-badge{white-space:normal;line-height:1.35}
+/* Long Why/Use/Example tooltips scroll; they never clip mid-sentence. */
+.tooltip{
+  overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;
+  scrollbar-width:thin;overscroll-behavior:contain;
+}
+.guide-card{overflow-wrap:anywhere}
+.guide-card .row{flex-wrap:wrap}
+#toast{overflow-wrap:anywhere}
+@media (max-width:420px){
+  .tabs button{font-size:.82rem}
+  .today-actions button,.self-actions button{font-size:.82rem}
+  .nau-rate{min-width:30px;padding-inline:3px}
+  .picker-option{align-items:flex-start}
+}
+@media (prefers-reduced-motion:reduce){
+  .tabs button,button,.file-btn{transition:none}
+}

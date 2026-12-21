@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.26.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.28.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.26.0';
+const APP_VERSION = '3.28.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -208,6 +208,7 @@ async function applyLanguage() {
   }
   if (guide) renderGuideStep();
   if (state) sendCardsToNautilus(true);
+  sendPreferencesToNautilus(true);
 }
 
 /* ---------- theme ---------- */
@@ -216,6 +217,7 @@ function applyTheme() {
   if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
   else delete document.documentElement.dataset.theme;
   $('setting-theme').value = saved;
+  sendPreferencesToNautilus(true);
 }
 
 /* ---------- card text model (per-language) ---------- */
@@ -448,7 +450,7 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 16, cards: [], checkins: {}, onboarded: false, session: null,
+  return { schemaVersion: 17, cards: [], checkins: {}, onboarded: false, session: null,
     nautilus: normalizeNautilus(null),
     settings: { autoAdvance: true, roleSort: 'attention',
       attentionFilter: 'game', rpgMode: 'role', sessionOrder: 'attention', sessionScope: 'game',
@@ -3715,6 +3717,7 @@ const NAU_DEFAULTS = { workdayStart: 480, workdayEnd: 1320, defaultDuration: 30,
 const NAU_LS_KEY = 'nautilus-static-v1';
 let nauFrameSeeded = false;
 let nauCardsSig = '';
+let nauPrefsSig = '';
 let nauMirrorTimer = null;
 let pendingTodoMap = null; // {dateKey, blockId} while creating a card to map
 
@@ -4017,6 +4020,44 @@ function postToNautilus(message) {
   const target = $('nautilus-frame')?.contentWindow;
   if (target) target.postMessage(message, window.location?.origin || '*');
 }
+/* Theme + language are one preference across the shell and the
+   embedded Nautilus: parent Settings and the Nautilus drawer both
+   write through this bridge, so the two never drift apart. */
+function nauPreferences() {
+  const theme = localStorage.getItem(LS_THEME) || 'system';
+  const language = localStorage.getItem(LS_LANG) || 'system';
+  return {
+    theme: ['system', 'light', 'dark'].includes(theme) ? theme : 'system',
+    language: ['system', ...SUPPORTED].includes(language) ? language : 'system',
+  };
+}
+function sendPreferencesToNautilus(force = false) {
+  const prefs = nauPreferences();
+  const sig = JSON.stringify(prefs);
+  if (!force && sig === nauPrefsSig) return;
+  if (!$('nautilus-frame')?.contentWindow) return; // sent on frame ready
+  nauPrefsSig = sig;
+  postToNautilus({ type: 'rpg-nautilus-preferences', ...prefs });
+}
+async function applyNautilusPreferences(data) {
+  const theme = ['system', 'light', 'dark'].includes(data.theme)
+    ? data.theme : null;
+  const language = ['system', ...SUPPORTED].includes(data.language)
+    ? data.language : null;
+  if (!theme || !language) return;
+  const before = nauPreferences();
+  if (before.theme === theme && before.language === language) return;
+  nauPrefsSig = JSON.stringify({ theme, language }); // no echo back
+  localStorage.setItem(LS_THEME, theme);
+  localStorage.setItem(LS_LANG, language);
+  applyTheme();
+  if (before.language !== language) {
+    if (editing) closeInlineEditor(true);
+    await applyLanguage();
+    renderToday(); renderDeck(); renderRoles(); renderAttention();
+    renderPrintSummary(); renderStorageInfo();
+  }
+}
 function sendCardsToNautilus(force = false) {
   if (!state) return;
   const cards = nauCardsIndex();
@@ -4052,6 +4093,10 @@ function seedNautilusStorage() {
   if (nauFrameSeeded || !state) return;
   nauFrameSeeded = true;
   const stored = readNautilusStorage();
+  if (stored) { // parent theme/language win inside the embed
+    stored.settings = { ...(stored.settings || {}), ...nauPreferences() };
+    try { localStorage.setItem(NAU_LS_KEY, JSON.stringify(stored)); } catch {}
+  }
   const storedDays = stored?.journals ? Object.keys(stored.journals).length : 0;
   const mirrorDays = Object.keys(state.nautilus?.journals || {}).length;
   if (storedDays) {
@@ -4136,6 +4181,9 @@ function onNautilusMessage(event) {
   if (!data || typeof data !== 'object' || !state) return;
   if (data.type === 'rpg-nautilus-ready') {
     sendCardsToNautilus(true);
+    sendPreferencesToNautilus(true);
+  } else if (data.type === 'rpg-nautilus-preferences') {
+    applyNautilusPreferences(data);
   } else if (data.type === 'rpg-nautilus-open-picker') {
     const block = nauBlockIn(data.selectedDate, data.blockId);
     openPicker('todo-map', data.blockId, {
@@ -4155,7 +4203,8 @@ async function importNautilusBackup(file) {
   let data;
   try { data = JSON.parse(await file.text()); }
   catch { toast(t('error.import')); return false; }
-  const incoming = normalizeNautilus(data?.nautilus || data);
+  const shared = parseSharedBackup(data);
+  const incoming = normalizeNautilus(shared?.nautilus || data?.nautilus || data);
   if (!Object.keys(incoming.journals).length) { toast(t('error.import')); return false; }
   const n = nau();
   let added = 0;
@@ -4172,7 +4221,8 @@ async function importNautilusBackup(file) {
     if (!n.journals[key].notes && j.notes) n.journals[key].notes = j.notes;
   }
   Object.assign(n.mappingRules, incoming.mappingRules);
-  if (data?.settings && !data?.cards) n.settings = incoming.settings;
+  if (shared?.nautilus?.settings || (data?.settings && !data?.cards))
+    n.settings = incoming.settings;
   ensureNauJournal(n.selectedDate);
   await save();
   syncNautilusStorageFromState();
@@ -4236,19 +4286,74 @@ function buildPrintArea() {
   $('print-area').innerHTML = html;
 }
 
+
+/* ---------- shared RPG + Nautilus backup format ----------
+   One file for both apps: {format:'rpg-nautilus', formatVersion:1,
+   rpg:{cards,checkins,settings,session,onboarded},
+   nautilus:{version,selectedDate,settings,journals,mappingRules,...}}.
+   Legacy RPG backups (cards at top level, optional nautilus) and legacy
+   Nautilus backups (journals at top level) still import. */
+const SHARED_FORMAT = 'rpg-nautilus';
+const SHARED_FORMAT_VERSION = 1;
+function isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+function parseSharedBackup(data) {
+  if (!isPlainObject(data)) return null;
+  if (data.format !== undefined && data.format !== SHARED_FORMAT) return null;
+  if (data.format === SHARED_FORMAT) {
+    if (!Number.isInteger(data.formatVersion) ||
+        data.formatVersion < 1 || data.formatVersion > SHARED_FORMAT_VERSION)
+      return null;
+    const rpg = isPlainObject(data.rpg) ? data.rpg : null;
+    const nautilus = isPlainObject(data.nautilus) ? data.nautilus : null;
+    if (rpg && rpg.cards !== undefined && !Array.isArray(rpg.cards)) return null;
+    if (nautilus && nautilus.journals !== undefined &&
+        !isPlainObject(nautilus.journals)) return null;
+    if (!rpg && !nautilus) return null;
+    return { rpg, nautilus, source: 'shared' };
+  }
+  // Legacy RPG Deck backup / seed.
+  if (Array.isArray(data.cards)) {
+    return { rpg: { cards: data.cards, checkins: data.checkins,
+        settings: data.settings, session: data.session,
+        onboarded: data.onboarded },
+      nautilus: isPlainObject(data.nautilus) ? data.nautilus : null,
+      source: 'legacy-rpg' };
+  }
+  // Legacy Nautilus backup (journals at top level), or RPG file whose
+  // only payload is a nested nautilus section.
+  if (isPlainObject(data.journals))
+    return { rpg: null, nautilus: data, source: 'legacy-nautilus' };
+  if (isPlainObject(data.nautilus))
+    return { rpg: null, nautilus: data.nautilus, source: 'legacy-rpg' };
+  return null;
+}
+function stashSharedRpg() {
+  // Keep standalone Nautilus (same origin) exporting current cards too.
+  try { localStorage.setItem('rpg-nautilus-shared-rpg', JSON.stringify({
+    cards: sortedCards(), checkins: state.checkins,
+    settings: state.settings, session: state.session,
+    onboarded: state.onboarded })); } catch {}
+}
+function buildSharedBackup() {
+  refreshNautilusMirrorFromStorage();
+  stashSharedRpg();
+  return {
+    format: SHARED_FORMAT, formatVersion: SHARED_FORMAT_VERSION,
+    app: 'rpg-deck', schemaVersion: 17, appVersion: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    rpg: { cards: sortedCards(), checkins: state.checkins,
+      settings: state.settings, session: state.session,
+      onboarded: state.onboarded },
+    nautilus: state.nautilus,
+  };
+}
 /* ---------- export / import ---------- */
 function exportBackup() {
-  refreshNautilusMirrorFromStorage();
-  const payload = {
-    app: 'rpg-deck', schemaVersion: 16, appVersion: APP_VERSION,
-    exportedAt: new Date().toISOString(),
-    cards: sortedCards(), checkins: state.checkins, settings: state.settings,
-    session: state.session, nautilus: state.nautilus,
-  };
+  const payload = buildSharedBackup();
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'rpg-deck-backup-' + todayKey() + '.json';
+  a.download = 'rpg-nautilus-backup-' + todayKey() + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast(t('toast.exported'));
@@ -4257,10 +4362,11 @@ async function importBackup(file, mode) {
   let data;
   try { data = JSON.parse(await file.text()); }
   catch { toast(t('error.import')); return false; }
-  if (!data || (!Array.isArray(data.cards) && !data.journals && !data.nautilus)) {
-    toast(t('error.import')); return false;
-  }
-  if (!Array.isArray(data.cards)) return importNautilusBackup(file);
+  const shared = parseSharedBackup(data);
+  if (!shared) { toast(t('error.import')); return false; }
+  if (!shared.rpg || !Array.isArray(shared.rpg.cards))
+    return importNautilusBackup(file);
+  data = { ...shared.rpg, nautilus: shared.nautilus };
   const incoming = data.cards.map(normalizeCard).filter(Boolean);
   if (mode === 'merge' && state) {
     const seen = new Set(state.cards.map((c) => c.id));
@@ -4359,6 +4465,7 @@ async function importBackup(file, mode) {
     syncNautilusStorageFromState();
     reloadNautilusFrame();
   }
+  stashSharedRpg();
   sendCardsToNautilus(true);
   // Over-limit imports are kept whole and flagged, never trimmed.
   toast(hasOverLimit() ? t('limits.overLimitImported') : t('toast.imported'));

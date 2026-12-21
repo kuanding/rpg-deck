@@ -55,7 +55,7 @@ for (const need of [
   'id="print-layout"', 'id="btn-print"', 'id="settings-archived"',
   'id="archived-cards"', 'id="btn-export"', 'id="import-file"',
   'id="import-mode"', 'id="btn-reset-template"', 'id="btn-clear"',
-  'id="btn-replay-guide"', 'app.version', 'Version 3.26.0',
+  'id="btn-replay-guide"', 'app.version', 'Version 3.28.0',
   'id="btn-picker-add-new"', 'id="picker-search"',
 ]) if (!html.includes(need)) fail('preserved control missing: ' + need);
 // Summary actions: exactly Review cooling / Resume / End, in that order.
@@ -99,8 +99,8 @@ if (!html.includes('<span class="sr-only" data-i18n="picker.search">'))
 if (!source.includes("{ target: '#flip-card', title: 'guide.flip.title'"))
   fail('guide flip target');
 // Version / SW cache.
-if (!source.includes("const APP_VERSION = '3.26.0'")) fail('APP_VERSION');
-if (!sw.includes("const CACHE = 'rpg-deck-v3-26-0'")) fail('SW cache');
+if (!source.includes("const APP_VERSION = '3.28.0'")) fail('APP_VERSION');
+if (!sw.includes("const CACHE = 'rpg-deck-v3-28-0'")) fail('SW cache');
 // Locale parity + version, keys preserved (removed UI keys may remain).
 let firstKeys = null;
 for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
@@ -108,7 +108,7 @@ for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
   const keys = Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys = keys;
   else if (keys !== firstKeys) fail(code + ' locale parity');
-  if (!d['app.version'].includes('3.26.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.28.0')) fail(code + ' version');
 }
 // Embedded Nautilus hooks: JS adds html.embedded only when framed;
 // CSS hides duplicates, keeps Today/gear/syntax/legend/notes/copy.
@@ -123,11 +123,12 @@ for (const sel of ['html.embedded .brand', 'html.embedded #import-button',
 for (const id of ['today-button', 'settings-button', 'settings-drawer',
     'syntax-card', 'work-notes-input', 'copy-summary'])
   if (!nauHtml.includes(`id="${id}"`)) fail('nautilus preserved missing ' + id);
-if (nauCss.includes('html.embedded #today-button') ||
-    nauCss.includes('html.embedded #settings-button') ||
-    nauCss.includes('html.embedded .legend') ||
-    nauCss.includes('html.embedded .syntax-card'))
-  fail('embedded css hides a preserved Nautilus control');
+for (const sel of ['html.embedded #today-button',
+    'html.embedded #settings-button', 'html.embedded .legend',
+    'html.embedded .syntax-card'])
+  if (new RegExp(sel.replace(/[.#]/g, '\\$&') + '\\{[^}]*display:\\s*none')
+      .test(nauCss))
+    fail('embedded css hides a preserved Nautilus control: ' + sel);
 
 // Runtime: locked queue/order despite stored settings; panels simplified.
 class El{constructor(id=''){this.id=id;this.dataset={};this.style={};this.hidden=false;this.disabled=false;this.value='';this.textContent='';this.innerHTML='';this.className='';this.open=false;

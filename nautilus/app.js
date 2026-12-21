@@ -1764,6 +1764,11 @@
     applyTheme();
     saveState(true);
     renderPage();
+    postToParent({
+      type: "rpg-nautilus-preferences",
+      theme: state.settings.theme,
+      language: state.settings.language,
+    });
     closeSettings();
   }
 
@@ -2064,17 +2069,80 @@
     }
   }
 
-  function exportBackup() {
-    saveState(true);
-    const payload = {
+
+  /* Shared RPG + Nautilus backup format (same file as RPG Deck):
+     {format:"rpg-nautilus", formatVersion:1, rpg:{...}, nautilus:{...}}.
+     Nautilus reads/writes the nautilus section and preserves the rpg
+     section untouched (stashed in localStorage) so a round-trip through
+     standalone Nautilus never loses cards. Legacy Nautilus backups
+     (journals at top level) and legacy RPG backups (cards top level +
+     nested nautilus) still import. */
+  const SHARED_FORMAT = "rpg-nautilus";
+  const SHARED_FORMAT_VERSION = 1;
+  const SHARED_RPG_KEY = "rpg-nautilus-shared-rpg";
+  function isPlainObject(v) {
+    return !!v && typeof v === "object" && !Array.isArray(v);
+  }
+  function parseSharedBackup(data) {
+    if (!isPlainObject(data)) return null;
+    if (data.format !== undefined && data.format !== SHARED_FORMAT) return null;
+    if (data.format === SHARED_FORMAT) {
+      if (!Number.isInteger(data.formatVersion) ||
+          data.formatVersion < 1 || data.formatVersion > SHARED_FORMAT_VERSION)
+        return null;
+      const rpg = isPlainObject(data.rpg) ? data.rpg : null;
+      const nautilus = isPlainObject(data.nautilus) ? data.nautilus : null;
+      if (rpg && rpg.cards !== undefined && !Array.isArray(rpg.cards)) return null;
+      if (nautilus && nautilus.journals !== undefined &&
+          !isPlainObject(nautilus.journals)) return null;
+      if (!rpg && !nautilus) return null;
+      return { rpg, nautilus, source: "shared" };
+    }
+    if (isPlainObject(data.journals))
+      return { rpg: null, nautilus: data, source: "legacy-nautilus" };
+    if (Array.isArray(data.cards) || isPlainObject(data.nautilus)) {
+      return {
+        rpg: Array.isArray(data.cards)
+          ? { cards: data.cards, checkins: data.checkins,
+              settings: data.settings, session: data.session,
+              onboarded: data.onboarded }
+          : null,
+        nautilus: isPlainObject(data.nautilus) ? data.nautilus : null,
+        source: "legacy-rpg",
+      };
+    }
+    return null;
+  }
+  function stashedRpg() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SHARED_RPG_KEY) || "null");
+      return isPlainObject(raw) ? raw : null;
+    } catch { return null; }
+  }
+  function stashRpg(rpg) {
+    try {
+      if (rpg) localStorage.setItem(SHARED_RPG_KEY, JSON.stringify(rpg));
+      else localStorage.removeItem(SHARED_RPG_KEY);
+    } catch { /* storage unavailable: export simply omits rpg */ }
+  }
+  function buildSharedBackup(currentState, rpgSection) {
+    return {
+      format: SHARED_FORMAT,
+      formatVersion: SHARED_FORMAT_VERSION,
       app: "Nautilus Static",
       exportedAt: new Date().toISOString(),
-      ...state,
+      rpg: rpgSection || { cards: [], checkins: {}, settings: {},
+        session: null, onboarded: false },
+      nautilus: currentState,
     };
+  }
+  function exportBackup() {
+    saveState(true);
+    const payload = buildSharedBackup(state, stashedRpg());
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json;charset=utf-8",
     });
-    downloadBlob(blob, `nautilus-backup-${localDateKey()}.json`);
+    downloadBlob(blob, `rpg-nautilus-backup-${localDateKey()}.json`);
     showToast(t("backupToast"));
   }
 
@@ -2112,9 +2180,13 @@
     const text = await file.text();
     if (file.name.toLowerCase().endsWith(".json")) {
       try {
-        const imported = normalizeState(JSON.parse(text));
+        const shared = parseSharedBackup(JSON.parse(text));
+        if (!shared || !shared.nautilus)
+          throw new Error("No nautilus section in backup");
+        const imported = normalizeState(shared.nautilus);
         const journalCount = Object.keys(imported.journals).length;
         if (!journalCount) throw new Error("No journals in backup");
+        stashRpg(shared.rpg); // preserve cards for the next export
         state = imported;
         activeLocale = requestedLocale(state.settings);
         state.selectedDate = state.journals[localDateKey()]
@@ -2278,6 +2350,23 @@
         applyRpgMap(data.blockId, data.card);
       } else if (data.type === "rpg-nautilus-unmap") {
         unmapBlock(data.blockId);
+      } else if (data.type === "rpg-nautilus-preferences") {
+        const theme = ["system", "light", "dark"].includes(data.theme)
+          ? data.theme : null;
+        const language = ["system", ...I18N.supported].includes(data.language)
+          ? data.language : null;
+        if (!theme || !language || !state) return;
+        if (state.settings.theme === theme &&
+            state.settings.language === language) return;
+        state.settings = { ...state.settings, theme, language };
+        applyTranslations();
+        applyTheme();
+        const themeSelect = document.getElementById("theme-mode");
+        const languageSelect = document.getElementById("language-mode");
+        if (themeSelect) themeSelect.value = theme;
+        if (languageSelect) languageSelect.value = language;
+        saveState(true);
+        renderPage();
       }
     });
     postToParent({ type: "rpg-nautilus-ready" });
@@ -2331,6 +2420,8 @@
     localDateKey,
     normalizeBlock,
     normalizeState,
+    parseSharedBackup,
+    buildSharedBackup,
     parseBlock,
     parseMarkdown,
     parseTimeRange,

@@ -130,8 +130,12 @@ browser**. No account, no server, no analytics, no build step.
   92 × 135 mm (4/page), or large cards 98 × 141 mm (4/page),
   all live cards or Games only, front-only or double-sided (backs
   mirrored for "flip on long edge"). Archived cards never print.
-- **Local data** — IndexedDB on the device. Export/import a JSON backup
-  to move between devices or keep a copy.
+- **Local data, one shared backup file** — IndexedDB on the device.
+  Export/import uses the shared `rpg-nautilus` JSON envelope (see
+  `DATA_FORMAT.md`): one file carries cards/journal/checkins/settings
+  plus Nautilus journals/blocks/mappings/rules, and the same file
+  imports into RPG Deck or standalone Nautilus. Legacy RPG and legacy
+  Nautilus backups still import.
 - **5 UI languages; your text is never translated** — English, 繁體中文，
   日本語， 한국어, ไทย. The UI follows the system language by default;
   override in Settings. **Only the UI is translated.** User card and
@@ -1094,3 +1098,67 @@ MIT — do what you like with it.
   preserved controls present, the locked queue, and the embedded
   Nautilus CSS/JS hooks; existing tests that asserted removed
   controls were updated.
+
+## Version 3.26.1 changes
+
+- **Click-through fixes only** — no function, data, schema (still 16)
+  or locale-key changes. Found by real-browser verification at phone
+  (390px) and desktop (1280px) widths with a full 8-Role seed.
+- **`[hidden]` guard**: author display rules (`button` inline-flex,
+  the desktop Settings grid) overrode the `hidden` attribute, so
+  hidden controls rendered visibly — detail **Retry**, picker
+  **Unlink**, summary **Review cooling / End session** in states
+  where they should be hidden, the empty toast action, and the whole
+  Settings view bleeding below Today/Role/Purpose/Game on desktop.
+  `[hidden]{display:none !important}` now wins everywhere.
+- **Picker rows**: options in the scrolling picker list could shrink
+  below their content height, so long titles/front text overlapped
+  neighbouring rows. Picker options and group headings are now
+  `flex:none` and the list scrolls instead.
+- **Nautilus link chip**: on narrow rows a long chip title squeezed
+  the todo text to a few characters per line. The text column now
+  keeps a minimum width (140px, 110px on small screens) and the chip
+  ellipsizes instead.
+- Service-worker cache `rpg-deck-v3-26-1`. New
+  `tests/clickthrough-fixes-regression.mjs` asserts the three CSS
+  fixes and the version bump.
+
+## Version 3.27.0 changes
+
+- **Theme/CSS + locale audit** (en / zh-TW / ja / ko / th, light/dark,
+  mobile/desktop; live site was still 3.25.0, local 3.26.1) — no
+  function, data, schema (still 16) or locale-key changes.
+- **One theme + language**: RPG Settings and the embedded Nautilus
+  drawer now sync theme and language both ways over the postMessage
+  bridge (`rpg-nautilus-preferences`, echo-guarded); parent
+  preferences seed the embed before first paint. Standalone Nautilus
+  keeps its own settings.
+- **Locale typography**: per-language font stacks (PingFang/JhengHei,
+  Hiragino/Yu, Apple SD/Malgun, Thonburi/Leelawadee + Noto fallbacks),
+  Thai line-height, no negative heading letter-spacing or uppercase
+  micro-labels outside Latin scripts, in both stylesheets.
+- **Wrapping over truncation**: tabs, Today/self action bars, summary
+  and mode buttons, add actions, picker rows, journal timestamps and
+  the evening strip wrap long en/th labels instead of
+  ellipsis-clipping them; long Why/Use/Example tooltips scroll
+  instead of clipping mid-sentence.
+- **Nautilus embed**: muted text darkened for contrast
+  (`#73807b` 3.65:1 → `#55665f` 5.39:1 on canvas, matching the RPG
+  shell); settings fields/storage actions/drawer wrap and scroll on
+  narrow screens; the embedded settings gear stays in the topbar
+  flow on mobile instead of fixed over content.
+- Service-worker cache `rpg-deck-v3-27-0`. New
+  `tests/theme-locale-regression.mjs` asserts RPG + Nautilus locale
+  parity/placeholders, the preferences bridge, locale CSS, wrapping,
+  tooltip scroll and the contrast fix.
+
+## Version 3.28.0 changes
+
+- **Shared data structure** — RPG Deck and Nautilus now export/import
+  the same single `rpg-nautilus` formatVersion 1 file
+  (`rpg-nautilus-backup-YYYY-MM-DD.json`, schema 17; see
+  `DATA_FORMAT.md`). Standalone Nautilus preserves the `rpg` section
+  untouched on round-trip; legacy backups/seeds still import; unknown
+  future format versions are rejected.
+- Service-worker cache `rpg-deck-v3-28-0`. New
+  `tests/shared-format-regression.mjs`.

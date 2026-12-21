@@ -36,7 +36,7 @@ const driver=`
   // Legacy panel names in settings migrate; schema 13.
   for (const [legacy,want] of [['roles','role'],['structure','role'],['attention','game'],['deck','role'],['cards','role'],['all','role'],['purpose','purpose'],['game','game']]) {
     const s=normalizeState({cards,onboarded:true,settings:{rpgMode:legacy,gamesDefaultV34:true}});
-    if (s.schemaVersion!==16 || s.settings.rpgMode!==want)
+    if (s.schemaVersion!==17 || s.settings.rpgMode!==want)
       throw new Error('migration '+legacy+' -> '+s.settings.rpgMode);
   }
   state=normalizeState({cards,onboarded:true,settings:{gamesDefaultV34:true}});
