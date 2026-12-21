@@ -36,6 +36,7 @@ body{
   line-height:1.55; min-height:100dvh; display:flex; flex-direction:column;
 }
 :lang(zh-TW){font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif}
+:lang(zh-CN){font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
 :lang(ja){font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif}
 :lang(ko){font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}
 :lang(th){font-family:system-ui,-apple-system,"Thonburi","Leelawadee UI","Noto Sans Thai",sans-serif; line-height:1.65}
@@ -953,7 +954,7 @@ details.settings-section.stack{gap:12px}
 @media print{.settings-section{display:none !important}}
 
 /* ---------- v3.27: theme/CSS + locale layout audit ----------
-   One Nautilus visual system, tested en/zh-TW/ja/ko/th in light/dark
+   One Nautilus visual system, tested en/zh-TW/zh-CN/ja/ko/th in light/dark
    at mobile and desktop widths. Long labels wrap instead of being
    ellipsis-truncated; tooltips scroll instead of clipping; locale
    font stacks and line-height follow the UI language. */
@@ -962,6 +963,12 @@ details.settings-section.stack{gap:12px}
     "PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
   --font-serif:"Iowan Old Style","Palatino Linotype","Songti TC","PMingLiU",
     "Noto Serif TC",serif;
+}
+:root[lang="zh-CN"]{
+  --font-sans:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",
+    "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  --font-serif:"Iowan Old Style","Palatino Linotype","Songti SC","SimSun",
+    "Noto Serif SC",serif;
 }
 :root[lang="ja"]{
   --font-sans:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",
@@ -980,7 +987,7 @@ details.settings-section.stack{gap:12px}
     "Thonburi","Leelawadee UI","Noto Sans Thai",sans-serif;
   --font-serif:var(--font-sans);
 }
-:root[lang="th"] body{line-height:1.7}:root[lang="zh-TW"] h2, :root[lang="zh-TW"] h3, :root[lang="zh-TW"] .brand h1, :root[lang="ja"] h2, :root[lang="ja"] h3, :root[lang="ja"] .brand h1, :root[lang="ko"] h2, :root[lang="ko"] h3, :root[lang="ko"] .brand h1, :root[lang="th"] h2, :root[lang="th"] h3, :root[lang="th"] .brand h1{letter-spacing:0}:root[lang="th"] h2, :root[lang="th"] h3, :root[lang="th"] .brand h1{font-weight:700;line-height:1.35}/* Uppercase micro-labels only make sense for Latin scripts. */
+:root[lang="th"] body{line-height:1.7}:root[lang="zh-TW"] h2, :root[lang="zh-TW"] h3, :root[lang="zh-TW"] .brand h1, :root[lang="zh-CN"] h2, :root[lang="zh-CN"] h3, :root[lang="zh-CN"] .brand h1, :root[lang="ja"] h2, :root[lang="ja"] h3, :root[lang="ja"] .brand h1, :root[lang="ko"] h2, :root[lang="ko"] h3, :root[lang="ko"] .brand h1, :root[lang="th"] h2, :root[lang="th"] h3, :root[lang="th"] .brand h1{letter-spacing:0}:root[lang="th"] h2, :root[lang="th"] h3, :root[lang="th"] .brand h1{font-weight:700;line-height:1.35}/* Uppercase micro-labels only make sense for Latin scripts. */
 :root:not([lang="en"]) .picker-group, :root:not([lang="en"]) .brand p{text-transform:none;letter-spacing:.02em}
 /* Nothing primary truncates: tabs and action bars wrap. */
 .tabs button{min-width:0;overflow-wrap:anywhere;line-height:1.3}

@@ -1,10 +1,10 @@
 // Regression v3.16: field-purpose tooltips on every field, localized
-// en/zh-TW/ja/ko/th, hover/focus/touch, Escape, aria-describedby.
+// en/zh-TW/zh-CN/ja/ko/th, hover/focus/touch, Escape, aria-describedby.
 import fs from 'node:fs'; import vm from 'node:vm';
 const root=new URL('..',import.meta.url).pathname;
 const source=fs.readFileSync(root+'js/app.js','utf8');
 const html=fs.readFileSync(root+'index.html','utf8');
-const codes=['en','zh-TW','ja','ko','th'];
+const codes=['en','zh-TW','zh-CN','ja','ko','th'];
 const locales=Object.fromEntries(codes.map(c=>[c,JSON.parse(fs.readFileSync(root+`locales/${c}.json`,'utf8'))]));
 const required=['fieldTitle','fieldCategory','fieldFront','fieldBack','fieldWhy',
  'fieldObstacle','fieldIfThen','fieldLinks','fieldArchive','fieldJournal',

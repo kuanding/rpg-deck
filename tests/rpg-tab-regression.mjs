@@ -105,7 +105,7 @@ for (const need of ['id="view-role"','id="view-purpose"','id="view-game"','id="r
   if (!html.includes(need)) { console.error('missing '+need); process.exit(1); }
 }
 let firstKeys=null;
-for (const code of ['en','zh-TW','ja','ko','th']) {
+for (const code of ['en','zh-TW','zh-CN','ja','ko','th']) {
   const d=JSON.parse(fs.readFileSync(root+`locales/${code}.json`,'utf8'));
   const keys=Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys=keys; else if (keys!==firstKeys) { console.error(code+' locale parity'); process.exit(1); }

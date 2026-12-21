@@ -11,7 +11,7 @@ if(source.includes('detach-purpose')||source.includes('detach-game'))
   throw new Error('old hidden detach buttons remain');
 if(!css.includes('.linked-chip')||!css.includes('.picker-option-row'))
   throw new Error('unlink css missing');
-const locales=['en','zh-TW','ja','ko','th'].map(l=>
+const locales=['en','zh-TW','zh-CN','ja','ko','th'].map(l=>
   JSON.parse(fs.readFileSync(root+`locales/${l}.json`,'utf8')));
 for(const d of locales) for(const k of ['hierarchy.unlink','hierarchy.unlinkTitle',
   'hierarchy.unlinked','hotkeys.unlink','tip.fieldUnlink'])

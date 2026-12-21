@@ -87,7 +87,7 @@ if(!copied.includes('# Game: Phones away')){console.error('clipboard capture mis
 for(const gone of ['btn-delete-card','deck.delete','journal.delete','journal.edit']){
  if(html.includes(gone)||source.includes(gone)){console.error('delete/edit UI remains '+gone);process.exit(1)}
 }
-for(const code of ['en','zh-TW','ja','ko','th']){
+for(const code of ['en','zh-TW','zh-CN','ja','ko','th']){
  const d=JSON.parse(fs.readFileSync(root+`locales/${code}.json`,'utf8'));
  for(const k of ['deck.delete','deck.confirmDelete','toast.deleted','journal.delete','journal.deleted','journal.confirmDelete','journal.edit','journal.editLang'])
   if(k in d){console.error(code+' still has '+k);process.exit(1)}

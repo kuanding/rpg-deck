@@ -30,7 +30,7 @@ for (const [k, need] of [['tip.hotkeys', '?'], ['tip.hotkeys', '1–6'],
 // Nautilus zh tooltips: same plain shape.
 const nau = fs.readFileSync(root + 'nautilus/translations.js', 'utf8');
 const zhStart = nau.indexOf('tipToday: "為什麼');
-const zhBlock = nau.slice(zhStart, nau.indexOf('\n    ja: {', zhStart));
+const zhBlock = nau.slice(zhStart, nau.indexOf('\n    "zh-CN": {', zhStart));
 const nauTips = [...zhBlock.matchAll(/(tip\w+): "((?:[^"\\]|\\.)*)"/g)];
 if (nauTips.length < 30) throw new Error('nautilus zh tips ' + nauTips.length);
 for (const [, k, raw] of nauTips) {
@@ -45,3 +45,38 @@ for (const [, k, raw] of nauTips) {
 if (!zhBlock.includes('Enter') || !zhBlock.includes('Tab'))
   throw new Error('nautilus hotkeys lost');
 console.log('zh-tooltip-plain regression: PASS');
+
+// Simplified Chinese: same plain shape, 为什么/怎么用/例子, no jargon,
+// and no Traditional-only vocabulary leaking through.
+const cn = JSON.parse(fs.readFileSync(root + 'locales/zh-CN.json', 'utf8'));
+for (const k of tips) {
+  const v = cn[k];
+  if (!v) throw new Error('zh-CN missing ' + k);
+  const lines = v.split('\n');
+  if (lines.length !== 3 || !lines[0].startsWith('为什么：') ||
+      !lines[1].startsWith('怎么用：') || !lines[2].startsWith('例子：'))
+    throw new Error('zh-CN ' + k + ' shape: ' + v);
+  if (v.length > 180) throw new Error('zh-CN ' + k + ' too long ' + v.length);
+  for (const j of ['journal', 'tooltip', 'LLM', '阶层', '推导', '队列',
+    '脉络', '冷卻', '輪替', '核取方塊', '對話框', '抽屜', '設定', '檔案',
+    '螢幕', '列印', '預設', '儲存', '匯入', '匯出', '連結', '點選'])
+    if (v.includes(j)) throw new Error('zh-CN ' + k + ' jargon/trad ' + j);
+}
+for (const [k, need] of [['tip.hotkeys', '?'], ['tip.hotkeys', '1–6'],
+  ['tip.hotkeys', 'Ctrl/Cmd+K'], ['tip.cardTodo', 'Enter'],
+  ['tip.cardTodo', '45m'], ['tip.addRole', '9'], ['tip.selfRating', '0–9']])
+  if (!cn[k].includes(need)) throw new Error('zh-CN ' + k + ' missing ' + need);
+const cnStart = nau.indexOf('tipToday: "为什么');
+const cnBlock = nau.slice(cnStart, nau.indexOf('\n    ja: {', cnStart));
+const cnTips = [...cnBlock.matchAll(/(tip\w+): "((?:[^"\\]|\\.)*)"/g)];
+if (cnTips.length < 30) throw new Error('nautilus zh-CN tips ' + cnTips.length);
+for (const [, k, raw] of cnTips) {
+  const v = JSON.parse('"' + raw + '"');
+  const lines = v.split('\n');
+  if (lines.length !== 3 || !lines[0].startsWith('为什么：') ||
+      !lines[1].startsWith('怎么用：') || !lines[2].startsWith('例子：'))
+    throw new Error('nautilus zh-CN ' + k + ' shape');
+}
+if (!cnBlock.includes('Enter') || !cnBlock.includes('Tab'))
+  throw new Error('nautilus zh-CN hotkeys lost');
+console.log('zh-CN tooltip-plain regression: PASS');

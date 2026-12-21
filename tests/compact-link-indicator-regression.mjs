@@ -18,5 +18,5 @@ for(const n of ['.rpg-link-popover','kind-role','kind-purpose','kind-game',
 if(!app.includes("data.type === 'rpg-nautilus-open-card'")||!app.includes('gotoCard(cardById(data.cardId))'))
   throw new Error('parent open-card handler missing');
 for(const k of ['rpgOpenCard','rpgCardDetails','tipOpenCard'])
-  if((tr.match(new RegExp(k+':','g'))||[]).length!==5) throw new Error('locale count '+k);
+  if((tr.match(new RegExp(k+':','g'))||[]).length!==6) throw new Error('locale count '+k);
 console.log('compact-link-indicator ok');

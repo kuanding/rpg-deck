@@ -105,12 +105,12 @@ const driver=`
  console.log('card-history regression: PASS');
 })().catch(e=>{console.error(e);process.exit(1)});`;
 vm.runInContext(source+driver,context,{filename:'app.js'});
-for(const code of ['en','zh-TW','ja','ko','th']){
+for(const code of ['en','zh-TW','zh-CN','ja','ko','th']){
  const d=JSON.parse(fs.readFileSync(root+`locales/${code}.json`,'utf8'));
  for(const k of ['journal.historyEntry','journal.historyCreatedEntry','journal.historyCreated',
   'journal.historyEmpty','journal.historyArchived','journal.historyRestored',
   'journal.historyLinkAdded','journal.historyLinkRemoved','journal.historySelfRating'])
   if(!d[k]){console.error(code+' missing '+k);process.exit(1)}
- if(d['app.version']!=='Version 3.45.0'&&!d['app.version'].includes('3.45.0')){
+ if(d['app.version']!=='Version 3.47.0'&&!d['app.version'].includes('3.47.0')){
   console.error(code+' version '+d['app.version']);process.exit(1)}
 }

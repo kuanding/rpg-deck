@@ -384,6 +384,7 @@
       "language-system-option": "languageSystem",
       "language-en-option": "languageEnglish",
       "language-zh-option": "languageTraditionalChinese",
+      "language-zh-cn-option": "languageSimplifiedChinese",
       "language-ja-option": "languageJapanese",
       "language-ko-option": "languageKorean",
       "language-th-option": "languageThai",

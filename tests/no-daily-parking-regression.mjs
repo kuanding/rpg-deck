@@ -79,7 +79,7 @@ for (const gone of ['value="daily"', 'ie-active', 'f-active', 'card.daily',
     'session.scopeDaily', 'print.dailyOnly', 'deck.daily', 'deck.parking']) {
   if (html.includes(gone)) { console.error('index still contains ' + gone); process.exit(1); }
 }
-for (const code of ['en','zh-TW','ja','ko','th']) {
+for (const code of ['en','zh-TW','zh-CN','ja','ko','th']) {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
   for (const k of ['deck.daily','deck.parking','card.daily','print.dailyOnly','session.scopeDaily']) {
     if (k in d) { console.error(code + ' still has ' + k); process.exit(1); }

@@ -1410,3 +1410,32 @@ MIT — do what you like with it.
   tabs adopt a newer mirror when they have no unsaved draft.
 - Service-worker cache `rpg-deck-v3-45-0`;
   `tests/persistence-mirror-regression.mjs` covers the mirror.
+
+## Version 3.46.0 changes
+
+- **No TODO prefix for todos added from cards** — plain text typed
+  in a Role/Purpose/Game card detail now lands on Today exactly as
+  written; Nautilus already treats plain text as a task. Optional
+  syntax (duration like `45m`, a time range, `DOING`, urgent tag)
+  still works and is kept as typed, and a leading `DONE`/`CANCELED`
+  is still stripped so the new todo starts open.
+- Service-worker cache `rpg-deck-v3-46-0`;
+  `tests/card-todo-regression.mjs` covers the plain-text add.
+
+## Version 3.47.0 changes
+
+- **Simplified Chinese (zh-CN) UI** — full RPG Deck locale
+  (`locales/zh-CN.json`, all 322 keys incl. template cards) and
+  Nautilus dictionary (157 keys), with mainland vocabulary
+  (设置/文件/保存/导入/链接…) and plain-language 为什么/怎么用/例子
+  tooltips a 12-year-old can follow. Language picker in both apps;
+  system detection maps Hans/CN/SG/MY/bare `zh` to zh-CN and
+  Hant/TW/HK/MO to zh-TW, so Simplified readers are no longer
+  served Traditional or English. zh-CN font stacks (PingFang SC /
+  Microsoft YaHei / Noto Sans SC) in both stylesheets; locale
+  precached by the service worker. Card/journal text is still
+  never translated.
+- Service-worker cache `rpg-deck-v3-47-0`; parity tests now cover
+  en/zh-TW/zh-CN/ja/ko/th in both dictionaries, and
+  `tests/zh-tooltip-plain-regression.mjs` guards the zh-CN
+  tooltip shape and vocabulary.

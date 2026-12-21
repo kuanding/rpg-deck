@@ -79,7 +79,7 @@ vm.runInContext(source+driver, context, {filename:'app.js'});
 for (const gone of ['value="manual"', 'value="deck"', 'roles.sortManual', 'session.orderDeck']) {
   if (html.includes(gone)) { console.error('index still contains ' + gone); process.exit(1); }
 }
-for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
+for (const code of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th']) {
   const loc = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
   for (const k of ['deck.up', 'deck.down', 'roles.sortManual', 'session.orderDeck']) {
     if (k in loc) { console.error(code + ' still has ' + k); process.exit(1); }

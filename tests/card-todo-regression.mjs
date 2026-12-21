@@ -10,7 +10,7 @@ if (!source.includes("postToNautilus({ type: 'rpg-nautilus-add-block'"))
   throw new Error('parent post');
 if (!source.includes("run: () => showView('today')")) throw new Error('go today');
 let firstKeys = null;
-for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
+for (const code of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th']) {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
   const keys = Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys = keys;
@@ -63,14 +63,15 @@ const driver=`
   if(cardTodoFormHtml(cardById('g'))!=='') throw new Error('archived form');
   if(addTodoFromCard(cardById('g'),'nope')) throw new Error('archived add');
   cardById('g').archived=false;
-  // Add from Game: today journal, TODO prefix, link, rule, journal entry.
+  // Add from Game: today journal, plain text (no TODO prefix), link,
+  // rule, journal entry.
   const res=addTodoFromCard(cardById('g'),'Draft the outline 30m');
   if(!res||res.existed) throw new Error('add failed');
   if(res.dateKey!==todayKey()||nau().selectedDate!==todayKey())
     throw new Error('not today');
   const journal=nau().journals[todayKey()];
   if(!journal.blocks.some(b=>b.id===res.block.id)) throw new Error('block not in today');
-  if(res.block.text!=='TODO Draft the outline 30m') throw new Error('text '+res.block.text);
+  if(res.block.text!=='Draft the outline 30m') throw new Error('text '+res.block.text);
   if(res.block.rpg?.cardId!=='g'||res.block.rpg.kind!=='game') throw new Error('link');
   const sig=nauSignature(parseNauBlock(res.block));
   if(nau().mappingRules[sig]?.cardId!=='g') throw new Error('mapping rule');
@@ -84,7 +85,9 @@ const driver=`
     throw new Error('duplicate journal');
   // Role/Purpose adds link with their kind; timed event keeps its time.
   const rr=addTodoFromCard(cardById('r'),'Call parents');
-  if(rr.block.rpg.kind!=='role') throw new Error('role kind');
+  if(rr.block.rpg.kind!=='role'||rr.block.text!=='Call parents')
+    throw new Error('role plain text '+rr.block.text);
+  if(parseNauBlock(rr.block).type!=='task') throw new Error('plain text task');
   const rp=addTodoFromCard(cardById('p'),'14:00-15:00 Family walk');
   if(rp.block.rpg.kind!=='purpose'||rp.block.text.startsWith('TODO'))
     throw new Error('purpose timed '+rp.block.text);
@@ -92,7 +95,8 @@ const driver=`
   // Empty / DONE-only text adds nothing.
   if(addTodoFromCard(cardById('g'),'   ')) throw new Error('empty add');
   const done=addTodoFromCard(cardById('g'),'DONE Water plants');
-  if(!done||parseNauBlock(done.block).done) throw new Error('DONE prefix kept');
+  if(!done||done.block.text!=='Water plants'||parseNauBlock(done.block).done)
+    throw new Error('DONE prefix kept '+done?.block.text);
   console.log('card-todo regression: PASS');
 })().catch(e=>{console.error(e);process.exit(1)});`;
 vm.runInContext(source + driver, context, { filename: 'app.js' });

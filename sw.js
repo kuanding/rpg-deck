@@ -1,6 +1,6 @@
 /* RPG Deck service worker: cache-first app shell for offline use.
    Bump CACHE when shipping changes so users get the new version. */
-const CACHE = 'rpg-deck-v3-45-0';
+const CACHE = 'rpg-deck-v3-47-0';
 const ASSETS = [
   './',
   'index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   'icons/icon-512.png',
   'locales/en.json',
   'locales/zh-TW.json',
+  'locales/zh-CN.json',
   'locales/ja.json',
   'locales/ko.json',
   'locales/th.json',

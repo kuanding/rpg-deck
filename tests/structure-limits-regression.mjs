@@ -7,7 +7,7 @@ const source = fs.readFileSync(root + 'js/app.js', 'utf8');
 for (const need of ['const MAX_ROLES = 9', 'const MAX_PURPOSES_PER_ROLE = 3',
   'const MAX_GAMES_PER_PURPOSE = 3'])
   if (!source.includes(need)) throw new Error('missing ' + need);
-for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
+for (const code of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th']) {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
   const joined = [d['limits.overLimitImported'], d['tip.addRole'], d['tip.role'],
     d['tip.purpose'], d['guide.rpg.body'], d['tip.fieldLinks']].join(' ');

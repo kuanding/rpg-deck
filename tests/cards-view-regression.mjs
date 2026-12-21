@@ -45,11 +45,11 @@ for (const gone of ['session-order', 'session-scope', 'today-card-session',
   'buildSessionQueue', 'state.session'])
   if (html.includes(gone) || source.includes(gone)) fail('session clutter back: ' + gone);
 if (!css.includes('.today-card-face')) fail('Cards CSS');
-for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
+for (const code of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th']) {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
   for (const k of ['cards.title','cards.flip','cards.previous','cards.next',
     'cards.open','cards.position','cards.empty','cards.emptySide','tip.cardsView','nav.cards','nav.settings'])
     if (!d[k]) fail(code + ' missing ' + k);
-  if (!d['app.version'].includes('3.45.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.47.0')) fail(code + ' version');
 }
 console.log('cards-view regression: PASS');

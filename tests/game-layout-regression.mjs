@@ -99,11 +99,11 @@ if (!(sec.indexOf('id="game-list"') < sec.indexOf('id="game-detail"'))) {
 for (const need of ['.game-layout','.game-left .game-chips','@media (max-width:699px)'])
   if (!css.includes(need)) { console.error('css missing '+need); process.exit(1); }
 let firstKeys=null;
-for (const code of ['en','zh-TW','ja','ko','th']) {
+for (const code of ['en','zh-TW','zh-CN','ja','ko','th']) {
   const d=JSON.parse(fs.readFileSync(root+`locales/${code}.json`,'utf8'));
   const keys=Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys=keys; else if (keys!==firstKeys) { console.error(code+' locale parity'); process.exit(1); }
   for (const k of ['cardTodo.label','cardTodo.button','tip.cardTodo'])
     if (!(k in d)) { console.error(code+' missing '+k); process.exit(1); }
-  if (!d['app.version'].includes('3.45.0')) { console.error(code+' version'); process.exit(1); }
+  if (!d['app.version'].includes('3.47.0')) { console.error(code+' version'); process.exit(1); }
 }

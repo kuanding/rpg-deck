@@ -9,9 +9,9 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.45.0';
+const APP_VERSION = '3.47.0';
 const APP_UPDATED = '2026-12-21'; // release date; bump with APP_VERSION each release
-const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
+const SUPPORTED = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
 const LS_THEME = 'rpg-deck:theme';
@@ -198,7 +198,7 @@ function detectLocale() {
     try { loc = new Intl.Locale(tag); } catch { continue; }
     if (loc.language === 'zh') {
       if (loc.script === 'Hant' || ['TW', 'HK', 'MO'].includes(loc.region)) return 'zh-TW';
-      continue; // Simplified falls through; never silently serve Traditional
+      return 'zh-CN'; // Hans / CN / SG / MY / bare zh
     }
     if (SUPPORTED.includes(loc.language)) return loc.language;
   }
@@ -1394,8 +1394,10 @@ function addTodoFromCard(card, rawText) {
   let text = String(rawText || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   if (!text) return null;
   text = text.replace(/^(DONE|CANCELED|CANCELLED)\b\s*/i, '');
-  if (!/^(TODO|DOING|NOW|LATER|WAITING)\b/i.test(text) &&
-      !nauParseTimeRange(text).range) text = 'TODO ' + text;
+  if (!text) return null;
+  /* Plain text is already a Nautilus task — no TODO prefix is added.
+     Optional syntax (duration, time range, DOING, urgent tag) is kept
+     exactly as typed. */
   if (!nauFrameSeeded) seedNautilusStorage();
   const dateKey = todayKey();
   const journal = ensureNauJournal(dateKey);

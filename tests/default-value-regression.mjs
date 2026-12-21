@@ -144,12 +144,12 @@ const driver = `
 })().catch((e) => { console.error(e); process.exit(1); });`;
 vm.runInContext(source + driver, ctx, { filename: 'app.js' });
 
-const codes = ['en', 'zh-TW', 'ja', 'ko', 'th'];
+const codes = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const keySets = codes.map((code) => {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
   for (const k of ['card.defaultValue', 'card.defaultLegend', 'card.defaultCount', 'tip.defaultValue'])
     if (!d[k]) throw new Error(code + ' missing ' + k);
-  if (!d['app.version'].includes('3.45.0')) throw new Error(code + ' version');
+  if (!d['app.version'].includes('3.47.0')) throw new Error(code + ' version');
   return Object.keys(d).sort().join(',');
 });
 if (!keySets.every((k) => k === keySets[0])) throw new Error('locale key parity');

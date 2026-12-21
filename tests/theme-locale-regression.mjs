@@ -1,6 +1,6 @@
 // Regression v3.27: theme/CSS + locale layout audit.
 // One Nautilus visual system; theme+language sync parent <-> embed;
-// en/zh-TW/ja/ko/th parity (RPG + Nautilus); long labels wrap instead
+// en/zh-TW/zh-CN/ja/ko/th parity (RPG + Nautilus); long labels wrap instead
 // of truncating; tooltips scroll; muted contrast >= 4.5:1.
 // Run: node tests/theme-locale-regression.mjs
 import fs from 'node:fs';
@@ -14,13 +14,13 @@ const sw = read('sw.js');
 const fail = (m) => { throw new Error(m); };
 
 // Locale parity + placeholders, both dictionaries.
-const codes = ['en', 'zh-TW', 'ja', 'ko', 'th'];
+const codes = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const loc = Object.fromEntries(codes.map((c) =>
   [c, JSON.parse(read(`locales/${c}.json`))]));
 const keys = Object.keys(loc.en).sort().join(',');
 for (const c of codes) {
   if (Object.keys(loc[c]).sort().join(',') !== keys) fail(c + ' parity');
-  if (!loc[c]['app.version'].includes('3.45.0')) fail(c + ' version');
+  if (!loc[c]['app.version'].includes('3.47.0')) fail(c + ' version');
   for (const k of Object.keys(loc.en)) {
     const ph = (v) => [...String(v).matchAll(/\{(\w+)\}/g)]
       .map((m) => m[1]).sort().join(',');
@@ -45,7 +45,7 @@ if (!source.includes('...nauPreferences()'))
 
 // Locale typography in both stylesheets.
 for (const sheet of [css, nauCss]) {
-  for (const lang of ['zh-TW', 'ja', 'ko', 'th'])
+  for (const lang of ['zh-TW', 'zh-CN', 'ja', 'ko', 'th'])
     if (!sheet.includes(`[lang="${lang}"]`)) fail('lang css ' + lang);
   if (!sheet.includes('Noto Sans Thai')) fail('thai font stack');
   if (!/overflow-wrap:anywhere/.test(sheet)) fail('wrap-anywhere missing');
@@ -66,6 +66,6 @@ for (const sheet of [css, nauCss])
   if (!sheet.includes('#111816') || !sheet.includes('#63c7ba'))
     fail('dark Nautilus palette missing');
 // Version / cache.
-if (!source.includes("const APP_VERSION = '3.45.0'")) fail('APP_VERSION');
-if (!sw.includes("const CACHE = 'rpg-deck-v3-45-0'")) fail('SW cache');
+if (!source.includes("const APP_VERSION = '3.47.0'")) fail('APP_VERSION');
+if (!sw.includes("const CACHE = 'rpg-deck-v3-47-0'")) fail('SW cache');
 console.log('theme-locale regression: PASS');

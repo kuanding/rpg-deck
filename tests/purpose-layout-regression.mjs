@@ -91,7 +91,7 @@ if (!gsec.includes('roles-layout game-layout') ||
 for (const need of ['.purpose-layout','.purpose-left .purpose-chips','@media (max-width:699px)'])
   if (!css.includes(need)) { console.error('css missing '+need); process.exit(1); }
 let firstKeys=null;
-for (const code of ['en','zh-TW','ja','ko','th']) {
+for (const code of ['en','zh-TW','zh-CN','ja','ko','th']) {
   const d=JSON.parse(fs.readFileSync(root+`locales/${code}.json`,'utf8'));
   const keys=Object.keys(d).sort().join(',');
   if (!firstKeys) firstKeys=keys; else if (keys!==firstKeys) { console.error(code+' locale parity'); process.exit(1); }
