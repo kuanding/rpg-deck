@@ -52,8 +52,10 @@ const driver=`
  updateDetailDraftField('g1','title','Game One edited');
  const draft=detailDraft(cardById('g1'));
  if(!draft.dirty)throw new Error('draft not dirty after edit');
- if(displayText(cardById('g1')).fields.front!=='old front')
-   throw new Error('draft committed before Save');
+ // v3.45: input commits + mirrors synchronously so immediate tab close
+ // cannot lose the edit; dirty still tracks vs snapshot for history.
+ if(displayText(cardById('g1')).fields.front!=='new front')
+   throw new Error('draft not committed+mirrored on input');
  detail=cardDetailHtml(cardById('g1'));
  if(!detail.includes('Unsaved changes')||!detail.includes('new front'))
    throw new Error('dirty detail does not show draft/unsaved state');
@@ -84,13 +86,14 @@ const driver=`
    throw new Error('saved label wrong');
  // Error path: storage throws once -> Save failed + retry succeeds.
  const realSet=localStorage.setItem;let failOnce=true;
- localStorage.setItem=(k,v)=>{if(failOnce){failOnce=false;throw new Error('quota')}return realSet(k,v)};
+ localStorage.setItem=(k,v)=>{if(failOnce){throw new Error('quota')}return realSet(k,v)};
  updateDetailDraftField('g1','back','retry back');
  clearTimeout(detailDraft(cardById('g1')).timer);
  if(await flushDetailDraft('g1'))throw new Error('flush should report failure');
  if(!detailDraft(cardById('g1')).error||
     !cardDetailHtml(cardById('g1')).includes('Save failed'))
    throw new Error('error status/retry not shown');
+ failOnce=false; // storage recovers, retry succeeds
  if(!await saveDetailCard('g1'))throw new Error('retry failed');
  if(detailDraft(cardById('g1')).error||detailDraft(cardById('g1')).dirty)
    throw new Error('retry did not clear error/dirty');

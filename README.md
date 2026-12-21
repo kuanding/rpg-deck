@@ -1397,3 +1397,16 @@ MIT — do what you like with it.
 - Service-worker cache `rpg-deck-v3-44-0`;
   `tests/compact-link-indicator-regression.mjs` covers the dot,
   popover/sheet, open-card bridge and locale keys.
+
+## Version 3.45.0 changes
+
+- **Card edits no longer lost on immediate tab/browser close** —
+  root cause: edits waited for the 600ms autosave debounce, then an
+  async IndexedDB open+transaction in the unload flush that often
+  never completed. Now every keystroke commits and writes a
+  synchronous localStorage write-ahead mirror, every save mirrors
+  before touching IndexedDB, load picks the newest copy by
+  `savedAt`, `pagehide` flushes (mobile swipe-close), and other
+  tabs adopt a newer mirror when they have no unsaved draft.
+- Service-worker cache `rpg-deck-v3-45-0`;
+  `tests/persistence-mirror-regression.mjs` covers the mirror.

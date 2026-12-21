@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.44.0';
+const APP_VERSION = '3.45.0';
 const APP_UPDATED = '2026-12-21'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
@@ -102,20 +102,48 @@ function idb() {
     req.onerror = () => reject(req.error);
   });
 }
+const MIRROR_KEY = 'rpg-deck:state-mirror';
+/* Synchronous write-ahead mirror. IndexedDB saves are async: the open
+   + transaction may never run if the tab/browser closes right after an
+   edit (600ms autosave debounce made this likely). localStorage writes
+   are synchronous, so every save mirrors first; load picks the newest
+   copy by savedAt. */
+function writeMirrorSync() {
+  if (!state) return;
+  state.savedAt = Date.now();
+  try { localStorage.setItem(MIRROR_KEY,
+    JSON.stringify({ t: state.savedAt, state })); } catch { /* quota: IDB still tries */ }
+}
+function readMirror() {
+  try {
+    const raw = localStorage.getItem(MIRROR_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed.t === 'number' && parsed.state ? parsed : null;
+  } catch { return null; }
+}
 async function storageGet() {
+  let idbState = null;
   try {
     const db = await idb();
-    return await new Promise((resolve, reject) => {
+    idbState = await new Promise((resolve, reject) => {
       const req = db.transaction(STORE).objectStore(STORE).get(KEY);
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => reject(req.error);
     });
-  } catch {
-    try { const raw = localStorage.getItem('rpg-deck:state'); return raw ? JSON.parse(raw) : null; }
-    catch { return null; }
-  }
+  } catch { /* mirror / legacy fallback below */ }
+  const mirror = readMirror();
+  let legacy = null;
+  try { const raw = localStorage.getItem('rpg-deck:state');
+    legacy = raw ? JSON.parse(raw) : null; } catch { /* ignore */ }
+  const candidates = [
+    idbState && { t: idbState.savedAt || 0, state: idbState },
+    mirror,
+    legacy && { t: legacy.savedAt || 0, state: legacy },
+  ].filter(Boolean).sort((a, b) => b.t - a.t);
+  return candidates[0]?.state || null;
 }
 async function storageSet(value) {
+  writeMirrorSync(); // synchronous, survives immediate tab/browser close
   try {
     const db = await idb();
     await new Promise((resolve, reject) => {
@@ -157,7 +185,8 @@ async function storageClear() {
       tx.oncomplete = resolve; tx.onerror = resolve;
     });
   } catch { /* fall through */ }
-  try { localStorage.removeItem('rpg-deck:state'); } catch { /* ignore */ }
+  try { localStorage.removeItem('rpg-deck:state');
+    localStorage.removeItem(MIRROR_KEY); } catch { /* ignore */ }
 }
 
 /* ---------- i18n ---------- */
@@ -466,7 +495,7 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 17, cards: [], checkins: {}, onboarded: false,
+  return { schemaVersion: 17, savedAt: 0, cards: [], checkins: {}, onboarded: false,
     nautilus: normalizeNautilus(null),
     settings: { roleSort: 'attention', attentionFilter: 'game', rpgMode: 'role' } };
 }
@@ -484,6 +513,7 @@ function normalizeState(raw) {
   pruneLinks(s.cards);
   s.checkins = normalizeCheckins(raw.checkins);
   s.onboarded = raw.onboarded === true;
+  s.savedAt = typeof raw.savedAt === 'number' ? raw.savedAt : 0;
   if (ROLE_SORTS.includes(raw.settings?.roleSort)) s.settings.roleSort = raw.settings.roleSort;
   // v3 migration: old importance-rating sorts/orders fall back to attention.
   else if (String(raw.settings?.roleSort || '').startsWith('rating')) s.settings.roleSort = 'attention';
@@ -1197,6 +1227,11 @@ function updateDetailDraftField(cardId, field, value) {
   draft.dirty = JSON.stringify(cleanFields(draft.draft)) !==
     JSON.stringify(cleanFields(draft.snapshot));
   draft.error = false;
+  // Commit + synchronous mirror on every keystroke: closing the tab or
+  // browser inside the 600ms debounce must not lose the edit. The
+  // debounced save still writes IndexedDB and the history entry.
+  commitCardText(card, draft.draft);
+  writeMirrorSync();
   updateDetailSaveBars(cardId);
   refreshDefaultFieldUi(cardId);
   scheduleDetailAutosave(cardId);
@@ -4169,6 +4204,16 @@ function wire() {
     if (fieldEl) flushDetailDraft(fieldEl.dataset.detailCard);
   });
   window.addEventListener('beforeunload', flushAllDetailDrafts);
+  window.addEventListener('pagehide', flushAllDetailDrafts);
+  window.addEventListener('storage', (e) => {
+    if (e.key !== MIRROR_KEY || !state) return;
+    const mirror = readMirror();
+    if (!mirror || mirror.t <= (state.savedAt || 0)) return;
+    if ([...detailDrafts.values()].some((d) => d.dirty)) return;
+    state = normalizeState(mirror.state);
+    renderToday(); renderDeck(); renderRoles(); renderAttention();
+    renderCardsView(); renderPrintSummary(); renderStorageInfo();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushAllDetailDrafts();
   });

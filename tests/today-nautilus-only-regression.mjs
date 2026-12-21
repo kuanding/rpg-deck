@@ -45,6 +45,6 @@ for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
   for (const k of Object.keys(d))
     if (/^session\.|^today\.(flip|self|summary)/.test(k))
       fail(code + ' dead locale key ' + k);
-  if (!d['app.version'].includes('3.44.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.45.0')) fail(code + ' version');
 }
 console.log('today-nautilus-only regression: PASS');
