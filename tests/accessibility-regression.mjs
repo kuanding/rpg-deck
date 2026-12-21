@@ -11,11 +11,11 @@ const html = fs.readFileSync(root + 'index.html', 'utf8');
 const nauHtml = fs.readFileSync(root + 'nautilus/index.html', 'utf8');
 const fail = (m) => { throw new Error(m); };
 for (const [name, sheet] of [['shell', css], ['nautilus', nauCss]]) {
-  if (!sheet.includes('font-size:17px')) fail(name + ' base type');
+  if (!sheet.includes('font-size:16px')) fail(name + ' base type');
   if (!sheet.includes('@media (min-width:1600px)') ||
-      !sheet.includes('font-size:18px')) fail(name + ' hi-res 18px');
+      !sheet.includes('font-size:17px')) fail(name + ' hi-res 17px');
   if (!sheet.includes('@media (min-width:2200px)') ||
-      !sheet.includes('font-size:20px')) fail(name + ' hi-res 20px');
+      !sheet.includes('font-size:18px')) fail(name + ' hi-res 18px');
   if ((sheet.match(/min-(height|width):44px/g) || []).length < 2)
     fail(name + ' 44px targets');
   if (!sheet.includes(':focus-visible') ||
@@ -25,7 +25,7 @@ for (const [name, sheet] of [['shell', css], ['nautilus', nauCss]]) {
   if (!sheet.includes('.tip-active')) fail(name + ' tooltip highlight');
   if (!sheet.includes('has-tip-active')) fail(name + ' surrounding dim');
   // No tiny text below 0.72rem in the a11y layer tail.
-  const tail = sheet.slice(sheet.lastIndexOf('font-size:17px'));
+  const tail = sheet.slice(sheet.lastIndexOf('font-size:16px'));
   for (const m of tail.matchAll(/font-size:\s*\.(\d+)rem/g))
     if (Number('0.' + m[1]) < 0.72) fail(name + ' tiny text .' + m[1] + 'rem');
 }

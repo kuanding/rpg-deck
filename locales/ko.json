@@ -58,7 +58,7 @@
   "toast.cleared": "모든 데이터 삭제됨",
   "error.import": "이 파일은 유효한 RPG Purpose/Game 카드 백업이 아닙니다.",
   "error.storage": "브라우저 저장소에 저장할 수 없습니다.",
-  "app.version": "버전 3.29.0",
+  "app.version": "버전 3.30.0",
   "guide.stepOf": "{total}단계 중 {current}단계",
   "guide.skip": "투어 건너뛰기",
   "guide.back": "이전",

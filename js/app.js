@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.29.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
+/* RPG Deck v3.30.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.29.0';
+const APP_VERSION = '3.30.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -3737,7 +3737,7 @@ function wire() {
     renderLinkEditor('f', card, e.target.value);
   });
   // Caps while ticking: Role -> Purposes at 4, Purpose -> Games at 2.
-  for (const prefix of ['f', 'ie']) {
+  for (const prefix of ['f']) { // v3.30: 'ie' inline editor removed in v3.29; wiring it crashed init
     for (const suffix of ['', '-game']) {
       $(prefix + suffix + '-links').addEventListener('change', () => {
         const wrap = $(prefix + suffix + '-links-wrap');

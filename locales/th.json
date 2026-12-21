@@ -58,7 +58,7 @@
   "toast.cleared": "ลบข้อมูลทั้งหมดแล้ว",
   "error.import": "ไฟล์นี้ไม่ใช่ไฟล์สำรอง RPG ที่ถูกต้อง",
   "error.storage": "บันทึกลงที่เก็บของเบราว์เซอร์ไม่ได้",
-  "app.version": "เวอร์ชัน 3.29.0",
+  "app.version": "เวอร์ชัน 3.30.0",
   "guide.stepOf": "ขั้นตอนที่ {current} จาก {total}",
   "guide.skip": "ข้ามทัวร์",
   "guide.back": "ย้อนกลับ",

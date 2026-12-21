@@ -1066,3 +1066,11 @@ body.has-tip-active .deck-item:not(.tip-active){opacity:.78}
 .card-todo-form button{min-height:44px}
 .card-todo-status{flex-basis:100%}
 @media print{.card-todo-form{display:none}}
+
+/* ---------- v3.30: type rebalance (match Nautilus) ---------- */
+html{font-size:16px}
+@media (min-width:1600px){html{font-size:17px}}
+@media (min-width:2200px){html{font-size:18px}}
+.brand h1{font-size:1.15rem}
+h2{font-size:1.35rem;line-height:1.25}
+.tabs button{font-size:.96rem}

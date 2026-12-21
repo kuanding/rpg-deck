@@ -58,7 +58,7 @@
   "toast.cleared": "All data deleted",
   "error.import": "That file is not a valid RPG Deck backup.",
   "error.storage": "Could not save to browser storage.",
-  "app.version": "Version 3.29.0",
+  "app.version": "Version 3.30.0",
   "guide.stepOf": "Step {current} of {total}",
   "guide.skip": "Skip tour",
   "guide.back": "Back",

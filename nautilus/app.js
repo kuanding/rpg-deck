@@ -1419,7 +1419,7 @@
     }
   }
 
-  function drawEventSlice(svg, event, settings, className, labelIndex) {
+  function drawEventSlice(svg, event, settings, className, labelIndex, placement) {
     const start = Math.max(settings.workdayStart, event.start);
     const end = Math.min(settings.workdayEnd, event.end);
     if (!(end > start)) return;
@@ -1466,11 +1466,13 @@
     }
 
     const midpoint = (start + end) / 2;
-    const sidePoint = polarPoint(
-      midpoint,
-      outerRadius(midpoint, settings) + 33 + (labelIndex % 3) * 8,
-      settings.workdayStart,
-    );
+    const sidePoint = placement
+      ? { x: placement.x, y: placement.y }
+      : polarPoint(
+          midpoint,
+          outerRadius(midpoint, settings) + 33 + (labelIndex % 3) * 8,
+          settings.workdayStart,
+        );
     const edgePoint = polarPoint(
       midpoint,
       outerRadius(midpoint, settings) + 3,
@@ -1585,6 +1587,48 @@
         );
       });
 
+    // v3.30: label collision pass — same-side labels keep >=28px
+    // vertical separation and stay inside the 680x620 viewBox, so
+    // bottom-of-spiral labels no longer overlap each other/hour ticks.
+    const labelEvents = [
+      ...schedule.scheduled.filter((event) => !event.freetime),
+      ...(settings.showDone ? schedule.done : []),
+    ];
+    const placements = new Map();
+    labelEvents.forEach((event, index) => {
+      const start = Math.max(settings.workdayStart, event.start);
+      const end = Math.min(settings.workdayEnd, event.end);
+      if (!(end > start)) return;
+      const midpoint = (start + end) / 2;
+      const point = polarPoint(
+        midpoint,
+        outerRadius(midpoint, settings) + 33 + (index % 3) * 8,
+        settings.workdayStart,
+      );
+      const onLeft = point.x < CENTER.x;
+      const width = Math.min(190, 24 + truncate(event.description).length * 7);
+      let x = point.x;
+      if (onLeft) x = Math.max(x, width + 14);
+      else x = Math.min(x, 680 - width - 14);
+      placements.set(event, { x, y: point.y, onLeft });
+    });
+    for (const onLeft of [true, false]) {
+      const side = [...placements.values()]
+        .filter((placement) => placement.onLeft === onLeft)
+        .sort((a, b) => a.y - b.y);
+      side.forEach((placement, index) => {
+        placement.y = Math.max(placement.y, 26 + index * 0);
+        if (index) placement.y = Math.max(placement.y, side[index - 1].y + 28);
+      });
+      for (let index = side.length - 1; index >= 0; index -= 1) {
+        side[index].y = Math.min(side[index].y, 598);
+        if (index < side.length - 1)
+          side[index].y = Math.min(side[index].y, side[index + 1].y - 28);
+      }
+      side.forEach((placement) => {
+        placement.y = Math.max(24, Math.min(598, placement.y));
+      });
+    }
     let labelIndex = 0;
     schedule.scheduled
       .filter((event) => !event.freetime)
@@ -1594,13 +1638,13 @@
           : event.urgent
             ? "task-slice urgent-slice"
             : "task-slice";
-        drawEventSlice(svg, event, settings, className, labelIndex);
+        drawEventSlice(svg, event, settings, className, labelIndex, placements.get(event));
         labelIndex += 1;
       });
 
     if (settings.showDone) {
       schedule.done.forEach((event) => {
-        drawEventSlice(svg, event, settings, "done-slice", labelIndex);
+        drawEventSlice(svg, event, settings, "done-slice", labelIndex, placements.get(event));
         labelIndex += 1;
       });
     }
@@ -1667,9 +1711,12 @@
     const journal = currentJournal();
     if (!journal.titleCustomized) journal.title = defaultJournalTitle(state.selectedDate);
     document.getElementById("journal-date").value = state.selectedDate;
-    document.getElementById("date-label").textContent =
-      state.selectedDate === localDateKey() ? t("todayShort") : formatDateLabel(state.selectedDate);
-    document.getElementById("date-label").hidden = false;
+    // v3.30: one "Today" is enough (the RPG tab / date heading).
+    // The pill duplicated the date input; the topbar button only
+    // appears when viewing another day, as a way back.
+    document.getElementById("date-label").hidden = true;
+    document.getElementById("today-button").hidden =
+      state.selectedDate === localDateKey();
     document.getElementById("page-date-heading").textContent = formatDateHeading(
       state.selectedDate,
     );

@@ -58,7 +58,7 @@
   "toast.cleared": "すべてのデータを削除しました",
   "error.import": "このファイルは有効な RPG Purpose/Gameカードのバックアップではありません。",
   "error.storage": "ブラウザのストレージに保存できませんでした。",
-  "app.version": "バージョン 3.29.0",
+  "app.version": "バージョン 3.30.0",
   "guide.stepOf": "{total} ステップ中 {current}",
   "guide.skip": "ツアーをスキップ",
   "guide.back": "戻る",

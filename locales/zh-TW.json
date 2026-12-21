@@ -58,7 +58,7 @@
   "toast.cleared": "全部資料已刪除",
   "error.import": "這個檔案不是有效的 RPG 卡片備份。",
   "error.storage": "無法存入瀏覽器儲存空間。",
-  "app.version": "版本 3.29.0",
+  "app.version": "版本 3.30.0",
   "guide.stepOf": "第 {current} 步，共 {total} 步",
   "guide.skip": "略過導覽",
   "guide.back": "上一步",

@@ -1189,3 +1189,15 @@ MIT — do what you like with it.
   new `tests/today-nautilus-only-regression.mjs`,
   `tests/accessibility-regression.mjs` and
   `tests/card-todo-regression.mjs`.
+
+## Version 3.30.0 changes
+
+- **UI review fixes** — one "Today" (pill removed; topbar button only
+  when viewing another day), type rebalanced (date heading smaller,
+  labels/body up, base 16px scaling 17/18px), block grid columns match
+  the 44px targets so the checkbox no longer overlaps todo text,
+  save-state wraps instead of clipping, NOW card uses the theme paper
+  color (readable in dark), spiral labels get a collision pass and
+  stay inside the viewBox, calmer panel spacing.
+- Service-worker cache `rpg-deck-v3-30-0`; new
+  `tests/ui-review-regression.mjs`.
