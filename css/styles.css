@@ -1122,3 +1122,60 @@ h2{font-size:1.35rem;line-height:1.25}
   .tabs button{font-size:.78rem;padding-inline:1px}
   .tabs .tab-settings-icon{flex-basis:44px}
 }
+
+/* v3.35 hotkeys */
+#command-dialog,#hotkeys-dialog{width:min(620px,calc(100vw - 24px));max-height:min(82vh,760px)}
+#command-search{width:100%;min-height:44px}
+.command-list{display:grid;gap:4px;margin-top:10px;overflow:auto}
+.command-item{display:flex;justify-content:space-between;gap:12px;text-align:left;min-height:44px}
+.command-item.active{outline:3px solid var(--accent);outline-offset:-3px}
+.hotkey-row{display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:14px;padding:7px 0;border-bottom:1px solid var(--border)}
+kbd{font:inherit;font-weight:700;background:var(--surface-muted,var(--panel));border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:1px 7px;white-space:nowrap}
+@media(max-width:560px){.hotkey-row{grid-template-columns:1fr;gap:2px}}
+
+
+/* v3.36: Settings gear inline with other tabs — one row, same height/baseline */
+.tabs{align-items:stretch}
+.tabs button{display:inline-flex;align-items:center;justify-content:center;align-self:stretch;min-height:48px;line-height:1.2;vertical-align:middle}
+.tabs .tab-settings-icon{flex:0 0 52px;align-self:stretch;padding-block:8px}
+.tabs .tab-settings-icon svg{width:22px;height:22px;flex:0 0 auto}
+@media(max-width:760px){.tabs{align-items:stretch}.tabs button{min-height:48px}.tabs .tab-settings-icon{flex-basis:48px}}
+@media(max-width:360px){.tabs .tab-settings-icon{flex-basis:44px}}
+
+/* ---------- v3.37: mobile click-through fixes ----------
+   Role summary wraps (was nowrap, sliding under "+ Add role");
+   self-rating 0-9 goes 5-per-row on phones (was ~20px targets at
+   320px); archived Restore keeps one word. */
+.roles-titleblock{min-width:0}
+.roles-titleblock p{white-space:normal;overflow-wrap:anywhere}
+.archived-card-list .hierarchy-row{flex-wrap:wrap}
+.archived-card-list .hierarchy-main{flex:1 1 0;min-width:0}
+.archived-card-list .hierarchy-row>button:not(.hierarchy-main){white-space:nowrap;flex:0 0 auto}
+@media (max-width:560px){
+  .attention-self-rate{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .attention-self-rate>span{grid-column:1/-1}
+  .attention-rate-btn{min-width:44px}
+}
+
+/* v3.38: Settings About & credits box */
+.about-box h3{margin:0;font-size:1.05rem}
+.about-box p{margin:0;line-height:1.55}
+.about-links{display:flex;flex-wrap:wrap;gap:8px}
+.about-links a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:999px;color:var(--accent);text-decoration:none;font-weight:650;overflow-wrap:anywhere}
+.about-links a:hover,.about-links a:focus-visible{text-decoration:underline}
+.about-credit a{color:var(--accent);font-weight:650}
+@media print{#settings-about{display:none !important}}
+
+/* v3.38: tabs first — no visible header branding */
+.app-header{padding-top:env(safe-area-inset-top)}
+.tabs{margin-top:0}
+
+/* Discoverable unlink on linked chips/rows/picker */
+.linked-chip{display:inline-flex;align-items:center;gap:4px;margin:0 6px 6px 0;vertical-align:middle}
+.linked-chip .role-chip{margin:0}
+.unlink-btn{min-height:44px;border-radius:999px;padding:6px 10px;font-weight:700;white-space:nowrap}
+.picker-option-row{display:flex;align-items:stretch;gap:8px}
+.picker-option-row .picker-option{flex:1 1 auto;min-width:0}
+.picker-option-row .picker-unlink{flex:0 0 auto;align-self:center}
+@media(max-width:599px){.picker-option-row{flex-wrap:wrap}.picker-option-row .picker-unlink{margin-left:auto}}
+@media print{.unlink-btn{display:none !important}}

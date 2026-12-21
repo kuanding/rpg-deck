@@ -2333,11 +2333,25 @@
     tip.style.left = left + "px";
     tip.style.top = top + "px";
   }
+
+  function hotkeyForTooltip(target) {
+    if (!target) return "";
+    if (target.dataset?.hotkey) return target.dataset.hotkey;
+    const id = target.id || "", tip = target.dataset?.tip || "";
+    if (id === "add-block" || tip === "tipAddBlock") return "n";
+    if (tip === "tipToday") return "1 · g then t";
+    if (tip === "tipSettings") return "6 · g then s";
+    if (target.matches?.(".block-input")) return "/ · j/k";
+    if (target.closest?.(".block-row")) return "j/k · ↑/↓";
+    if (embeddedInRpg && (id.includes("import") || id.includes("backup"))) return "Ctrl/Cmd+K";
+    return embeddedInRpg ? "? · 1–6" : "";
+  }
   function showTooltip(target) {
     if (!target?.dataset?.tip) return;
     const tip = document.getElementById("tooltip");
     if (!tip) return;
-    tip.textContent = t(target.dataset.tip);
+    const hotkey = hotkeyForTooltip(target);
+    tip.textContent = t(target.dataset.tip) + (hotkey ? "\n" + t("tipHotkey", {keys: hotkey}) : "");
     const control = target.matches?.("label")
       ? target.querySelector("input,textarea,select,button") : target;
     if (tipDescribedEl && tipDescribedEl !== control)
@@ -2400,8 +2414,43 @@
     window.addEventListener("resize", hideTooltip);
   }
 
+
+  function wireRpgHotkeys() {
+    let goAt = 0;
+    document.addEventListener("keydown", (e) => {
+      const typing = e.target.closest?.("input,textarea,select,[contenteditable='true']");
+      const mod = e.ctrlKey || e.metaKey;
+      if (embeddedInRpg && mod && e.key.toLowerCase() === "k") { e.preventDefault(); postToParent({type:"rpg-nautilus-hotkey",action:"palette"}); return; }
+      if (embeddedInRpg && mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveState(); postToParent({type:"rpg-nautilus-hotkey",action:"save"}); return; }
+      if (typing || mod || e.altKey) return;
+      const lower = e.key.toLowerCase();
+      if (embeddedInRpg && Date.now()-goAt < 900 && "tcrpgs".includes(lower)) {
+        e.preventDefault(); goAt=0;
+        postToParent({type:"rpg-nautilus-hotkey",action:"view:"+{t:"today",c:"cards",r:"role",p:"purpose",g:"game",s:"settings"}[lower]}); return;
+      }
+      if (lower === "g") { goAt=Date.now(); return; }
+      if (embeddedInRpg && e.key === "?") { e.preventDefault(); postToParent({type:"rpg-nautilus-hotkey",action:"help"}); }
+      else if (embeddedInRpg && /^[1-6]$/.test(e.key)) { e.preventDefault(); postToParent({type:"rpg-nautilus-hotkey",action:"view:"+["today","cards","role","purpose","game","settings"][Number(e.key)-1]}); }
+      else if (lower === "n") { e.preventDefault(); addBlock(); }
+      else if (lower === "j" || lower === "k" || e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const inputs=[...document.querySelectorAll(".block-input")];
+        if(!inputs.length) return; e.preventDefault();
+        const i=inputs.indexOf(document.activeElement);
+        inputs[(i + ((lower==="j"||e.key==="ArrowDown")?1:-1) + inputs.length)%inputs.length].focus();
+      } else if (e.key === "/") { e.preventDefault(); document.querySelector(".block-input")?.focus(); }
+    });
+    window.addEventListener("message", (e) => {
+      if (e.origin !== window.location.origin || e.data?.type !== "rpg-nautilus-hotkey") return;
+      if (e.data.action === "new") addBlock();
+      if (e.data.action === "next" || e.data.action === "prev") {
+        const inputs=[...document.querySelectorAll(".block-input")];
+        inputs[e.data.action==="next"?0:inputs.length-1]?.focus();
+      }
+    });
+  }
   function bindEvents() {
     wireTooltips();
+    wireRpgHotkeys();
     window.addEventListener("resize", () => {
       requestAnimationFrame(() => {
         document.querySelectorAll(".block-input").forEach(resizeTextarea);

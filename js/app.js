@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.34.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
+/* RPG Deck v3.40.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,8 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.34.0';
+const APP_VERSION = '3.40.0';
+const APP_UPDATED = '2026-12-21'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -29,6 +30,7 @@ let localeCode = 'en';
 let state = null;         // {schemaVersion, cards:[], checkins:{}, onboarded, settings}
 let guide = null;         // guided tour {steps, index, returnFocus}
 let detailDrafts = new Map(); // cardId -> detail autosave draft {snapshot,draft,dirty,savedAt,saving}
+let currentView = 'today';
 let rpgMode = 'role'; // last Role/Purpose/Game top tab (legacy RPG destination)
 const RPG_MODES = ['role', 'purpose', 'game'];
 let selectedRoleId = null;     // hierarchy navigation: chosen Role
@@ -197,6 +199,13 @@ async function applyLanguage() {
   document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
     el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
   });
+  const updatedEl = $('about-updated');
+  if (updatedEl) {
+    const [y, m, d] = APP_UPDATED.split('-').map(Number);
+    let dateText = APP_UPDATED;
+    try { dateText = new Intl.DateTimeFormat(localeCode, { dateStyle: 'medium' }).format(new Date(y, m - 1, d)); } catch { /* ISO fallback */ }
+    updatedEl.textContent = t('about.updated', { date: dateText });
+  }
   $('setting-language').value = localStorage.getItem(LS_LANG) || 'system';
   if (state) {
   }
@@ -844,6 +853,7 @@ function showView(name) {
   } else if (['roles', 'deck', 'structure', 'hierarchy', 'all'].includes(name)) {
     name = 'role';
   }
+  currentView = name;
   if (RPG_MODES.includes(name)) setRpgMode(name);
   for (const v of ['onboarding', 'today', 'cards', 'role', 'purpose', 'game', 'settings']) {
     $('view-' + v).hidden = v !== name;
@@ -1030,22 +1040,48 @@ function isUnattached(card) {
   return (isPurposeCard(card) && !card.links.roleIds.length) ||
     (isGameCard(card) && !card.links.purposeIds.length);
 }
-function linkedChips(cards, kind) {
-  if (!cards.length) return `<span class="muted">${esc(t('hierarchy.none'))}</span>`;
-  return cards.filter((c) => !c.archived).map((c) => `<button class="role-chip small" data-type-act="goto"
-    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks"><span class="${isDefaultField(c, 'title') ? 'is-default-value' : ''}">${esc(displayText(c).fields.title)}</span></button>`).join(' ');
+function unlinkButtonHtml(owner, other, relation) {
+  if (!owner || !other || !relation) return '';
+  const label = t('hierarchy.unlinkTitle', {
+    title: displayText(other).fields.title,
+    owner: displayText(owner).fields.title });
+  return `<button type="button" class="unlink-btn" data-unlink-card="${esc(owner.id)}"
+    data-unlink-other="${esc(other.id)}" data-unlink-relation="${esc(relation)}"
+    data-tip="tip.fieldUnlink" aria-label="${esc(label)}" title="${esc(label)}">× ${esc(t('hierarchy.unlink'))}</button>`;
+}
+async function unlinkCards(owner, other, relation) {
+  if (!owner || !other) return false;
+  let ok = false;
+  if (relation === 'role-purpose') ok = await setLink(other, 'roleIds', owner.id, false);
+  else if (relation === 'purpose-role') ok = await setLink(owner, 'roleIds', other.id, false);
+  else if (relation === 'purpose-game') ok = await setLink(other, 'purposeIds', owner.id, false);
+  else if (relation === 'game-purpose') ok = await setLink(owner, 'purposeIds', other.id, false);
+  if (!ok) return false;
+  if (relation === 'role-purpose' && hierPurposeId === other.id) hierPurposeId = null;
+  if (relation === 'purpose-game' && hierGameId === other.id) hierGameId = null;
+  const scrollState = captureScrollState();
+  renderRpg(); renderCardsView(); renderToday();
+  restoreScrollState(scrollState);
+  toast(t('hierarchy.unlinked', { title: displayText(other).fields.title }));
+  return true;
+}
+function linkedChips(owner, cards, kind, relation) {
+  const visible = cards.filter((c) => !c.archived);
+  if (!visible.length) return `<span class="muted">${esc(t('hierarchy.none'))}</span>`;
+  return visible.map((c) => `<span class="linked-chip"><button class="role-chip small" data-type-act="goto"
+    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks"><span class="${isDefaultField(c, 'title') ? 'is-default-value' : ''}">${esc(displayText(c).fields.title)}</span></button>${unlinkButtonHtml(owner, c, relation)}</span>`).join(' ');
 }
 function typeCardLinks(card) {
   const kind = categoryKind(card);
   if (kind === 'purpose') {
     const roles = (card.links.roleIds || []).map(cardById).filter(Boolean);
     const games = state.cards.filter((c) => !c.archived && isGameCard(c) && c.links.purposeIds.includes(card.id));
-    return `<p class="type-links"><strong>${esc(t('rpg.linkedRoles'))}:</strong> ${linkedChips(roles, 'role')}<br>
-      <strong>${esc(t('rpg.linkedGames'))}:</strong> ${linkedChips(games, 'game')}</p>`;
+    return `<p class="type-links"><strong>${esc(t('rpg.linkedRoles'))}:</strong> ${linkedChips(card, roles, 'role', 'purpose-role')}<br>
+      <strong>${esc(t('rpg.linkedGames'))}:</strong> ${linkedChips(card, games, 'game', 'purpose-game')}</p>`;
   }
   if (kind === 'game') {
     const purposes = (card.links.purposeIds || []).map(cardById).filter(Boolean);
-    return `<p class="type-links"><strong>${esc(t('rpg.linkedPurposes'))}:</strong> ${linkedChips(purposes, 'purpose')}</p>`;
+    return `<p class="type-links"><strong>${esc(t('rpg.linkedPurposes'))}:</strong> ${linkedChips(card, purposes, 'purpose', 'game-purpose')}</p>`;
   }
   return '';
 }
@@ -1772,13 +1808,16 @@ function renderPickerList() {
     const disabled = pickerOptionDisabled(c);
     const stateLabel = linked ? t('picker.linked')
       : disabled ? t('picker.full') : t('hierarchy.attach');
-    return group + `<button type="button" class="picker-option" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}"
+    const unlink = linked && !pickerContext.relation.startsWith('standalone-')
+      ? `<button type="button" class="unlink-btn picker-unlink" data-picker-unlink="${esc(c.id)}"
+          data-tip="tip.fieldUnlink" aria-label="${esc(t('hierarchy.unlinkTitle', { title: f.title, owner: pickerParent() ? displayText(pickerParent()).fields.title : t('nau.kindGame') }))}">× ${esc(t('hierarchy.unlink'))}</button>` : '';
+    return group + `<div class="picker-option-row"><button type="button" class="picker-option" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}"
       ${disabled ? 'disabled' : ''}>
       <span class="picker-option-main"><strong class="${isDefaultField(c, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</strong>
       ${f.whyMatters ? `<span class="muted small${defaultValueClass(c, 'whyMatters', f.whyMatters)}">${esc(f.whyMatters)}</span>` : ''}
       ${f.front ? `<span class="muted small${defaultValueClass(c, 'front', f.front)}">${esc(f.front)}</span>` : ''}</span>
       <span class="badge${linked ? ' picker-linked' : ''}">${esc(stateLabel)}</span>
-    </button>`;
+    </button>${unlink}</div>`;
   }).join('') : `<p class="muted">${esc(t('picker.noResults'))}</p>`;
 }
 function openPicker(relation, parentId = '', extra = {}) {
@@ -1843,6 +1882,16 @@ function pickerAddNew() {
   } else if (ctx.relation === 'game-purpose') {
     openEditor(null, { fields: { category: 'Purpose' }, linkGameIds: [parent.id] });
   }
+}
+async function pickerUnlink(optionId) {
+  const ctx = pickerContext; const option = cardById(optionId);
+  if (!ctx || !option || !pickerLinked(option)) return;
+  if (ctx.relation === 'todo-map') { pickerUnmap(); return; }
+  const parent = pickerParent(); if (!parent) return;
+  const scrollState = captureScrollState();
+  if (!await unlinkCards(parent, option, ctx.relation)) return;
+  restoreScrollState(scrollState);
+  if ($('picker-dialog').open) { renderPickerList(); $('picker-search').focus(); }
 }
 function pickerUnmap() {
   const ctx = pickerContext;
@@ -1972,7 +2021,7 @@ function hierarchyRow(card, act, extra = '') {
       <span class="hierarchy-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span>
     </button>
-    ${copyCardButtonHtml(card)}
+    ${extra}${copyCardButtonHtml(card)}
   </li>`;
 }
 function renderHierarchy(roles) {
@@ -2012,7 +2061,7 @@ function renderHierarchy(roles) {
   if (!purpose) {
     html += `<h4>${esc(t('hierarchy.purposesOf', { title: rf.title }))}</h4>`;
     html += purposes.length
-      ? `<ol class="hierarchy-list">${purposes.map((p) => hierarchyRow(p, 'select-purpose')).join('')}</ol>`
+      ? `<ol class="hierarchy-list">${purposes.map((p) => hierarchyRow(p, 'select-purpose', unlinkButtonHtml(role, p, 'role-purpose'))).join('')}</ol>`
       : `<p class="muted">${esc(t('hierarchy.noPurposes'))}</p>`;
     html += journalHtml(role);
   } else {
@@ -2025,16 +2074,14 @@ function renderHierarchy(roles) {
 </div>
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
-        ${rolesForPurpose(purpose).map((r) =>
-          `<button class="role-chip small" data-tip="tip.fieldLinks" data-hier-act="goto-role" data-id="${esc(r.id)}"><span class="${isDefaultField(r, 'title') ? 'is-default-value' : ''}">${esc(displayText(r).fields.title)}</span></button>`).join(' ') || esc(t('hierarchy.none'))}</p>
+        ${linkedChips(purpose, rolesForPurpose(purpose), 'role', 'purpose-role')}</p>
       <div class="row wrap">
-        <button data-tip="tip.fieldLinks" data-hier-act="detach-purpose" data-id="${esc(purpose.id)}">${esc(t('hierarchy.detachFromRole'))}</button>
         <button data-tip="tip.fieldPickerAdd" data-hier-act="add-role" data-id="${esc(purpose.id)}">${esc(t('picker.addRole'))}</button>
         <button data-tip="tip.fieldAddGame" data-hier-act="add-game" data-id="${esc(purpose.id)}" class="primary">${esc(t('hierarchy.addGame'))}</button>
       </div>${cardDetailFieldsHtml(purpose)}${cardTodoFormHtml(purpose)}
       <h4>${esc(t('hierarchy.gamesOf', { title: pf.title }))}</h4>`;
     html += games.length
-      ? `<ol class="hierarchy-list">${games.map((g) => hierarchyRow(g, 'select-game')).join('')}</ol>`
+      ? `<ol class="hierarchy-list">${games.map((g) => hierarchyRow(g, 'select-game', unlinkButtonHtml(purpose, g, 'purpose-game'))).join('')}</ol>`
       : `<p class="muted">${esc(t('hierarchy.noGames'))}</p>`;
     html += journalHtml(purpose);
     const game = hierGameId ? cardById(hierGameId) : null;
@@ -2042,9 +2089,7 @@ function renderHierarchy(roles) {
       html += `<div class="panel game-journal">
         <div class="row between wrap"><h4><span class="${isDefaultField(game, 'title') ? 'is-default-value' : ''}">${esc(displayText(game).fields.title)}</span>${selfRatingBadge(game)}</h4>
 </div>
-        <div class="row wrap">
-          <button data-tip="tip.fieldLinks" data-hier-act="detach-game" data-id="${esc(game.id)}">${esc(t('hierarchy.detachFromPurpose'))}</button>
-        </div>${cardDetailFieldsHtml(game)}${cardTodoFormHtml(game)}${journalHtml(game)}</div>`;
+${cardDetailFieldsHtml(game)}${cardTodoFormHtml(game)}${journalHtml(game)}</div>`;
     }
     html += '</div>';
   }
@@ -3206,6 +3251,11 @@ function onNautilusMessage(event) {
     state.nautilus = normalizeNautilus(data.state);
     clearTimeout(nauMirrorTimer);
     nauMirrorTimer = setTimeout(() => { save(); renderNautilusEvening(); }, 250);
+  } else if (data.type === 'rpg-nautilus-hotkey') {
+    if (data.action === 'palette') openCommandPalette();
+    else if (data.action === 'help') openHotkeyHelp();
+    else if (data.action === 'save') hotkeySave();
+    else if (data.action?.startsWith('view:')) showView(data.action.slice(5));
   } else if (data.type === 'rpg-nautilus-todo-event') {
     handleNauTodoEvent(data);
   }
@@ -3500,10 +3550,42 @@ function positionTooltip(target) {
   tip.style.left = left + 'px';
   tip.style.top = top + 'px';
 }
+
+function hotkeyForTooltip(target) {
+  if (!target) return '';
+  if (target.dataset?.hotkey) return target.dataset.hotkey;
+  const view = target.dataset?.view;
+  const views = ['today','cards','role','purpose','game','settings'];
+  if (view && views.includes(view)) return `${views.indexOf(view)+1} · g then ${'tcrpgs'[views.indexOf(view)]}`;
+  const act = target.dataset?.cardsAct || target.dataset?.typeAct || target.dataset?.hierAct || '';
+  const id = target.id || '';
+  const tip = target.dataset?.tip || '';
+  if (act === 'prev') return 'k / ←';
+  if (act === 'next') return 'j / →';
+  if (act === 'flip') return 'f';
+  if (act === 'open' || act === 'detail') return 'j/k · Enter';
+  if (target.dataset?.unlinkCard || target.dataset?.pickerUnlink || tip === 'tip.fieldUnlink') return 'Shift+U';
+  if (act === 'archive' || act === 'restore') return 'Shift+A';
+  if (act.startsWith('add-') || id.startsWith('btn-add-') || id === 'btn-picker-add-new') return 'n';
+  if (id === 'btn-hotkeys') return '?';
+  if (id === 'command-search') return 'Ctrl/Cmd+K';
+  if (tip === 'tip.fieldCopyCard') return 'c';
+  if (tip === 'tip.cardTodo') return 't · Ctrl/Cmd+Enter';
+  if (tip === 'tip.journalAdd') return 'Ctrl/Cmd+Enter';
+  if (tip === 'tip.fieldJournalSearch' || tip === 'tip.fieldPickerSearch') return '/ · ↑/↓';
+  if (tip === 'tip.attentionSelfRate' || tip === 'tip.selfRating') return 'Alt+0–9';
+  if (tip === 'tip.dialogSave' || tip === 'tip.fieldAutosave') return 'Ctrl/Cmd+S';
+  if (tip === 'tip.dialogCancel' || tip === 'tip.pickerCancel' || tip === 'tip.fieldCloseDetail') return 'Esc';
+  if (tip === 'tip.attentionOpen' || tip === 'tip.hierarchyOpen' || tip === 'tip.roleSelect') return 'j/k · ↑/↓';
+  if (target.matches?.('input,textarea,select')) return 'Ctrl/Cmd+S';
+  return '';
+}
 function showTooltip(target) {
   if (guide || !target?.dataset?.tip) return;
   const tip = $('tooltip');
+  const hotkey = hotkeyForTooltip(target);
   tip.textContent = t(target.dataset.tip) +
+    (hotkey ? '\n' + t('hotkeys.tooltip', {keys: hotkey}) : '') +
     ((target.classList?.contains('is-default-value') ||
       target.querySelector?.('.is-default-value')?.classList?.contains('is-default-value')) &&
       target.dataset.tip !== 'tip.defaultValue'
@@ -3663,8 +3745,156 @@ function guideMove(delta) {
   renderGuideStep();
 }
 
+
+/* ---------- keyboard shortcuts + command palette ---------- */
+const HOTKEY_VIEWS = ['today','cards','role','purpose','game','settings'];
+let hotkeyGoAt = 0, commandIndex = 0, commandItems = [];
+const isTypingTarget = (el) => !!el?.closest?.('input,textarea,select,[contenteditable="true"]');
+function currentHotkeyCard() {
+  if (currentView === 'cards') return cardsViewCard();
+  if (currentView === 'role') return cardById(hierGameId || hierPurposeId || selectedRoleId);
+  if (currentView === 'purpose') return cardById(selectedPurposeId);
+  if (currentView === 'game') return cardById(selectedGameId);
+  if (currentView === 'settings') return cardById(selectedArchivedId);
+  return null;
+}
+function hotkeyNew() {
+  if (currentView === 'today') postToNautilus({type:'rpg-nautilus-hotkey',action:'new'});
+  else if (currentView === 'role' || currentView === 'cards') $('btn-add-role')?.click();
+  else if (currentView === 'purpose') openPicker('standalone-purpose');
+  else if (currentView === 'game') openPicker('standalone-game');
+}
+function hotkeyEdit() {
+  const card = currentHotkeyCard(); if (!card) return;
+  const field = document.querySelector(`[data-detail-field="title"][data-detail-card="${CSS.escape(card.id)}"]`);
+  if (field && field.offsetParent !== null) { field.focus(); field.select?.(); }
+  else openEditor(card);
+}
+function hotkeyFlip() {
+  if (currentView !== 'cards') showView('cards');
+  cardsViewSide = cardsViewSide === 'front' ? 'back' : 'front';
+  renderCardsView(); document.querySelector('[data-cards-face]')?.focus();
+}
+function hotkeyStep(delta) {
+  if (currentView === 'cards') { stepCardsView(delta); document.querySelector('[data-cards-face]')?.focus(); }
+  else if (currentView === 'role') stepRole(delta);
+  else if (currentView === 'purpose') stepPurpose(delta);
+  else if (currentView === 'game') stepGame(delta);
+  else if (currentView === 'today') postToNautilus({type:'rpg-nautilus-hotkey',action:delta>0?'next':'prev'});
+}
+function hotkeyEdge(last) {
+  const lists = {role:roleCards(), purpose:purposeCardsSorted().map(x=>x.card),
+    game:gameCardsSorted().map(x=>x.card), cards:cardsViewQueue()};
+  const list = lists[currentView]; if (!list?.length) return;
+  const card = last ? list[list.length-1] : list[0];
+  if (currentView === 'cards') { cardsViewId=card.id; cardsViewSide='front'; renderCardsView(); }
+  else if (currentView === 'role') selectRole(card.id);
+  else if (currentView === 'purpose') { selectedPurposeId=card.id; renderPurposeCards(); }
+  else if (currentView === 'game') { selectedGameId=card.id; renderGameCards(); }
+}
+async function hotkeyArchive() {
+  const card=currentHotkeyCard(); if(!card) return;
+  const before=card.archived; card.archived=!before; touchCard(card);
+  recordArchiveHistory(card,before,card.archived); await save();
+  renderRpg(); renderCardsView(); renderArchivedSettings(); renderToday();
+}
+function hotkeyTodo() {
+  const card=currentHotkeyCard(); if(!card) return;
+  const input=document.querySelector(`[data-card-todo-form][data-card-id="${CSS.escape(card.id)}"] input`);
+  if(input){input.focus();input.scrollIntoView({block:'center'});} else gotoCard(card);
+}
+async function hotkeySave() { flushAllDetailDrafts(); await save(); toast(t('hotkeys.save')); }
+function commandActions() {
+  const acts=[];
+  HOTKEY_VIEWS.forEach((v,i)=>acts.push({label:t('nav.'+v),hint:String(i+1),run:()=>showView(v)}));
+  acts.push(
+    {label:t('hotkeys.new'),hint:'n',run:hotkeyNew},
+    {label:t('hotkeys.edit'),hint:'e',run:hotkeyEdit},
+    {label:t('hotkeys.flip'),hint:'f',run:hotkeyFlip},
+    {label:t('hotkeys.copy'),hint:'c',run:()=>copyCardMarkdown(currentHotkeyCard())},
+    {label:t('hotkeys.todo'),hint:'t',run:hotkeyTodo},
+    {label:t('hotkeys.archive'),hint:'Shift+A',run:hotkeyArchive},
+    {label:t('settings.export'),hint:'',run:exportBackup},
+    {label:t('print.button'),hint:'',run:()=>showView('print')},
+    {label:t('guide.replay'),hint:'',run:()=>startGuide(true)},
+    {label:t('hotkeys.title'),hint:'?',run:openHotkeyHelp});
+  for(const card of state?.cards||[]) {
+    const f=displayText(card).fields;
+    acts.push({label:`${historyKindLabel(categoryKind(card))} · ${f.title}`,hint:card.archived?'⌂':'',run:()=>gotoCard(card)});
+  }
+  return acts;
+}
+function renderCommandList() {
+  const q=($('command-search').value||'').trim().toLowerCase();
+  commandItems=commandActions().filter(a=>!q||a.label.toLowerCase().includes(q));
+  commandIndex=Math.min(commandIndex,Math.max(0,commandItems.length-1));
+  $('command-list').innerHTML=commandItems.length?commandItems.map((a,i)=>
+    `<button type="button" role="option" aria-selected="${i===commandIndex}" class="command-item${i===commandIndex?' active':''}" data-command-index="${i}"><span>${esc(a.label)}</span>${a.hint?`<kbd>${esc(a.hint)}</kbd>`:''}</button>`).join('')
+    :`<p class="muted">${esc(t('hotkeys.noResults'))}</p>`;
+}
+function openCommandPalette(){commandIndex=0;$('command-search').value='';renderCommandList();const d=$('command-dialog');if(!d.open)d.showModal();$('command-search').focus();}
+function runCommand(i){const a=commandItems[i];if(!a)return;$('command-dialog').close();a.run();}
+const HOTKEY_ROWS=[['1–6 / Alt+1–6','hotkeys.tabs'],['g then t/c/r/p/g/s','hotkeys.go'],['?','hotkeys.help'],['Ctrl/Cmd+K','hotkeys.palette'],['/','hotkeys.searchFocus'],['n','hotkeys.new'],['e','hotkeys.edit'],['f','hotkeys.flip'],['j/k · ↑/↓ · ←/→','hotkeys.move'],['Home / End','hotkeys.homeEnd'],['c','hotkeys.copy'],['t','hotkeys.todo'],['Shift+A','hotkeys.archive'],['Shift+U','hotkeys.unlink'],['Alt+0–9','hotkeys.rate'],['Ctrl/Cmd+S','hotkeys.save'],['Ctrl/Cmd+Enter','hotkeys.submit'],['Esc','hotkeys.close']];
+function openHotkeyHelp(){
+  $('hotkeys-list').innerHTML=HOTKEY_ROWS.map(([k,label])=>`<div class="hotkey-row"><span><kbd>${esc(k)}</kbd></span><span>${esc(t(label))}</span></div>`).join('');
+  const d=$('hotkeys-dialog'); if(!d.open)d.showModal(); $('btn-hotkeys-close').focus();
+}
+function handleHotkey(e) {
+  const mod=e.ctrlKey||e.metaKey, key=e.key;
+  if(mod && key.toLowerCase()==='k'){e.preventDefault();openCommandPalette();return;}
+  if(mod && key.toLowerCase()==='s'){e.preventDefault();hotkeySave();return;}
+  if(mod && key==='Enter'){const f=e.target.closest?.('form');if(f){e.preventDefault();f.requestSubmit?.();}return;}
+  if($('command-dialog')?.open){
+    if(key==='ArrowDown'||key==='ArrowUp'){e.preventDefault();commandIndex=(commandIndex+(key==='ArrowDown'?1:-1)+commandItems.length)%Math.max(1,commandItems.length);renderCommandList();}
+    else if(key==='Enter'){e.preventDefault();runCommand(commandIndex);}
+    return;
+  }
+  if($('picker-dialog')?.open){
+    if(key==='ArrowDown'||key==='ArrowUp'){e.preventDefault();const opts=[...document.querySelectorAll('.picker-option:not(:disabled)')];const i=opts.indexOf(document.activeElement);opts[(i+(key==='ArrowDown'?1:-1)+opts.length)%opts.length]?.focus();}
+    else if(key==='U'){const b=document.activeElement?.closest?.('[data-picker-unlink]')||document.querySelector('[data-picker-unlink]');if(b){e.preventDefault();b.click();}}
+    return;
+  }
+  if(document.querySelector('dialog[open]')||guide) return;
+  if(e.altKey && /^[0-9]$/.test(key)){
+    const card=currentHotkeyCard();
+    if(card&&isGameCard(card)){e.preventDefault();selfRateFromAttention(card,Number(key)).then(()=>{renderCardsView();renderRpg();renderNautilusEvening();});}
+    return;
+  }
+  if(e.altKey && /^[1-6]$/.test(key)){e.preventDefault();showView(HOTKEY_VIEWS[Number(key)-1]);return;}
+  if(isTypingTarget(e.target)||e.ctrlKey||e.metaKey||e.altKey) return;
+  const lower=key.toLowerCase();
+  if(Date.now()-hotkeyGoAt<900 && 'tcrpgs'.includes(lower)){
+    e.preventDefault();hotkeyGoAt=0;
+    showView({t:'today',c:'cards',r:'role',p:'purpose',g:'game',s:'settings'}[lower]);return;
+  }
+  if(lower==='g'&&key===lower){hotkeyGoAt=Date.now();return;}
+  if(key==='?'){e.preventDefault();openHotkeyHelp();}
+  else if(key==='/'){e.preventDefault();const search=document.querySelector('.journal-search');if(search&&search.offsetParent!==null)search.focus();else openCommandPalette();}
+  else if(/^[1-6]$/.test(key)){e.preventDefault();showView(HOTKEY_VIEWS[Number(key)-1]);}
+  else if(lower==='n'){e.preventDefault();hotkeyNew();}
+  else if(lower==='e'){e.preventDefault();hotkeyEdit();}
+  else if(lower==='f'){e.preventDefault();hotkeyFlip();}
+  else if(lower==='j'||key==='ArrowDown'||key==='ArrowRight'){e.preventDefault();hotkeyStep(1);}
+  else if(lower==='k'||key==='ArrowUp'||key==='ArrowLeft'){e.preventDefault();hotkeyStep(-1);}
+  else if(key==='Home'){e.preventDefault();hotkeyEdge(false);}
+  else if(key==='End'){e.preventDefault();hotkeyEdge(true);}
+  else if(lower==='c'){e.preventDefault();copyCardMarkdown(currentHotkeyCard());}
+  else if(lower==='t'){e.preventDefault();hotkeyTodo();}
+  else if(key==='A'){e.preventDefault();hotkeyArchive();}
+  else if(key==='U'){const b=document.activeElement?.closest?.('[data-unlink-card],[data-picker-unlink]')||document.querySelector('[data-unlink-card]:not([hidden]),[data-picker-unlink]');if(b){e.preventDefault();b.click();}}
+  else if(key==='Escape'){hideTooltip();}
+}
+function wireHotkeys(){
+  document.addEventListener('keydown',handleHotkey);
+  $('btn-hotkeys')?.addEventListener('click',openHotkeyHelp);
+  $('btn-hotkeys-close')?.addEventListener('click',()=>$('hotkeys-dialog').close());
+  $('command-search')?.addEventListener('input',()=>{commandIndex=0;renderCommandList();});
+  $('command-list')?.addEventListener('click',e=>{const b=e.target.closest('[data-command-index]');if(b)runCommand(Number(b.dataset.commandIndex));});
+}
+
 /* ---------- wiring ---------- */
 function wire() {
+  wireHotkeys();
   const tabButtons = [...document.querySelectorAll('.tabs [data-view]')];
   tabButtons.forEach((b, i) => {
     b.addEventListener('click', () => showView(b.dataset.view));
@@ -3778,6 +4008,8 @@ function wire() {
   $('btn-picker-cancel').addEventListener('click', closePicker);
   $('picker-search').addEventListener('input', renderPickerList);
   $('picker-list').addEventListener('click', (e) => {
+    const unlinkBtn = e.target.closest?.('[data-picker-unlink]');
+    if (unlinkBtn) { pickerUnlink(unlinkBtn.dataset.pickerUnlink); return; }
     const btn = e.target.closest?.('[data-picker-option]');
     if (btn && !btn.disabled) pickerChoose(btn.dataset.pickerOption);
   });
@@ -3825,6 +4057,11 @@ function wire() {
     if (copyBtn && !e.target.closest('#rpg-purpose-panel,#rpg-game-panel,#settings-archived')) {
       copyCardMarkdown(cardById(copyBtn.dataset.copyCard)); return;
     }
+    const unlinkBtn = e.target.closest?.('[data-unlink-card]');
+    if (unlinkBtn) { unlinkCards(cardById(unlinkBtn.dataset.unlinkCard),
+      cardById(unlinkBtn.dataset.unlinkOther), unlinkBtn.dataset.unlinkRelation); return; }
+    const gotoBtn = e.target.closest?.('button[data-type-act="goto"]');
+    if (gotoBtn && e.target.closest('#role-detail')) { gotoCard(cardById(gotoBtn.dataset.id)); return; }
     const btn = e.target.closest?.('[data-open-picker]');
     if (btn) openPicker(btn.dataset.openPicker, btn.dataset.parentId);
   });
@@ -3864,14 +4101,8 @@ function wire() {
     else if (act === 'add-game') openPicker('purpose-game', btn.dataset.id);
     else if (act === 'add-role') openPicker('purpose-role', btn.dataset.id); else if (act === 'attach-purpose' && card) {
       await setLink(card, 'roleIds', selectedRoleId, true); renderRoles();
-    } else if (act === 'detach-purpose' && card) {
-      await setLink(card, 'roleIds', selectedRoleId, false);
-      hierPurposeId = null; renderRoles();
     } else if (act === 'attach-game' && card) {
       await setLink(card, 'purposeIds', hierPurposeId, true); renderRoles();
-    } else if (act === 'detach-game' && card) {
-      await setLink(card, 'purposeIds', hierPurposeId, false);
-      hierGameId = null; renderRoles();
     }
   });
   $('f-category').addEventListener('input', (e) => {

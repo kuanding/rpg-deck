@@ -12,6 +12,12 @@ browser**. No account, no server, no analytics, no build step.
 
 ## Features
 
+- **About & credits in Settings** — links to the RPG Deck and
+  Nautilus GitHub repositories and live pages, Nautilus credit
+  (original concept by Tom Barys; static & Logseq adaptation by
+  Mick Huang), version with localized last-updated date, and
+  MIT License.
+
 - **Structure limits 8 / 4 / 2** — at most **8 Roles**, **4 Purposes per
   Role**, and **2 Games per Purpose**. Counters show everywhere
   (Roles 6/8, Purposes 3/4, Games 2/2); Add/Attach controls disable when
@@ -145,6 +151,7 @@ browser**. No account, no server, no analytics, no build step.
   and Print / Archived cards / Your data / Help are collapsed
   sections (all controls, archived restore, export/import, print
   and guide replay included).
+- **Keyboard shortcuts** — press `?` for localized help; `1–6` tabs, `Ctrl/Cmd+K` command palette, `n/e/f`, `j/k`, `Alt+0–9` rating.
 - **Responsive + PWA** — phone, tablet and desktop; installable and works
   offline after the first load.
 
@@ -1256,3 +1263,71 @@ MIT — do what you like with it.
   aria-label and the existing Why/Use/Example tooltip, no visible text.
 - Service-worker cache `rpg-deck-v3-34-0`; Cards/Today regressions
   updated for the new tab order and icon-only Settings.
+
+## Version 3.35.0 changes
+
+- **Keyboard shortcuts + command palette** — `1–6` / `Alt+1–6` tabs,
+  `g` then `t/c/r/p/g/s`, `?` localized shortcut help, `Ctrl/Cmd+K`
+  command palette searching cards and actions, `/` search, `n` new,
+  `e` edit, `f` flip, `j/k` and arrows move, `Home/End`, `c` copy
+  Markdown, `t` add todo, `Shift+A` archive/restore, `Alt+0–9` rate
+  current Game, `Ctrl/Cmd+S` save/flush, `Ctrl/Cmd+Enter` submit,
+  `Esc` close. Single-key shortcuts pause while typing; embedded
+  Nautilus forwards tab/help/palette/save keys to the shell and
+  supports `n`, `j/k`, `/` for todos.
+- Service-worker cache `rpg-deck-v3-35-0`.
+
+
+## Version 3.36.0 changes
+
+- **Hotkeys in tooltips** — each control tooltip now appends its
+  localized shortcut (tabs, flip, copy, archive, rating, search,
+  save, close, todo/journal submit, Nautilus add/move), so users do
+  not need to open the `?` help overlay first; `?` remains available.
+- **Settings gear inline** — the icon tab stretches to the same row
+  height and baseline as the text tabs on desktop and mobile.
+- Service-worker cache `rpg-deck-v3-36-0`.
+
+## Version 3.37.0 changes
+
+- **Mobile click-through fixes (real headless-Chrome phone check at
+  390/360/320px, light+dark, English+繁體中文)** — Nautilus no longer
+  forces a 320px minimum width inside its iframe (at a 320px shell the
+  frame is ~296px, so Today overflowed sideways and the next-day arrow
+  wrapped/clipped); the Role header summary wraps instead of running
+  under the "+ Add role" button; Game self-rating buttons go 5-per-row
+  on phones instead of squeezing 0–9 into ~20px targets; archived-card
+  Restore no longer breaks mid-word ("Res/tore").
+- Service-worker cache `rpg-deck-v3-37-0`; new
+  `tests/mobile-clickthrough-v337-regression.mjs`.
+
+## Version 3.38.0 changes
+
+- **Tabs first** — visible RPG Deck header branding removed; the
+  document title and screen-reader heading remain.
+- **Settings About & credits box** — localized in en/zh-TW/ja/ko/th,
+  with links to RPG Deck and Nautilus on GitHub, both live pages,
+  and the MIT License; discloses Nautilus credit (original concept
+  by Tom Barys; static & Logseq adaptation by Mick Huang) and the
+  app version and localized last-updated date (`APP_UPDATED`,
+  bumped with `APP_VERSION` each release).
+- Service-worker cache `rpg-deck-v3-38-0`; new
+  `tests/about-credits-regression.mjs`.
+
+## Version 3.39.0 changes
+
+- **Archived-row selector fix** — the v3.37 archived Restore rule also
+  matched the row's main button, overriding its flex shrink and pushing
+  archived rows past the phone viewport; it now excludes
+  `.hierarchy-main`. Verified by re-running the mobile click-through.
+- Service-worker cache `rpg-deck-v3-39-0`.
+
+## Version 3.40.0 changes
+
+- **Discoverable unlink** — every linked chip/row in Role, Purpose
+  and Game detail, Cards view, and linked picker options now has an
+  explicit **× Unlink** button with a localized Why/Use/Example
+  tooltip and `Shift+U` hotkey. No confirmation; both cards stay
+  and `setLink` journals the unlink on both cards. This is the fix
+  for over-limit Purposes: unlink the extra Game right on its chip.
+- Service-worker cache `rpg-deck-v3-40-0`.

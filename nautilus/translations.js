@@ -4,6 +4,7 @@
   const dictionaries = {
     en: {
       brandTagline: "Local-first day planner",
+      tipHotkey: "Shortcut: {keys}",
       todayButton: "Today",
       importButton: "Import",
       backupButton: "Backup",
@@ -163,6 +164,7 @@
     },
     "zh-TW": {
       brandTagline: "LOCAL-FIRST 日計畫",
+      tipHotkey: "快捷鍵：{keys}",
       todayButton: "今天",
       importButton: "匯入",
       backupButton: "備份",
@@ -320,6 +322,7 @@
     },
     ja: {
       brandTagline: "ローカルファースト・デイプランナー",
+      tipHotkey: "ショートカット：{keys}",
       todayButton: "今日",
       importButton: "読込",
       backupButton: "バックアップ",
@@ -478,6 +481,7 @@
     },
     ko: {
       brandTagline: "로컬 우선 데이 플래너",
+      tipHotkey: "단축키: {keys}",
       todayButton: "오늘",
       importButton: "가져오기",
       backupButton: "백업",
@@ -636,6 +640,7 @@
     },
     th: {
       brandTagline: "แพลนเนอร์รายวันแบบเก็บข้อมูลในเครื่อง",
+      tipHotkey: "ทางลัด: {keys}",
       todayButton: "วันนี้",
       importButton: "นำเข้า",
       backupButton: "สำรอง",
