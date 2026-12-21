@@ -18,9 +18,9 @@ browser**. No account, no server, no analytics, no build step.
   Mick Huang), version with localized last-updated date, and
   MIT License.
 
-- **Structure limits 8 / 4 / 2** — at most **8 Roles**, **4 Purposes per
-  Role**, and **2 Games per Purpose**. Counters show everywhere
-  (Roles 6/8, Purposes 3/4, Games 2/2); Add/Attach controls disable when
+- **Structure limits 9 / 3 / 3** — at most **9 Roles**, **3 Purposes per
+  Role**, and **3 Games per Purpose**. Counters show everywhere
+  (Roles 6/9, Purposes 2/3, Games 3/3); Add/Attach controls disable when
   full with a localized explanation. Archived cards are hidden and do
   not count toward limits. Existing over-limit data (e.g. an imported
   deck) is **never deleted or trimmed**: it is flagged "Over limit",
@@ -71,10 +71,10 @@ browser**. No account, no server, no analytics, no build step.
   inside their panels, and short viewports / large text / zoom fall
   back to normal page scrolling instead of clipping.
 - **RPG tab — Role / Purpose / Game card views** — three sub-tabs view
-  the three card types. **Role** lists every Role (max 8) on the left
-  with Purposes counter (n/4), derived score and last update; the right
-  side shows the selected Role, its Purposes (max 4), then a Purpose's
-  Games (max 2) as title+meta+copy rows, with counters, over-limit
+  the three card types. **Role** lists every Role (max 9) on the left
+  with Purposes counter (n/3), derived score and last update; the right
+  side shows the selected Role, its Purposes (max 3), then a Purpose's
+  Games (max 3) as title+meta+copy rows, with counters, over-limit
   flags and journal/reflection. Archived cards live in Settings, not
   here. Roles are locked to needs-attention / last-update order (no
   sort control; the Role summary line only warns when full/over
@@ -87,8 +87,8 @@ browser**. No account, no server, no analytics, no build step.
   card's view), append-only journal, copy, archive, inline edit with
   autosave, and picker add for Roles/Games. Mobile stacks list above
   detail. Archived Purposes are in Settings. Add Purpose from the
-  header; links are many-to-many within the 4-per-Role and
-  2-per-Purpose limits.
+  header; links are many-to-many within the 3-per-Role and
+  3-per-Purpose limits.
 - **Game view** — same left/right layout as Role/Purpose: every Game
   card on the left, oldest update first (click to select),
   self score, relative last update, **waiting/cooling** state (updated
@@ -146,6 +146,14 @@ browser**. No account, no server, no analytics, no build step.
   show their bundled text in the UI language; editing one makes its
   text yours and it then stays as written. Legacy per-language texts
   from older versions are preserved in storage/export, unused.
+- **"Not yours yet" highlight** — any card still containing
+  default/example/empty fields gets a subtle amber border and a
+  count badge ("3 not yours yet") in Role/Purpose/Game lists,
+  hierarchy rows, linked chips, picker options, the Cards view and
+  card detail. Editing fields to real values lowers the count; the
+  border and badge clear when every relevant field is yours.
+  Traditional Chinese tooltips use plain language a 12-year-old can
+  follow, with short concrete examples and hotkeys preserved.
 - **Theme** — follows the system light/dark setting; override in
   Settings, where theme and language share one panel
   and Print / Archived cards / Your data / Help are collapsed
@@ -1322,6 +1330,17 @@ MIT — do what you like with it.
   `.hierarchy-main`. Verified by re-running the mobile click-through.
 - Service-worker cache `rpg-deck-v3-39-0`.
 
+## Version 3.41.0 changes
+
+- Hotkey context priority: in Cards/Role/Purpose/Game/Today, arrows and
+  j/k move within the current content even when a tab button has focus;
+  tab switching stays on 1–6, Alt+1–6, or g-then-letter (arrow tab
+  navigation remains in Settings). Cards face no longer double-steps.
+  Typing fields keep Alt shortcuts, picker arrows navigate options, and
+  embedded Nautilus arrows/Alt+1–6 behave consistently.
+- Unlink simplified to a compact × before each linked chip/row (44px target, tooltip/aria explains).
+- Service-worker cache `rpg-deck-v3-41-0`.
+
 ## Version 3.40.0 changes
 
 - **Discoverable unlink** — every linked chip/row in Role, Purpose
@@ -1331,3 +1350,35 @@ MIT — do what you like with it.
   and `setLink` journals the unlink on both cards. This is the fix
   for over-limit Purposes: unlink the extra Game right on its chip.
 - Service-worker cache `rpg-deck-v3-40-0`.
+
+## Version 3.42.0 changes
+
+- **Structure limits changed to 9 / 3 / 3** — at most **9 Roles** per
+  user, **3 Purposes per Role**, and **3 Games per Purpose**.
+  Enforcement, add-card picker full states, link editors, tooltips,
+  guide text and localized limit messages (en/zh-TW/ja/ko/th) all use
+  the new limits. Existing over-limit data is preserved whole and
+  flagged (for example a Role that already has 4 Purposes); growth
+  past the limit stays blocked, while unlink/archive/merge remain
+  available. A Purpose with 3 Games is now within the limit.
+- Service-worker cache `rpg-deck-v3-42-0`;
+  `tests/structure-limits-regression.mjs` covers the new caps, picker
+  full states, and over-limit preservation.
+
+## Version 3.43.0 changes
+
+- **Card-level "not yours yet" highlight** — cards containing any
+  default/example/empty field show a subtle amber border plus a
+  localized count badge in lists, hierarchy rows, linked chips,
+  picker options, Cards view and detail (live while editing);
+  both clear once all relevant fields are real.
+- **Plain-language Traditional Chinese tooltips** — all RPG Deck
+  and embedded Nautilus zh-TW Why/Use/Example tooltips rewritten
+  short and concrete for a 12-year-old and adults, no jargon,
+  hotkeys (\`?\`, \`1–6\`, \`Ctrl/Cmd+K\`, \`j/k\`, \`e\`, Enter, Tab)
+  preserved; `tests/zh-tooltip-plain-regression.mjs` guards shape,
+  length, jargon and hotkeys.
+- Mobile click-through fixes preserved in source, including the
+  Nautilus date-nav one-line phone layout
+  (`tests/mobile-clickthrough-v337-regression.mjs`).
+- Service-worker cache `rpg-deck-v3-43-0`.

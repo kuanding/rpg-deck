@@ -2277,3 +2277,8 @@ html{min-width:0}
 @media (max-width:420px){
   .editor-panel,.visual-panel{padding-inline:14px}
 }
+@media (max-width:420px){
+  /* Keep prev/date/next on one line beside the overlay gear. */
+  .date-nav{flex-wrap:nowrap;gap:2px}
+  .date-nav input{width:116px;min-width:0}
+}

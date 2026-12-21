@@ -1,5 +1,5 @@
 // Regression: link pickers show every option (v3.11.0).
-// 8 Roles / all Purposes render; CSS has no truncating inner scroll,
+// 9 Roles / all Purposes render; CSS has no truncating inner scroll,
 // two columns on desktop, visible dialog scrollbar, sticky actions.
 // Run: node tests/link-list-regression.mjs
 import fs from 'node:fs';
@@ -31,19 +31,19 @@ const driver=`
     texts:{en:{title,category,whyMatters:'',front:'f',back:'',obstacle:'',ifThen:''}},
     links:{roleIds:links.roleIds||[],purposeIds:links.purposeIds||[]},journal:[]});
   const cards=[];
-  for (let i=1;i<=8;i++) cards.push(mk('r'+i,'Role Number '+i,'Role'));
+  for (let i=1;i<=9;i++) cards.push(mk('r'+i,'Role Number '+i,'Role'));
   for (let i=1;i<=11;i++) cards.push(mk('p'+i,'Purpose Number '+i,'Purpose',{roleIds:['r1']}));
   cards.push(mk('g1','Game One','Game',{purposeIds:['p1']}));
   state=normalizeState({cards,onboarded:true,settings:{gamesDefaultV34:true}});
   const count=(html)=> (html.match(/type="checkbox"/g)||[]).length;
-  // Purpose editor (dialog + inline): all 8 Roles.
+  // Purpose editor (dialog + inline): all 9 Roles.
   const purpose=state.cards.find(c=>c.id==='p1');
   renderLinkEditor('f',purpose,'Purpose');
   let list=document.getElementById('f-links').innerHTML;
-  if (count(list)!==8) throw new Error('dialog roles '+count(list));
-  for (let i=1;i<=8;i++) if (!list.includes('Role Number '+i)) throw new Error('missing role '+i);
+  if (count(list)!==9) throw new Error('dialog roles '+count(list));
+  for (let i=1;i<=9;i++) if (!list.includes('Role Number '+i)) throw new Error('missing role '+i);
   renderLinkEditor('ie',purpose,'Purpose');
-  if (count(document.getElementById('ie-links').innerHTML)!==8) throw new Error('inline roles');
+  if (count(document.getElementById('ie-links').innerHTML)!==9) throw new Error('inline roles');
   // Game editor: all 11 Purposes. Role editor: all 11 Purposes.
   const game=state.cards.find(c=>c.id==='g1');
   renderLinkEditor('f',game,'Game');
@@ -57,7 +57,7 @@ const driver=`
   applyLinkSelection(purpose,sel);
   if (!purpose.links.roleIds.includes('r2')) throw new Error('purpose roles not applied');
   if (!game.links.purposeIds.includes('p1')) throw new Error('purpose games not applied');
-  if (!validateLinkSelection(purpose,{mode:'roles',ids:['r1'],gameIds:['g1','x','y']}))
+  if (!validateLinkSelection(purpose,{mode:'roles',ids:['r1'],gameIds:['g1','x','y','z']}))
     throw new Error('purpose games cap not validated');
   const role=state.cards.find(c=>c.id==='r1');
   renderLinkEditor('ie',role,'Role');

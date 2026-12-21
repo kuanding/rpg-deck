@@ -9,7 +9,7 @@ standalone). Both apps export and import exactly this envelope:
   "formatVersion": 1,
   "app": "rpg-deck",
   "schemaVersion": 17,
-  "appVersion": "3.40.0",
+  "appVersion": "3.43.0",
   "exportedAt": "2026-12-21T00:00:00.000Z",
   "rpg": {
     "cards": [],
@@ -52,3 +52,8 @@ standalone). Both apps export and import exactly this envelope:
   cards, checkins and Nautilus data import normally. Exports never
   write `session`. Exports are always the shared envelope,
   named `rpg-nautilus-backup-YYYY-MM-DD.json` from both apps.
+
+Structure limits (9 Roles, 3 Purposes per Role, 3 Games per Purpose)
+are an app rule, not a format constraint: files may contain
+over-limit decks, which import whole and are flagged in the app
+rather than trimmed.

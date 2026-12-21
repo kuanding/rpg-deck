@@ -6,7 +6,8 @@ const source = fs.readFileSync(root + 'js/app.js', 'utf8');
 const html = fs.readFileSync(root + 'index.html', 'utf8');
 const css = fs.readFileSync(root + 'css/styles.css', 'utf8');
 for (const needle of ['--default-text:#6b4a00', '--default-text:#f2c96d',
-  '.is-default-value', '.default-badge', '.default-legend',
+  '.is-default-value', '.default-badge', '.default-legend', '.has-default-fields',
+  '.default-count-badge',
   'forced-colors:active'])
   if (!css.includes(needle)) throw new Error('css missing ' + needle);
 for (const needle of ['id="f-default-legend"',
@@ -107,6 +108,32 @@ const driver = `
   refreshEditorDefaultUi('f', draft.snapshot, draft.defaultFields);
   if (document.getElementById('f-front').classList.contains('is-default-value'))
     throw new Error('dialog edited front still marked');
+  // Card-level highlight: amber border class + count badge in list,
+  // Cards view and detail; clears when every field is real.
+  if (!hasDefaultFields(game) || defaultFieldCount(game) < 1)
+    throw new Error('default count wrong');
+  if (!listHtml.includes('has-default-fields') ||
+      !listHtml.includes('default-count-badge') ||
+      !listHtml.includes('not yours yet'))
+    throw new Error('list highlight/badge missing');
+  cardsViewId = game.id;
+  const cardsHtml = cardsViewHtml();
+  if (!cardsHtml.includes('today-card-face has-default-fields') ||
+      !cardsHtml.includes('default-count-badge'))
+    throw new Error('Cards highlight/badge missing');
+  if (!detail.includes('card-detail has-default-fields') ||
+      !detail.includes('data-default-count-badge="' + game.id + '"'))
+    throw new Error('detail highlight/badge missing');
+  const real = normalizeCard({ id: 'real', sourceLocale: 'en',
+    texts: { en: { title: 'Mine', category: 'Game', whyMatters: '',
+      front: 'My front', back: 'My back', obstacle: 'My obstacle',
+      ifThen: 'My plan' } }, defaultFields: [] });
+  if (hasDefaultFields(real) || defaultCardClass(real) !== '' ||
+      !defaultCountBadgeHtml(real).includes('hidden'))
+    throw new Error('all-real card still highlighted');
+  const realDetail = cardDetailHtml(real, { hideClose: true });
+  if (realDetail.includes('card-detail has-default-fields'))
+    throw new Error('all-real detail still highlighted');
   // Round-trip preserves per-field marking.
   const round = normalizeState(JSON.parse(JSON.stringify(
     { cards: state.cards, checkins: {}, settings: state.settings, onboarded: true })));
@@ -120,9 +147,9 @@ vm.runInContext(source + driver, ctx, { filename: 'app.js' });
 const codes = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const keySets = codes.map((code) => {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
-  for (const k of ['card.defaultValue', 'card.defaultLegend', 'tip.defaultValue'])
+  for (const k of ['card.defaultValue', 'card.defaultLegend', 'card.defaultCount', 'tip.defaultValue'])
     if (!d[k]) throw new Error(code + ' missing ' + k);
-  if (!d['app.version'].includes('3.40.0')) throw new Error(code + ' version');
+  if (!d['app.version'].includes('3.43.0')) throw new Error(code + ' version');
   return Object.keys(d).sort().join(',');
 });
 if (!keySets.every((k) => k === keySets[0])) throw new Error('locale key parity');

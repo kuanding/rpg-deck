@@ -1,7 +1,7 @@
 'use strict';
-/* RPG Deck v3.40.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
+/* RPG Deck v3.43.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
    No importance rating: only daily self-rating + journal drive ordering.
-   Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
+   Structure limits: max 9 Roles, 3 Purposes per Role, 3 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
    Card text is stored per language (card.texts[locale]); the original is
    Legacy per-language texts are preserved in storage/export, but only
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.40.0';
+const APP_VERSION = '3.43.0';
 const APP_UPDATED = '2026-12-21'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
@@ -19,9 +19,9 @@ const LS_LANG = 'rpg-deck:lang';
 const LS_GUIDE = 'rpg-deck:guide-seen';
 const ROLE_SORTS = ['attention', 'self-asc', 'journal-stale', 'name'];
 const ATTENTION_FILTERS = ['all', 'role', 'purpose', 'game'];
-const MAX_ROLES = 8;
-const MAX_PURPOSES_PER_ROLE = 4;
-const MAX_GAMES_PER_PURPOSE = 2;
+const MAX_ROLES = 9;
+const MAX_PURPOSES_PER_ROLE = 3;
+const MAX_GAMES_PER_PURPOSE = 3;
 const COOLDOWN_DAYS = 2; // updated cards rest 2 calendar days
 
 let allLocales = {};      // code -> UI strings + template
@@ -289,6 +289,19 @@ function defaultLegendHtml(card, values) {
   const fields = defaultFieldsFor(card, values);
   return `<p class="default-legend" data-default-legend="${esc(card.id)}" data-tip="tip.defaultValue"${fields.length ? '' : ' hidden'}>` +
     `<span class="default-legend-swatch" aria-hidden="true"></span>${esc(t('card.defaultLegend'))}</p>`;
+}
+function defaultFieldCount(card, values) {
+  return defaultFieldsFor(card, values).length;
+}
+function hasDefaultFields(card, values) {
+  return defaultFieldCount(card, values) > 0;
+}
+function defaultCardClass(card, values) {
+  return hasDefaultFields(card, values) ? ' has-default-fields' : '';
+}
+function defaultCountBadgeHtml(card, values) {
+  const count = defaultFieldCount(card, values);
+  return `<span class="default-badge default-count-badge" data-default-count-badge="${esc(card.id)}" data-tip="tip.defaultValue"${count ? '' : ' hidden'}>${esc(t('card.defaultCount', { count }))}</span>`;
 }
 function cleanEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -1047,7 +1060,7 @@ function unlinkButtonHtml(owner, other, relation) {
     owner: displayText(owner).fields.title });
   return `<button type="button" class="unlink-btn" data-unlink-card="${esc(owner.id)}"
     data-unlink-other="${esc(other.id)}" data-unlink-relation="${esc(relation)}"
-    data-tip="tip.fieldUnlink" aria-label="${esc(label)}" title="${esc(label)}">× ${esc(t('hierarchy.unlink'))}</button>`;
+    data-tip="tip.fieldUnlink" aria-label="${esc(label)}" title="${esc(label)}">×</button>`;
 }
 async function unlinkCards(owner, other, relation) {
   if (!owner || !other) return false;
@@ -1068,8 +1081,8 @@ async function unlinkCards(owner, other, relation) {
 function linkedChips(owner, cards, kind, relation) {
   const visible = cards.filter((c) => !c.archived);
   if (!visible.length) return `<span class="muted">${esc(t('hierarchy.none'))}</span>`;
-  return visible.map((c) => `<span class="linked-chip"><button class="role-chip small" data-type-act="goto"
-    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks"><span class="${isDefaultField(c, 'title') ? 'is-default-value' : ''}">${esc(displayText(c).fields.title)}</span></button>${unlinkButtonHtml(owner, c, relation)}</span>`).join(' ');
+  return visible.map((c) => `<span class="linked-chip${defaultCardClass(c)}" data-default-card="${esc(c.id)}">${unlinkButtonHtml(owner, c, relation)}<button class="role-chip small" data-type-act="goto"
+    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks"><span class="${isDefaultField(c, 'title') ? 'is-default-value' : ''}">${esc(displayText(c).fields.title)}</span>${defaultCountBadgeHtml(c)}</button></span>`).join(' ');
 }
 function typeCardLinks(card) {
   const kind = categoryKind(card);
@@ -1163,10 +1176,18 @@ function refreshDefaultFieldUi(cardId) {
   document.querySelectorAll(`[data-detail-title="${CSS.escape(cardId)}"]`)
     .forEach((el) => el.classList.toggle('is-default-value',
       isDraftDefaultField(card, draft, 'title', draft.draft.title)));
-  const hasDefault = relevantDefaultFields(card).some((f) =>
-    isDraftDefaultField(card, draft, f, draft.draft[f]));
+  const defaultCount = relevantDefaultFields(card).filter((f) =>
+    isDraftDefaultField(card, draft, f, draft.draft[f])).length;
+  const hasDefault = defaultCount > 0;
   document.querySelectorAll(`[data-default-legend="${CSS.escape(cardId)}"]`)
     .forEach((el) => { el.hidden = !hasDefault; });
+  document.querySelectorAll(`[data-default-count-badge="${CSS.escape(cardId)}"]`)
+    .forEach((el) => {
+      el.hidden = !hasDefault;
+      el.textContent = t('card.defaultCount', { count: defaultCount });
+    });
+  document.querySelectorAll(`[data-default-card="${CSS.escape(cardId)}"]`)
+    .forEach((el) => el.classList.toggle('has-default-fields', hasDefault));
 }
 function updateDetailDraftField(cardId, field, value) {
   const card = cardById(cardId); if (!card) return null;
@@ -1390,8 +1411,8 @@ async function submitCardTodo(form) {
 function cardDetailHtml(card, options = {}) {
   if (!card) return '';
   const f = displayText(card).fields;
-  return `<section class="panel card-detail" data-card-detail="${esc(card.id)}">
-    <div class="row between wrap"><h3><span class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}" data-detail-title="${esc(card.id)}">${esc(f.title)}</span>${selfRatingBadge(card)}${journalBadge(card)}</h3>
+  return `<section class="panel card-detail${defaultCardClass(card, detailDraft(card).draft)}" data-card-detail="${esc(card.id)}" data-default-card="${esc(card.id)}">
+    <div class="row between wrap"><h3><span class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}" data-detail-title="${esc(card.id)}">${esc(f.title)}</span>${defaultCountBadgeHtml(card, detailDraft(card).draft)}${selfRatingBadge(card)}${journalBadge(card)}</h3>
       <span class="muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span></div>
     ${categoryKind(card) === 'purpose'
       ? `${typeCardLinks(card)}`
@@ -1433,9 +1454,9 @@ function renderPurposeCards() {
       (card.journal || []).length ? `✎ ${(card.journal || []).length}` : '',
       isUnattached(card) ? t('deck.unattached') : '',
       relativeUpdateLabel(info)].filter(Boolean).join(' · ');
-    return `<button class="role-chip purpose-chip${card.id === selectedPurposeId ? ' selected' : ''}"
-      data-type-act="detail" data-id="${esc(card.id)}" aria-pressed="${card.id === selectedPurposeId}"
-      data-tip="tip.attentionOpen"><span class="role-chip-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${overLimitBadge(card)}</span>
+    return `<button class="role-chip purpose-chip${card.id === selectedPurposeId ? ' selected' : ''}${defaultCardClass(card)}"
+      data-type-act="detail" data-id="${esc(card.id)}" data-default-card="${esc(card.id)}" aria-pressed="${card.id === selectedPurposeId}"
+      data-tip="tip.attentionOpen"><span class="role-chip-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${defaultCountBadgeHtml(card)}${overLimitBadge(card)}</span>
       <span class="role-chip-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(meta)}</span></button>`;
   }).join('');
 }
@@ -1472,9 +1493,9 @@ function renderGameCards() {
       isUnattached(card) ? t('deck.unattached') : '',
       t(info.cooling ? 'attention.cooling' : 'attention.waiting'),
       relativeUpdateLabel(info)].filter(Boolean).join(' · ');
-    return `<button class="role-chip game-chip${card.id === selectedGameId ? ' selected' : ''}"
-      data-type-act="detail" data-id="${esc(card.id)}" aria-pressed="${card.id === selectedGameId}"
-      data-tip="tip.attentionOpen"><span class="role-chip-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${overLimitBadge(card)}</span>
+    return `<button class="role-chip game-chip${card.id === selectedGameId ? ' selected' : ''}${defaultCardClass(card)}"
+      data-type-act="detail" data-id="${esc(card.id)}" data-default-card="${esc(card.id)}" aria-pressed="${card.id === selectedGameId}"
+      data-tip="tip.attentionOpen"><span class="role-chip-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${defaultCountBadgeHtml(card)}${overLimitBadge(card)}</span>
       <span class="role-chip-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(meta)}</span></button>`;
   }).join('');
 }
@@ -1498,9 +1519,9 @@ function renderArchivedSettings() {
     ['game', archived.filter(isGameCard)],
     ['other', [...archived.filter((c) => categoryKind(c) === 'other'), ...other]],
   ];
-  const row = (c) => `<li class="hierarchy-row" data-card-row="${esc(c.id)}">
+  const row = (c) => `<li class="hierarchy-row${defaultCardClass(c)}" data-card-row="${esc(c.id)}" data-default-card="${esc(c.id)}">
     <button class="hierarchy-main" data-tip="tip.attentionOpen" data-type-act="detail" data-id="${esc(c.id)}">
-      <span class="hierarchy-title${defaultValueClass(c, 'title')}">${esc(displayText(c).fields.title)}${journalBadge(c)}</span>
+      <span class="hierarchy-title${defaultValueClass(c, 'title')}">${esc(displayText(c).fields.title)}${defaultCountBadgeHtml(c)}${journalBadge(c)}</span>
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(c))}">${esc(cardUpdateMeta(c))}</span></button>
     ${copyCardButtonHtml(c)}
     ${c.archived ? `<button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button>` : ''}</li>`;
@@ -1536,7 +1557,7 @@ const isPurposeCard = (card) => categoryKind(card) === 'purpose';
 const isGameCard = (card) => categoryKind(card) === 'game';
 const cardById = (id) => state?.cards.find((c) => c.id === id) || null;
 /* Bundled example hierarchy by template index (indices never change),
-   within the 8/4/2 limits: Purpose 1 -> Role 0 with Games 3+4;
+   within the 9/3/3 limits: Purpose 1 -> Role 0 with Games 3+4;
    Purpose 10 -> Roles 8+9 with Games 5+11; Purpose 12 -> Role 0
    with Games 6+7. */
 const TEMPLATE_LINKS = { 1: { roleIdx: [0] }, 3: { purposeIdx: [1] },
@@ -1614,7 +1635,7 @@ function pruneLinks(cards) {
   }
 }
 
-/* ---------- structure limits: 8 Roles / 4 Purposes / 2 Games ----------
+/* ---------- structure limits: 9 Roles / 3 Purposes / 3 Games ----------
    Archived cards do not count toward limits and are hidden from
    hierarchy (they stay visible in their card-type view, restorable).
    Existing over-limit data is never deleted: it is flagged, additions
@@ -1810,14 +1831,14 @@ function renderPickerList() {
       : disabled ? t('picker.full') : t('hierarchy.attach');
     const unlink = linked && !pickerContext.relation.startsWith('standalone-')
       ? `<button type="button" class="unlink-btn picker-unlink" data-picker-unlink="${esc(c.id)}"
-          data-tip="tip.fieldUnlink" aria-label="${esc(t('hierarchy.unlinkTitle', { title: f.title, owner: pickerParent() ? displayText(pickerParent()).fields.title : t('nau.kindGame') }))}">× ${esc(t('hierarchy.unlink'))}</button>` : '';
-    return group + `<div class="picker-option-row"><button type="button" class="picker-option" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}"
+          data-tip="tip.fieldUnlink" aria-label="${esc(t('hierarchy.unlinkTitle', { title: f.title, owner: pickerParent() ? displayText(pickerParent()).fields.title : t('nau.kindGame') }))}">×</button>` : '';
+    return group + `<div class="picker-option-row">${unlink}<button type="button" class="picker-option${defaultCardClass(c)}" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}" data-default-card="${esc(c.id)}"
       ${disabled ? 'disabled' : ''}>
-      <span class="picker-option-main"><strong class="${isDefaultField(c, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</strong>
+      <span class="picker-option-main"><strong class="${isDefaultField(c, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</strong>${defaultCountBadgeHtml(c)}
       ${f.whyMatters ? `<span class="muted small${defaultValueClass(c, 'whyMatters', f.whyMatters)}">${esc(f.whyMatters)}</span>` : ''}
       ${f.front ? `<span class="muted small${defaultValueClass(c, 'front', f.front)}">${esc(f.front)}</span>` : ''}</span>
       <span class="badge${linked ? ' picker-linked' : ''}">${esc(stateLabel)}</span>
-    </button>${unlink}</div>`;
+    </button></div>`;
   }).join('') : `<p class="muted">${esc(t('picker.noResults'))}</p>`;
 }
 function openPicker(relation, parentId = '', extra = {}) {
@@ -2015,13 +2036,13 @@ function overLimitBadge(card) {
 }
 function hierarchyRow(card, act, extra = '') {
   const f = displayText(card).fields;
-  return `<li class="hierarchy-row" data-card-row="${esc(card.id)}">
-    <button class="hierarchy-main" data-hier-act="${act}" data-id="${esc(card.id)}"
+  return `<li class="hierarchy-row${defaultCardClass(card)}" data-card-row="${esc(card.id)}" data-default-card="${esc(card.id)}">
+    ${extra}<button class="hierarchy-main" data-hier-act="${act}" data-id="${esc(card.id)}"
       data-tip="tip.hierarchyOpen">
-      <span class="hierarchy-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
+      <span class="hierarchy-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${defaultCountBadgeHtml(card)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span>
     </button>
-    ${extra}${copyCardButtonHtml(card)}
+    ${copyCardButtonHtml(card)}
   </li>`;
 }
 function renderHierarchy(roles) {
@@ -2039,9 +2060,9 @@ function renderHierarchy(roles) {
     const meta = [selfRatingBadge(r).replace(/<[^>]+>/g, '').trim(),
       (r.journal || []).length ? `✎ ${(r.journal || []).length}` : '',
       cardUpdateMeta(r)].filter(Boolean).join(' · ');
-    return `<button class="role-chip${r.id === selectedRoleId ? ' selected' : ''}"
-      data-hier-act="select-role" data-id="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
-      data-tip="tip.roleSelect"><span class="role-chip-title${defaultValueClass(r, 'title', f.title)}">${esc(f.title)}${overLimitBadge(r)}</span>
+    return `<button class="role-chip${r.id === selectedRoleId ? ' selected' : ''}${defaultCardClass(r)}"
+      data-hier-act="select-role" data-id="${esc(r.id)}" data-default-card="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
+      data-tip="tip.roleSelect"><span class="role-chip-title${defaultValueClass(r, 'title', f.title)}">${esc(f.title)}${defaultCountBadgeHtml(r)}${overLimitBadge(r)}</span>
       <span class="role-chip-meta muted small${count > MAX_PURPOSES_PER_ROLE ? ' over-limit' : ''}" title="${esc(cardUpdateTitle(r))}">${esc(meta)}</span></button>`;
   }).join('');
   const purposes = purposesForRole(role.id);
@@ -2049,9 +2070,9 @@ function renderHierarchy(roles) {
   const purpose = hierPurposeId && purposes.some((p) => p.id === hierPurposeId)
     ? cardById(hierPurposeId) : null;
   const rf = displayText(role).fields;
-  let html = `<div class="panel hierarchy-detail">
+  let html = `<div class="panel hierarchy-detail${defaultCardClass(role, detailDraft(role).draft)}" data-default-card="${esc(role.id)}">
     <div class="row between wrap">
-      <h3><span class="${isDefaultField(role, 'title', rf.title) ? 'is-default-value' : ''}">${esc(rf.title)}</span>${selfRatingBadge(role)}${journalBadge(role)}</h3>
+      <h3><span class="${isDefaultField(role, 'title', rf.title) ? 'is-default-value' : ''}">${esc(rf.title)}</span>${defaultCountBadgeHtml(role, detailDraft(role).draft)}${selfRatingBadge(role)}${journalBadge(role)}</h3>
     </div>
     ${isOverLimit(role) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
     <div class="row wrap">
@@ -2068,9 +2089,9 @@ function renderHierarchy(roles) {
     const pf = displayText(purpose).fields;
     const games = gamesForPurpose(purpose.id);
     const allGames = gamesForPurpose(purpose.id);
-    html += `<div class="purpose-detail">
+    html += `<div class="purpose-detail${defaultCardClass(purpose, detailDraft(purpose).draft)}" data-default-card="${esc(purpose.id)}">
       <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
-      <div class="row between wrap"><h4><span class="${isDefaultField(purpose, 'title', pf.title) ? 'is-default-value' : ''}">${esc(pf.title)}</span>${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
+      <div class="row between wrap"><h4><span class="${isDefaultField(purpose, 'title', pf.title) ? 'is-default-value' : ''}">${esc(pf.title)}</span>${defaultCountBadgeHtml(purpose, detailDraft(purpose).draft)}${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
 </div>
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
@@ -2086,8 +2107,8 @@ function renderHierarchy(roles) {
     html += journalHtml(purpose);
     const game = hierGameId ? cardById(hierGameId) : null;
     if (game && allGames.some((g) => g.id === game.id)) {
-      html += `<div class="panel game-journal">
-        <div class="row between wrap"><h4><span class="${isDefaultField(game, 'title') ? 'is-default-value' : ''}">${esc(displayText(game).fields.title)}</span>${selfRatingBadge(game)}</h4>
+      html += `<div class="panel game-journal${defaultCardClass(game, detailDraft(game).draft)}" data-default-card="${esc(game.id)}">
+        <div class="row between wrap"><h4><span class="${isDefaultField(game, 'title') ? 'is-default-value' : ''}">${esc(displayText(game).fields.title)}</span>${defaultCountBadgeHtml(game, detailDraft(game).draft)}${selfRatingBadge(game)}</h4>
 </div>
 ${cardDetailFieldsHtml(game)}${cardTodoFormHtml(game)}${journalHtml(game)}</div>`;
     }
@@ -2114,7 +2135,7 @@ function renderRpg() {
   if (!RPG_MODES.includes(rpgMode)) rpgMode = migrateRpgMode(state.settings.rpgMode, state.settings.attentionFilter);
   const roles = roleCards();
   $('roles-empty').hidden = roles.length > 0;
-  // At the limit (8/8) is "full", not over limit; only > MAX_ROLES is
+  // At the limit (9/9) is "full", not over limit; only > MAX_ROLES is
   // over. Purpose/Game over-limit is flagged on those cards, not here.
   const rolesOver = roles.length > MAX_ROLES;
   const summaryEl = $('roles-summary');
@@ -2974,11 +2995,11 @@ function cardsViewHtml() {
       <span class="muted small">${esc(t('cards.position',
         { index: index + 1, total: queue.length }))}</span>
     </div>
-    <article class="today-card-face" data-cards-face="${esc(card.id)}"
+    <article class="today-card-face${defaultCardClass(card)}" data-cards-face="${esc(card.id)}" data-default-card="${esc(card.id)}"
         data-side="${side}" tabindex="0" role="button"
         aria-label="${esc(t('cards.flip'))}: ${esc(f.title)}">
       <div class="row between wrap">
-        <span class="badge">${esc(historyKindLabel(kind))}</span>
+        <span><span class="badge">${esc(historyKindLabel(kind))}</span>${defaultCountBadgeHtml(card)}</span>
         <span class="muted small">${esc(t(side === 'front'
           ? 'card.front' : 'card.back'))}</span>
       </div>
@@ -3850,11 +3871,12 @@ function handleHotkey(e) {
     return;
   }
   if($('picker-dialog')?.open){
-    if(key==='ArrowDown'||key==='ArrowUp'){e.preventDefault();const opts=[...document.querySelectorAll('.picker-option:not(:disabled)')];const i=opts.indexOf(document.activeElement);opts[(i+(key==='ArrowDown'?1:-1)+opts.length)%opts.length]?.focus();}
+    if(key.startsWith('Arrow')){e.preventDefault();e.stopPropagation();const opts=[...document.querySelectorAll('.picker-option:not(:disabled)')];const i=opts.indexOf(document.activeElement);const d=(key==='ArrowDown'||key==='ArrowRight')?1:-1;opts[(i+d+opts.length)%opts.length]?.focus();}
     else if(key==='U'){const b=document.activeElement?.closest?.('[data-picker-unlink]')||document.querySelector('[data-picker-unlink]');if(b){e.preventDefault();b.click();}}
     return;
   }
   if(document.querySelector('dialog[open]')||guide) return;
+  if(isTypingTarget(e.target)) return;
   if(e.altKey && /^[0-9]$/.test(key)){
     const card=currentHotkeyCard();
     if(card&&isGameCard(card)){e.preventDefault();selfRateFromAttention(card,Number(key)).then(()=>{renderCardsView();renderRpg();renderNautilusEvening();});}
@@ -3874,10 +3896,10 @@ function handleHotkey(e) {
   else if(lower==='n'){e.preventDefault();hotkeyNew();}
   else if(lower==='e'){e.preventDefault();hotkeyEdit();}
   else if(lower==='f'){e.preventDefault();hotkeyFlip();}
-  else if(lower==='j'||key==='ArrowDown'||key==='ArrowRight'){e.preventDefault();hotkeyStep(1);}
-  else if(lower==='k'||key==='ArrowUp'||key==='ArrowLeft'){e.preventDefault();hotkeyStep(-1);}
-  else if(key==='Home'){e.preventDefault();hotkeyEdge(false);}
-  else if(key==='End'){e.preventDefault();hotkeyEdge(true);}
+  else if(lower==='j'||key==='ArrowDown'||key==='ArrowRight'){if(currentView==='settings'&&key.startsWith('Arrow'))return;e.preventDefault();e.stopPropagation();hotkeyStep(1);}
+  else if(lower==='k'||key==='ArrowUp'||key==='ArrowLeft'){if(currentView==='settings'&&key.startsWith('Arrow'))return;e.preventDefault();e.stopPropagation();hotkeyStep(-1);}
+  else if(key==='Home'){if(currentView==='settings')return;e.preventDefault();e.stopPropagation();hotkeyEdge(false);}
+  else if(key==='End'){if(currentView==='settings')return;e.preventDefault();e.stopPropagation();hotkeyEdge(true);}
   else if(lower==='c'){e.preventDefault();copyCardMarkdown(currentHotkeyCard());}
   else if(lower==='t'){e.preventDefault();hotkeyTodo();}
   else if(key==='A'){e.preventDefault();hotkeyArchive();}
@@ -3885,7 +3907,7 @@ function handleHotkey(e) {
   else if(key==='Escape'){hideTooltip();}
 }
 function wireHotkeys(){
-  document.addEventListener('keydown',handleHotkey);
+  document.addEventListener('keydown',handleHotkey,true); // capture: content context beats tablist arrows
   $('btn-hotkeys')?.addEventListener('click',openHotkeyHelp);
   $('btn-hotkeys-close')?.addEventListener('click',()=>$('hotkeys-dialog').close());
   $('command-search')?.addEventListener('input',()=>{commandIndex=0;renderCommandList();});
@@ -4049,8 +4071,7 @@ function wire() {
       cardsViewSide = cardsViewSide === 'front' ? 'back' : 'front';
       renderCardsView();
       document.querySelector('[data-cards-face]')?.focus();
-    } else if (e.key === 'ArrowRight') { e.preventDefault(); stepCardsView(1); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); stepCardsView(-1); }
+    } // ArrowLeft/Right handled once by global hotkeys (capture)
   });
   document.addEventListener('click', (e) => {
     const copyBtn = e.target.closest?.('button[data-copy-card]');

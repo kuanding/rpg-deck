@@ -411,7 +411,7 @@ body.guide-open .app-header{z-index:71}/* ---------- toast ---------- */
 .attention-rate-btn.selected{background:var(--accent-bg);border-color:var(--accent);font-weight:800}
 @media print{.attention-self-rate{display:none !important}}
 
-/* ---------- v3.0: structure limits 8/4/2, no importance ---------- */
+/* ---------- v3.0: structure limits 9/3/3, no importance ---------- */
 .over-limit{color:var(--danger,#b3261e) !important;font-weight:800}
 .badge.over-limit{background:transparent;border:1px solid var(--danger);color:var(--danger)}
 .over-limit-note{color:var(--danger,#b3261e);font-weight:700}
@@ -467,7 +467,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #role-detail .hierarchy-detail{margin:0}
 #roles-all-wrap h3{margin:2px 0 10px}
 @media (min-width:1150px){
-  /* Purposes (max 4) and Games (max 2) sit side by side in the wide
+  /* Purposes (max 3) and Games (max 3) sit side by side in the wide
      right column instead of one tall stack. */
   #role-detail .hierarchy-list{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   #role-detail .hierarchy-row{min-width:0}
@@ -576,7 +576,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 }
 
 /* v3.12: link pickers show every option — no hidden inner scroll.
-   The old .link-list capped at 240px, so only 5 of 8 Roles were
+   The old .link-list capped at 240px, so only 5 of 9 Roles were
    visible and the rest hid in an unmarked inner scroll area. Now the
    list itself never truncates: compact rows, two columns on desktop,
    and the dialog / inline editor scrolls as a whole with a visible
@@ -770,6 +770,22 @@ input.is-default-value::placeholder,textarea.is-default-value::placeholder{
   border:1px dotted var(--default-border);
 }
 .default-badge[hidden]{display:none}
+/* Card-level highlight: any card still containing default fields gets a
+   subtle amber border + count badge in lists, Cards and detail; both
+   clear once every relevant field is real. */
+.has-default-fields{
+  border-color:var(--default-border) !important;
+  box-shadow:inset 0 0 0 1px var(--default-border);
+}
+.role-chip.has-default-fields,.hierarchy-row.has-default-fields,
+.linked-chip.has-default-fields,.picker-option.has-default-fields{
+  box-shadow:inset 0 0 0 1px var(--default-border);
+}
+.default-count-badge{white-space:nowrap}
+@media (forced-colors:active){
+  .has-default-fields{outline:2px dotted CanvasText; outline-offset:-2px}
+}
+@media print{.has-default-fields{box-shadow:none}}
 .default-legend{
   display:flex; align-items:center; gap:8px; margin:8px auto;
   max-width:640px; font-size:.85rem; color:var(--default-text);
@@ -1171,11 +1187,11 @@ kbd{font:inherit;font-weight:700;background:var(--surface-muted,var(--panel));bo
 .tabs{margin-top:0}
 
 /* Discoverable unlink on linked chips/rows/picker */
-.linked-chip{display:inline-flex;align-items:center;gap:4px;margin:0 6px 6px 0;vertical-align:middle}
+.linked-chip{display:inline-flex;align-items:center;gap:0;margin:0 6px 6px 0;vertical-align:middle}
 .linked-chip .role-chip{margin:0}
-.unlink-btn{min-height:44px;border-radius:999px;padding:6px 10px;font-weight:700;white-space:nowrap}
+.unlink-btn{width:44px;height:44px;min-width:44px;min-height:44px;border:0;border-radius:50%;padding:0;background:transparent;color:var(--muted);font-size:1.15rem;line-height:1;flex:0 0 44px}.unlink-btn:hover,.unlink-btn:focus-visible{background:var(--surface-2,var(--paper));color:var(--ink)}
 .picker-option-row{display:flex;align-items:stretch;gap:8px}
 .picker-option-row .picker-option{flex:1 1 auto;min-width:0}
 .picker-option-row .picker-unlink{flex:0 0 auto;align-self:center}
-@media(max-width:599px){.picker-option-row{flex-wrap:wrap}.picker-option-row .picker-unlink{margin-left:auto}}
+@media(max-width:599px){.picker-option-row{flex-wrap:nowrap}}
 @media print{.unlink-btn{display:none !important}}

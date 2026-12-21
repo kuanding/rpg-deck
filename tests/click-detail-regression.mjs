@@ -28,11 +28,11 @@ const driver=`
   mk('g1','Game One','Game',{purposeIds:['p1']}),mk('g2','Game Two','Game',{purposeIds:['p1']})]});
  selectedRoleId='r1';selectedPurposeId=null;selectedGameId=null;showView('role');
  const chips=document.getElementById('role-chips').innerHTML;
- if(!chips.includes('role-chip-title')||!chips.includes('role-chip-meta')||chips.includes('Purposes 1/4')||!chips.includes('Never updated'))
+ if(!chips.includes('role-chip-title')||!chips.includes('role-chip-meta')||chips.includes('Purposes 1/3')||!chips.includes('Never updated'))
    throw new Error('left role meta not simplified');
  let detail=document.getElementById('role-detail').innerHTML;
  if(/data-hier-act="(view-card|edit|journal)"/.test(detail))throw new Error('hierarchy row buttons remain');
- if(detail.includes('Games 2/2')||detail.includes('Purposes 1/4'))throw new Error('limit counts in detail');
+ if(detail.includes('Games 2/3')||detail.includes('Purposes 1/3'))throw new Error('limit counts in detail');
  if(!detail.includes('data-detail-field="title"'))throw new Error('role inline editing missing');
  hierPurposeId='p1';renderRoles();detail=document.getElementById('role-detail').innerHTML;
  if(!detail.includes('data-hier-act="select-game"')||!detail.includes('data-detail-field="whyMatters"'))

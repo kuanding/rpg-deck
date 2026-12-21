@@ -49,13 +49,14 @@ const driver=`
   mk('p1','Purpose One','Purpose',{roleIds:['r1']}),
   mk('g1','Game One','Game',{purposeIds:['p1']}),
   mk('g2','Game Two','Game',{purposeIds:['p1']}),
-  mk('g3','Game Three','Game',{purposeIds:['p1']})]});
+  mk('g3','Game Three','Game',{purposeIds:['p1']}),
+  mk('g4','Game Four','Game',{purposeIds:['p1']})]}); // 4 Games: over the 3-per-Purpose limit, preserved
  renderRpg=()=>{};renderCardsView=()=>{};renderToday=()=>{};
  // Purpose detail chips: linked Roles + Games each carry × Unlink.
  let html=typeCardLinks(cardById('p1'));
- if((html.match(/data-unlink-card="p1"/g)||[]).length!==4)
+ if((html.match(/data-unlink-card="p1"/g)||[]).length!==5)
    throw new Error('purpose chips missing unlink: '+html);
- if(!html.includes('× Unlink')||!html.includes('data-tip="tip.fieldUnlink"'))
+ if(html.includes('× Unlink')||!html.includes('>×</button>')||!html.includes('data-tip="tip.fieldUnlink"'))
    throw new Error('unlink label/tooltip missing');
  // Game detail chip.
  html=typeCardLinks(cardById('g1'));
@@ -65,14 +66,14 @@ const driver=`
  openPicker('purpose-game','p1');
  let list=document.getElementById('picker-list').innerHTML;
  if(!list.includes('data-picker-unlink="g1"')) throw new Error('picker unlink missing');
- await pickerUnlink('g3'); // over-limit fix path
- if(cardById('g3').links.purposeIds.includes('p1')) throw new Error('picker unlink failed');
+ await pickerUnlink('g4'); // over-limit fix path
+ if(cardById('g4').links.purposeIds.includes('p1')) throw new Error('picker unlink failed');
  list=document.getElementById('picker-list').innerHTML;
- if(list.includes('data-picker-unlink="g3"')) throw new Error('picker did not rerender');
+ if(list.includes('data-picker-unlink="g4"')) throw new Error('picker did not rerender');
  closePicker();
  // Journal history on both cards, no confirm involved.
  const hist=(id)=>JSON.stringify(cardById(id).journal||[]);
- if(!hist('p1').includes('Game Three')||!hist('g3').includes('Purpose One'))
+ if(!hist('p1').includes('Game Four')||!hist('g4').includes('Purpose One'))
    throw new Error('unlink journal history missing both sides');
  // Direct chip unlink relation.
  await unlinkCards(cardById('p1'),cardById('r1'),'purpose-role');
@@ -82,3 +83,8 @@ const driver=`
  console.log('unlink-discoverable regression: PASS');})()
  .catch(e=>{console.error(e);process.exit(1)});`;
 vm.runInContext(source+driver,ctx,{filename:'app.js'});
+
+// v3.41 compact × before chip/row
+const appSrc=fs.readFileSync('js/app.js','utf8');
+if(!appSrc.includes('linked-chip${defaultCardClass(c)}" data-default-card="${esc(c.id)}">${unlinkButtonHtml')||!appSrc.includes('picker-option-row">${unlink}<button')) throw new Error('unlink not in front');
+console.log('compact unlink ok');

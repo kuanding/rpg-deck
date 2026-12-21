@@ -1,0 +1,47 @@
+// Regression v3.43: Traditional Chinese tooltips in plain language a
+// 12-year-old can follow: 為什麼/怎麼用/例子, short concrete example,
+// no jargon, hotkeys preserved.
+import fs from 'node:fs';
+const root = new URL('..', import.meta.url).pathname;
+const zh = JSON.parse(fs.readFileSync(root + 'locales/zh-TW.json', 'utf8'));
+const en = JSON.parse(fs.readFileSync(root + 'locales/en.json', 'utf8'));
+const tips = Object.keys(en).filter((k) => k.startsWith('tip.'));
+if (tips.length < 50) throw new Error('tip count ' + tips.length);
+const jargon = ['journal', 'tooltip', 'LLM', 'fork', '階層', '推導', '佇列',
+  '脈絡', '範例牌組', '冷卻', '輪替', '核取方塊', '對話框', '抽屜'];
+for (const k of tips) {
+  const v = zh[k];
+  if (!v) throw new Error('missing ' + k);
+  const lines = v.split('\n');
+  if (lines.length !== 3 || !lines[0].startsWith('為什麼：') ||
+      !lines[1].startsWith('怎麼用：') || !lines[2].startsWith('例子：'))
+    throw new Error(k + ' shape: ' + v);
+  if (v.length > 180) throw new Error(k + ' too long ' + v.length);
+  for (const j of jargon)
+    if (v.includes(j)) throw new Error(k + ' jargon ' + j);
+}
+// Hotkeys / concrete numbers preserved.
+for (const [k, need] of [['tip.hotkeys', '?'], ['tip.hotkeys', '1–6'],
+  ['tip.hotkeys', 'Ctrl/Cmd+K'], ['tip.hotkeys', 'j／k'], ['tip.hotkeys', 'e '],
+  ['tip.cardTodo', 'Enter'], ['tip.cardTodo', '45m'],
+  ['tip.addRole', '9'], ['tip.fieldAddPurpose', '3'], ['tip.fieldAddGame', '3'],
+  ['tip.fieldLinks', '9'], ['tip.fieldUnlink', '×'], ['tip.selfRating', '0–9']])
+  if (!zh[k].includes(need)) throw new Error(k + ' missing ' + need);
+// Nautilus zh tooltips: same plain shape.
+const nau = fs.readFileSync(root + 'nautilus/translations.js', 'utf8');
+const zhStart = nau.indexOf('tipToday: "為什麼');
+const zhBlock = nau.slice(zhStart, nau.indexOf('\n    ja: {', zhStart));
+const nauTips = [...zhBlock.matchAll(/(tip\w+): "((?:[^"\\]|\\.)*)"/g)];
+if (nauTips.length < 30) throw new Error('nautilus zh tips ' + nauTips.length);
+for (const [, k, raw] of nauTips) {
+  const v = JSON.parse('"' + raw + '"');
+  const lines = v.split('\n');
+  if (lines.length !== 3 || !lines[0].startsWith('為什麼：') ||
+      !lines[1].startsWith('怎麼用：') || !lines[2].startsWith('例子：'))
+    throw new Error('nautilus ' + k + ' shape');
+  for (const j of jargon)
+    if (v.includes(j)) throw new Error('nautilus ' + k + ' jargon ' + j);
+}
+if (!zhBlock.includes('Enter') || !zhBlock.includes('Tab'))
+  throw new Error('nautilus hotkeys lost');
+console.log('zh-tooltip-plain regression: PASS');

@@ -38,7 +38,7 @@ const driver=`
   mk('p2','Beta Purpose','Purpose'),
   mk('p3','Old Purpose','Purpose',{},true),
   mk('g1','Alpha Game','Game',{purposeIds:['p1']}),
-  mk('g2','Beta Game','Game'),mk('g3','Gamma Game','Game')]});
+  mk('g2','Beta Game','Game'),mk('g3','Gamma Game','Game'),mk('g4','Spare Game','Game')]});
  // Role -> Purpose picker: linked disabled, archived excluded, free enabled, search filters.
  openPicker('role-purpose','r1');
  let list=document.getElementById('picker-list').innerHTML;
@@ -62,11 +62,11 @@ const driver=`
  if(preset?.fields?.category!=='Game'||preset?.linkPurposeId!=='p1')
    throw new Error('add new game not preset-linked');
  // Full purpose: existing + add-new disabled.
- cardById('g2').links.purposeIds=['p1'];
+ cardById('g2').links.purposeIds=['p1'];cardById('g3').links.purposeIds=['p1']; // 3 Games = full under 9/3/3
  openPicker('purpose-game','p1');
  if(!document.getElementById('btn-picker-add-new').disabled)throw new Error('add new enabled when full');
  list=document.getElementById('picker-list').innerHTML;
- if(!list.includes('Full'))throw new Error('full state not shown');
+ if(!list.includes('Full')||!/data-picker-option="g4"[^>]*disabled/.test(list))throw new Error('full state not shown');
  closePicker();
  // Purpose editor add Roles: existing roles shown, linked disabled.
  openPicker('purpose-role','p1');

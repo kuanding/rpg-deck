@@ -2422,6 +2422,7 @@
       const mod = e.ctrlKey || e.metaKey;
       if (embeddedInRpg && mod && e.key.toLowerCase() === "k") { e.preventDefault(); postToParent({type:"rpg-nautilus-hotkey",action:"palette"}); return; }
       if (embeddedInRpg && mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveState(); postToParent({type:"rpg-nautilus-hotkey",action:"save"}); return; }
+      if (embeddedInRpg && e.altKey && /^[1-6]$/.test(e.key) && !typing) { e.preventDefault(); postToParent({type:"rpg-nautilus-hotkey",action:"view:"+["today","cards","role","purpose","game","settings"][Number(e.key)-1]}); return; }
       if (typing || mod || e.altKey) return;
       const lower = e.key.toLowerCase();
       if (embeddedInRpg && Date.now()-goAt < 900 && "tcrpgs".includes(lower)) {
@@ -2432,11 +2433,11 @@
       if (embeddedInRpg && e.key === "?") { e.preventDefault(); postToParent({type:"rpg-nautilus-hotkey",action:"help"}); }
       else if (embeddedInRpg && /^[1-6]$/.test(e.key)) { e.preventDefault(); postToParent({type:"rpg-nautilus-hotkey",action:"view:"+["today","cards","role","purpose","game","settings"][Number(e.key)-1]}); }
       else if (lower === "n") { e.preventDefault(); addBlock(); }
-      else if (lower === "j" || lower === "k" || e.key === "ArrowDown" || e.key === "ArrowUp") {
+      else if (lower === "j" || lower === "k" || e.key.startsWith("Arrow")) {
         const inputs=[...document.querySelectorAll(".block-input")];
         if(!inputs.length) return; e.preventDefault();
         const i=inputs.indexOf(document.activeElement);
-        inputs[(i + ((lower==="j"||e.key==="ArrowDown")?1:-1) + inputs.length)%inputs.length].focus();
+        inputs[(i + ((lower==="j"||e.key==="ArrowDown"||e.key==="ArrowRight")?1:-1) + inputs.length)%inputs.length].focus();
       } else if (e.key === "/") { e.preventDefault(); document.querySelector(".block-input")?.focus(); }
     });
     window.addEventListener("message", (e) => {
