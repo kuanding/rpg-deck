@@ -2258,3 +2258,12 @@ html.embedded:has(#today-button:not([hidden])) .now-summary{margin-right:190px}
   html.embedded .page-heading,
   html.embedded:has(#today-button:not([hidden])) .page-heading{padding-right:56px}
 }
+
+/* ---------- v3.33 (RPG Deck): click-through fixes ----------
+   Phone: the <=620px standalone rule hid #today-button, so embedded
+   back-to-Today never appeared on phones. [hidden] still wins.
+   Spiral labels paint above slices with a canvas halo. */
+html.embedded #today-button{display:inline-flex;align-items:center}
+.spiral .slice-label,.spiral .slice-time{
+  paint-order:stroke;stroke:var(--canvas);stroke-width:3px;
+  stroke-linejoin:round}

@@ -1,6 +1,7 @@
 {
   "app.title": "RPG 卡片",
   "nav.today": "今天",
+  "nav.cards": "卡片",
   "nav.settings": "設定",
   "onboarding.title": "你的RPG 卡片，你的裝置",
   "onboarding.body": "在 Nautilus 排今天，把待辦連結到它們服務的 Games 與 Purposes，晚上評 Games：你想成為誰、為什麼重要、你正在玩的遊戲。你寫的一切只存在這個瀏覽器——無帳號、無伺服器、無追蹤。",
@@ -58,7 +59,7 @@
   "toast.cleared": "全部資料已刪除",
   "error.import": "這個檔案不是有效的 RPG 卡片備份。",
   "error.storage": "無法存入瀏覽器儲存空間。",
-  "app.version": "版本 3.32.0",
+  "app.version": "版本 3.34.0",
   "guide.stepOf": "第 {current} 步，共 {total} 步",
   "guide.skip": "略過導覽",
   "guide.back": "上一步",

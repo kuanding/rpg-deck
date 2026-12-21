@@ -1227,3 +1227,32 @@ MIT — do what you like with it.
   its full topbar; the settings drawer is unchanged.
 - Service-worker cache `rpg-deck-v3-32-0`; new
   `tests/embedded-gear-regression.mjs`.
+
+## Version 3.33.0 changes
+
+- **Click-through fixes (real-browser verification)** — guided-tour
+  card no longer trapped under the highlighted target/header
+  (stacking context removed; backdrop 70 < highlight 71 < card 73),
+  card-detail add-todo no longer throws in Nautilus
+  (`ensureJournal` returns rollover meta, not the journal), spiral
+  labels paint in a top layer with a canvas halo and 34px same-side
+  separation, embedded back-to-Today appears on phones
+  (the ≤620px standalone hide no longer wins when embedded), a
+  parent import is no longer overwritten by the Nautilus frame's
+  beforeunload save, and the Purpose-tab default selection no longer
+  hijacks the Role view drill-down (hiding the Role journal), and
+  long todos no longer clip to one line after a re-render while
+  Today was hidden.
+- Service-worker cache `rpg-deck-v3-33-0`; new
+  `tests/clickthrough-v333-regression.mjs`.
+
+## Version 3.34.0 changes
+
+- **Cards gets its own tab** — tab order is now
+  **Today / Cards / Role / Purpose / Game / Settings**. The flip-card
+  front/back view moved out of the bottom of Today; Today is only the
+  Nautilus day planner plus the evening self-rating strip.
+- **Settings is an icon tab** — a gear icon with a localized
+  aria-label and the existing Why/Use/Example tooltip, no visible text.
+- Service-worker cache `rpg-deck-v3-34-0`; Cards/Today regressions
+  updated for the new tab order and icon-only Settings.

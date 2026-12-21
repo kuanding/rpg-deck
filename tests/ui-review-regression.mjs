@@ -17,7 +17,7 @@ if (!tail.includes('background:var(--paper);color:var(--ink)')) fail('NOW card t
 if (!tail.includes('.save-state{') || !tail.includes('overflow-wrap:anywhere')) fail('save wrap');
 if (!tail.includes('clamp(30px,3vw,40px)')) fail('h1 rebalanced');
 if (!shellCss.includes('font-size:16px')) fail('shell base 16');
-if (!child.includes('placements') || !child.includes('side[index - 1].y + 28'))
+if (!child.includes('placements') || !child.includes('side[index - 1].y + 34'))
   fail('spiral label collision pass');
 if (!child.includes('598')) fail('spiral labels clamped in viewBox');
 console.log('ui-review regression: PASS');

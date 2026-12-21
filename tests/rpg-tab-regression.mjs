@@ -40,7 +40,7 @@ const driver=`
       throw new Error('migration '+legacy+' -> '+s.settings.rpgMode);
   }
   state=normalizeState({cards,onboarded:true,settings:{gamesDefaultV34:true}});
-  selectedRoleId='r1'; selectedPurposeId='p1';
+  selectedRoleId='r1'; hierPurposeId='p1';
   const filtered=normalizeState({cards,onboarded:true,settings:{rpgMode:'attention',attentionFilter:'purpose',gamesDefaultV34:true}});
   if (filtered.settings.rpgMode!=='purpose') throw new Error('attention filter migration');
   // Role tab: hierarchy, why matters, journal, last-update meta.
@@ -97,7 +97,7 @@ const driver=`
 `;
 vm.runInContext(source+driver, context, {filename:'app.js'});
 const tabs=[...html.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]);
-if (tabs.join(',')!=='today,role,purpose,game,settings') { console.error('tabs '+tabs); process.exit(1); }
+if (tabs.join(',')!=='today,cards,role,purpose,game,settings') { console.error('tabs '+tabs); process.exit(1); }
 for (const gone of ['view-roles','view-attention','view-deck','view-print','view-rpg','data-view="rpg"','data-rpg-mode','data-view="roles"','data-view="attention"','data-view="deck"','data-view="print"']) {
   if (html.includes(gone) || source.includes(gone)) { console.error('still contains '+gone); process.exit(1); }
 }

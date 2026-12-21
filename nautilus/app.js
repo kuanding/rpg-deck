@@ -643,6 +643,7 @@
     clearTimeout(saveTimer);
 
     const commit = () => {
+      saveTimer = null;
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         if (indicator) {
@@ -926,6 +927,14 @@
   }
 
   function resizeTextarea(textarea) {
+    // Rendered while the parent hides Today (e.g. add-todo from a card
+    // tab): scrollHeight is meaningless at zero width and pinning
+    // 30px clipped every long todo to one line. Leave height auto;
+    // the resize listener below re-measures when the frame is shown.
+    if (!textarea.getClientRects().length) {
+      textarea.style.height = "auto";
+      return;
+    }
     textarea.style.height = "auto";
     textarea.style.height = `${Math.max(30, textarea.scrollHeight)}px`;
   }
@@ -1427,7 +1436,7 @@
     }
   }
 
-  function drawEventSlice(svg, event, settings, className, labelIndex, placement) {
+  function drawEventSlice(svg, event, settings, className, labelIndex, placement, labelLayer) {
     const start = Math.max(settings.workdayStart, event.start);
     const end = Math.min(settings.workdayEnd, event.end);
     if (!(end > start)) return;
@@ -1488,13 +1497,16 @@
     );
     const onLeft = sidePoint.x < CENTER.x;
     const labelX = sidePoint.x + (onLeft ? -8 : 8);
-    group.append(
+    // Labels go in a layer appended after every slice, so a later
+    // slice never paints over an earlier label (v3.33).
+    const labelHost = labelLayer || group;
+    labelHost.append(
       svgElement("path", {
         d: `M${edgePoint.x.toFixed(1)},${edgePoint.y.toFixed(1)} L${sidePoint.x.toFixed(1)},${sidePoint.y.toFixed(1)} L${labelX.toFixed(1)},${sidePoint.y.toFixed(1)}`,
         class: "label-line",
       }),
     );
-    group.append(
+    labelHost.append(
       svgElement(
         "text",
         {
@@ -1506,7 +1518,7 @@
         truncate(event.description),
       ),
     );
-    group.append(
+    labelHost.append(
       svgElement(
         "text",
         {
@@ -1595,7 +1607,7 @@
         );
       });
 
-    // v3.30: label collision pass — same-side labels keep >=28px
+    // v3.30/v3.33: label collision pass — same-side labels keep >=34px
     // vertical separation and stay inside the 680x620 viewBox, so
     // bottom-of-spiral labels no longer overlap each other/hour ticks.
     const labelEvents = [
@@ -1626,17 +1638,18 @@
         .sort((a, b) => a.y - b.y);
       side.forEach((placement, index) => {
         placement.y = Math.max(placement.y, 26 + index * 0);
-        if (index) placement.y = Math.max(placement.y, side[index - 1].y + 28);
+        if (index) placement.y = Math.max(placement.y, side[index - 1].y + 34);
       });
       for (let index = side.length - 1; index >= 0; index -= 1) {
         side[index].y = Math.min(side[index].y, 598);
         if (index < side.length - 1)
-          side[index].y = Math.min(side[index].y, side[index + 1].y - 28);
+          side[index].y = Math.min(side[index].y, side[index + 1].y - 34);
       }
       side.forEach((placement) => {
         placement.y = Math.max(24, Math.min(598, placement.y));
       });
     }
+    const labelLayer = svgElement("g", { class: "spiral-labels" });
     let labelIndex = 0;
     schedule.scheduled
       .filter((event) => !event.freetime)
@@ -1646,16 +1659,17 @@
           : event.urgent
             ? "task-slice urgent-slice"
             : "task-slice";
-        drawEventSlice(svg, event, settings, className, labelIndex, placements.get(event));
+        drawEventSlice(svg, event, settings, className, labelIndex, placements.get(event), labelLayer);
         labelIndex += 1;
       });
 
     if (settings.showDone) {
       schedule.done.forEach((event) => {
-        drawEventSlice(svg, event, settings, "done-slice", labelIndex, placements.get(event));
+        drawEventSlice(svg, event, settings, "done-slice", labelIndex, placements.get(event), labelLayer);
         labelIndex += 1;
       });
     }
+    svg.append(labelLayer);
     drawNowHand(svg, settings, now);
     drawCenter(svg, now);
 
@@ -2388,6 +2402,11 @@
 
   function bindEvents() {
     wireTooltips();
+    window.addEventListener("resize", () => {
+      requestAnimationFrame(() => {
+        document.querySelectorAll(".block-input").forEach(resizeTextarea);
+      });
+    });
     document.getElementById("add-block").addEventListener("click", () => addBlock());
     document.getElementById("work-notes-input").addEventListener("input", (event) => {
       currentJournal().notes = event.currentTarget.value;
@@ -2458,6 +2477,10 @@
     window.addEventListener("storage", (event) => {
       if (event.key !== STORAGE_KEY || !event.newValue) return;
       try {
+        // External write wins; a pending debounced save of the old
+        // in-memory state must not overwrite it.
+        clearTimeout(saveTimer);
+        saveTimer = null;
         state = normalizeState(JSON.parse(event.newValue));
         activeLocale = requestedLocale(state.settings);
         ensureJournal(state.selectedDate);
@@ -2469,7 +2492,12 @@
         // Ignore incomplete writes from other tabs.
       }
     });
-    window.addEventListener("beforeunload", () => saveState(true));
+    // Only flush a pending debounced save. Saving unconditionally
+    // here overwrote a parent import: parent syncs new storage, then
+    // reloads this frame, and beforeunload wrote the old state back.
+    window.addEventListener("beforeunload", () => {
+      if (saveTimer) saveState(true);
+    });
     window.addEventListener("message", (event) => {
       if (event.origin !== window.location.origin) return;
       const data = event.data;
@@ -2513,12 +2541,18 @@
           /^\d{4}-\d{2}-\d{2}$/.test(data.dateKey || "") && state) {
         // Todo created from an RPG card detail: insert once, jump to
         // that day so "Go to Today" shows it linked.
-        const journal = ensureJournal(data.dateKey);
+        ensureJournal(data.dateKey); // returns rollover meta, not the journal
+        const journal = state.journals[data.dateKey];
+        journal.blocks = journal.blocks || [];
         if (!journal.blocks.some((b) => b.id === data.block.id))
           journal.blocks.push(normalizeBlock(data.block));
         state.selectedDate = data.dateKey;
         saveState(true);
         renderPage();
+      } else if (data.type === "rpg-nautilus-shown") {
+        requestAnimationFrame(() => {
+          document.querySelectorAll(".block-input").forEach(resizeTextarea);
+        });
       } else if (data.type === "rpg-nautilus-map" && data.card?.id) {
         applyRpgMap(data.blockId, data.card);
       } else if (data.type === "rpg-nautilus-unmap") {

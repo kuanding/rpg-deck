@@ -1,6 +1,7 @@
 {
   "app.title": "RPG 카드",
   "nav.today": "오늘",
+  "nav.cards": "카드",
   "nav.settings": "설정",
   "onboarding.title": "내 Purpose/Game 카드, 내 기기",
   "onboarding.body": "Nautilus에서 오늘을 계획하고, 할 일을 돕는 Game과 Purpose에 연결하고, 저녁에 Game을 평가하세요. 되고 싶은 나, 중요한 이유, 지금 하는 게임. 작성한 모든 내용은 이 브라우저에만 저장됩니다. 계정도 서버도 추적도 없습니다.",
@@ -58,7 +59,7 @@
   "toast.cleared": "모든 데이터 삭제됨",
   "error.import": "이 파일은 유효한 RPG Purpose/Game 카드 백업이 아닙니다.",
   "error.storage": "브라우저 저장소에 저장할 수 없습니다.",
-  "app.version": "버전 3.32.0",
+  "app.version": "버전 3.34.0",
   "guide.stepOf": "{total}단계 중 {current}단계",
   "guide.skip": "투어 건너뛰기",
   "guide.back": "이전",

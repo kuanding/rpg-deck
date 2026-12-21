@@ -1,4 +1,4 @@
-// Regression v3.31: Today = Nautilus + evening strip + compact Cards. No card
+// Regression v3.31/v3.34: Today = Nautilus + evening strip; Cards is its own tab. No card
 // session/flip/self/summary/auto-advance UI, code, locales or extra tab;
 // legacy session imports are ignored; exports omit session.
 import fs from 'node:fs';
@@ -8,13 +8,14 @@ const source = fs.readFileSync(root + 'js/app.js', 'utf8');
 const css = fs.readFileSync(root + 'css/styles.css', 'utf8');
 const fail = (m) => { throw new Error(m); };
 const tabs = [...html.matchAll(/data-view="([^"]+)"/g)].map((m) => m[1]);
-if (tabs.join(',') !== 'today,role,purpose,game,settings') fail('tabs ' + tabs);
+if (tabs.join(',') !== 'today,cards,role,purpose,game,settings') fail('tabs ' + tabs);
 const today = html.slice(html.indexOf('id="view-today"'),
-  html.indexOf('id="view-role"'));
-for (const need of ['id="nautilus-frame"', 'id="nautilus-evening"', 'id="today-cards"'])
+  html.indexOf('id="view-cards"'));
+for (const need of ['id="nautilus-frame"', 'id="nautilus-evening"'])
   if (!today.includes(need)) fail('today missing ' + need);
-if (!(today.indexOf('nautilus-frame') < today.indexOf('nautilus-evening') && today.indexOf('nautilus-evening') < today.indexOf('today-cards')))
-  fail('today order');
+if (!(today.indexOf('nautilus-frame') < today.indexOf('nautilus-evening')) ||
+    today.includes('cards-view') || today.includes('today-cards'))
+  fail('today order / Cards leaked into Today');
 for (const gone of ['today-card-session', 'today-self',
   'today-summary', 'btn-prev', 'btn-next', 'btn-flip', 'btn-skip',
   'setting-auto-advance', 'session-order', 'session-scope'])
@@ -44,6 +45,6 @@ for (const code of ['en', 'zh-TW', 'ja', 'ko', 'th']) {
   for (const k of Object.keys(d))
     if (/^session\.|^today\.(flip|self|summary)/.test(k))
       fail(code + ' dead locale key ' + k);
-  if (!d['app.version'].includes('3.32.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.34.0')) fail(code + ' version');
 }
 console.log('today-nautilus-only regression: PASS');

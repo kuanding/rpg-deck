@@ -180,11 +180,13 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 }
 .copy-card-btn{flex:0 0 auto; min-width:44px; min-height:44px; padding:8px 11px}
 .archived-card-list{margin:8px 0}
-.guide{position:fixed; inset:0; z-index:70}
+/* No z-index here: a stacking context would trap the card (72) under
+   the highlighted target/header (71). Backdrop 70 < highlight 71 < card 73. */
+.guide{position:static}/* fixed would create a stacking context and trap the card */
 .guide[hidden]{display:none}
-.guide-backdrop{position:absolute; inset:0; background:rgba(10,10,12,.45)}
+.guide-backdrop{position:fixed; inset:0; z-index:70; background:rgba(10,10,12,.45)}
 .guide-card{
-  position:fixed; z-index:72; width:min(360px,calc(100vw - 24px));
+  position:fixed; z-index:73; width:min(360px,calc(100vw - 24px));
   background:var(--surface); color:var(--text); border:1px solid var(--border);
   border-radius:18px; box-shadow:var(--shadow); padding:18px;
   max-height:calc(100dvh - 24px); overflow:auto;
@@ -1091,4 +1093,32 @@ h2{font-size:1.35rem;line-height:1.25}
 .today-card-journal{margin:0}
 .today-cards-actions{gap:8px}
 .today-cards-actions button{flex:1 1 120px}
-@media print{#today-cards{display:none !important}}
+@media print{#cards-view{display:none !important}}
+
+/* ---------- v3.34: Cards tab + icon-only Settings tab ---------- */
+.tabs .tab-settings-icon{flex:0 0 52px;display:inline-flex;align-items:center;justify-content:center;padding-inline:8px}
+.tabs .tab-settings-icon svg{display:block}
+#view-cards .today-cards{margin-top:0}
+@media print{#view-cards{display:none !important}}
+/* Mobile nav: all six tabs stay on one row — five labels share the
+   width, Settings gear keeps a 48px touch target, nothing scrolls
+   sideways or wraps to a second nav row. */
+@media (max-width:760px){
+  .app-header{padding-inline:10px}
+  .tabs{flex-wrap:nowrap;overflow:visible;gap:2px}
+  .tabs button{flex:1 1 0;min-width:0;min-height:48px;padding:6px 2px;
+    font-size:.84rem;line-height:1.2;overflow-wrap:normal;word-break:normal}
+  .tabs .tab-settings-icon{flex:0 0 48px;padding-inline:6px}
+  main{padding-inline:10px}
+  #view-cards .today-cards{min-width:0}
+  .today-card-face{padding:14px;min-height:160px}
+  .today-card-face h4{font-size:1.25rem;overflow-wrap:anywhere}
+  .today-cards-actions button{flex:1 1 42%;min-height:48px}
+  .today-card-journal button{width:100%}
+  .roles-head{gap:8px}
+  .rpg-add-actions button{min-height:48px}
+}
+@media (max-width:360px){
+  .tabs button{font-size:.78rem;padding-inline:1px}
+  .tabs .tab-settings-icon{flex-basis:44px}
+}

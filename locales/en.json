@@ -1,6 +1,7 @@
 {
   "app.title": "RPG Deck",
   "nav.today": "Today",
+  "nav.cards": "Cards",
   "nav.settings": "Settings",
   "onboarding.title": "Your deck, your device",
   "onboarding.body": "Plan today in Nautilus, link todos to the Games and Purposes they serve, and rate your Games in the evening: who you want to be, why it matters, and the games you are playing. Everything you write is stored only in this browser — no account, no server, no tracking.",
@@ -58,7 +59,7 @@
   "toast.cleared": "All data deleted",
   "error.import": "That file is not a valid RPG Deck backup.",
   "error.storage": "Could not save to browser storage.",
-  "app.version": "Version 3.32.0",
+  "app.version": "Version 3.34.0",
   "guide.stepOf": "Step {current} of {total}",
   "guide.skip": "Skip tour",
   "guide.back": "Back",

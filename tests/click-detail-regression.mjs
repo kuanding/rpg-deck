@@ -34,10 +34,10 @@ const driver=`
  if(/data-hier-act="(view-card|edit|journal)"/.test(detail))throw new Error('hierarchy row buttons remain');
  if(detail.includes('Games 2/2')||detail.includes('Purposes 1/4'))throw new Error('limit counts in detail');
  if(!detail.includes('data-detail-field="title"'))throw new Error('role inline editing missing');
- selectedPurposeId='p1';renderRoles();detail=document.getElementById('role-detail').innerHTML;
+ hierPurposeId='p1';renderRoles();detail=document.getElementById('role-detail').innerHTML;
  if(!detail.includes('data-hier-act="select-game"')||!detail.includes('data-detail-field="whyMatters"'))
    throw new Error('purpose detail incomplete');
- selectedGameId='g1';renderRoles();detail=document.getElementById('role-detail').innerHTML;
+ hierGameId='g1';renderRoles();detail=document.getElementById('role-detail').innerHTML;
  if(!detail.includes('note')||!detail.includes('data-detail-card="g1"'))throw new Error('game detail journal/edit missing');
  showView('purpose');selectedPurposeId='p1';renderPurposeCards();
  const pd=document.getElementById('purpose-detail').innerHTML;

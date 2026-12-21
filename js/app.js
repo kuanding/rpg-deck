@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.32.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
+/* RPG Deck v3.34.0 — Nautilus Today plus local-first Role/Purpose/Game cards.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.32.0';
+const APP_VERSION = '3.34.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -32,7 +32,10 @@ let detailDrafts = new Map(); // cardId -> detail autosave draft {snapshot,draft
 let rpgMode = 'role'; // last Role/Purpose/Game top tab (legacy RPG destination)
 const RPG_MODES = ['role', 'purpose', 'game'];
 let selectedRoleId = null;     // hierarchy navigation: chosen Role
-let selectedPurposeId = null;  // hierarchy navigation: drilled-in Purpose
+let selectedPurposeId = null;  // Purpose tab selection
+let hierPurposeId = null;      // Role-view drill-down Purpose (separate:
+                               // Purpose-tab default must not hijack Role view)
+let hierGameId = null;         // Role-view drill-down Game
 let journalQuery = '';         // search filter inside a card's journal
 let selectedArchivedId = null; // archived/other card open in Settings
 let attentionJournalId = null; // card whose journal quick-add is open in a type-card view
@@ -190,6 +193,9 @@ async function applyLanguage() {
   });
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
     el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
   });
   $('setting-language').value = localStorage.getItem(LS_LANG) || 'system';
   if (state) {
@@ -835,17 +841,23 @@ function showView(name) {
   else if (name === 'attention') {
     name = RPG_MODES.includes(state?.settings?.attentionFilter)
       ? state.settings.attentionFilter : 'game';
-  } else if (['roles', 'deck', 'cards', 'structure', 'hierarchy', 'all'].includes(name)) {
+  } else if (['roles', 'deck', 'structure', 'hierarchy', 'all'].includes(name)) {
     name = 'role';
   }
   if (RPG_MODES.includes(name)) setRpgMode(name);
-  for (const v of ['onboarding', 'today', 'role', 'purpose', 'game', 'settings']) {
+  for (const v of ['onboarding', 'today', 'cards', 'role', 'purpose', 'game', 'settings']) {
     $('view-' + v).hidden = v !== name;
   }
   document.querySelectorAll('.tabs [data-view]').forEach((b) => {
     b.setAttribute('aria-selected', String(b.dataset.view === name));
   });
-  if (name === 'today') renderToday();
+  if (name === 'today') {
+    renderToday();
+    // Frame may have re-rendered while hidden; let it re-measure
+    // block textarea heights now that it is visible again.
+    postToNautilus({ type: 'rpg-nautilus-shown' });
+  }
+  if (name === 'cards') renderCardsView();
   if (RPG_MODES.includes(name)) renderRpg();
   if (name === 'settings') { renderStorageInfo(); renderPrintSummary(); renderArchivedSettings(); }
   if (focusPrint) {
@@ -864,7 +876,7 @@ function gotoCard(card) {
   }
   const kind = categoryKind(card);
   if (!RPG_MODES.includes(kind)) return;
-  if (kind === 'role') { selectedRoleId = card.id; selectedPurposeId = null; selectedGameId = null; }
+  if (kind === 'role') { selectedRoleId = card.id; hierPurposeId = null; hierGameId = null; }
   if (kind === 'purpose') selectedPurposeId = card.id;
   if (kind === 'game') selectedGameId = card.id;
   showView(kind);
@@ -930,7 +942,7 @@ function todayJournalEntry(card) {
     (card.journal || []).find((entry) =>
       entry.kind === 'daily-self-rating' && entry.dateKey === todayKey()) || null;
 }
-function renderToday() { renderNautilusFrame(); renderCardsView(); }
+function renderToday() { renderNautilusFrame(); }
 function updateWhyEditorVisibility() {
   const dialogPurpose = categoryKind({ category: $('f-category')?.value, texts: {} }) === 'purpose';
   if ($('f-why-wrap')) $('f-why-wrap').hidden = !dialogPurpose;
@@ -1805,8 +1817,8 @@ async function pickerChoose(optionId) {
   else if (ctx.relation === 'purpose-role') ok = await setLink(parent, 'roleIds', option.id, true);
   else if (ctx.relation === 'game-purpose') ok = await setLink(parent, 'purposeIds', option.id, true);
   if (!ok) return;
-  if (ctx.relation === 'role-purpose') selectedPurposeId = option.id;
-  if (ctx.relation === 'purpose-game') selectedGameId = option.id;
+  if (ctx.relation === 'role-purpose') { selectedPurposeId = option.id; hierPurposeId = option.id; }
+  if (ctx.relation === 'purpose-game') { selectedGameId = option.id; hierGameId = option.id; }
   renderRpg(); renderToday();
   focusNextWaiting(scrollState, ctx.relation === 'purpose-game' ? 'game' : 'purpose');
   toast(t('picker.attached', { title: displayText(option).fields.title }));
@@ -1968,7 +1980,7 @@ function renderHierarchy(roles) {
   const detail = $('role-detail');
   if (!roles.length) { chips.innerHTML = ''; detail.innerHTML = ''; return; }
   if (!roles.some((r) => r.id === selectedRoleId)) {
-    selectedRoleId = roles[0].id; selectedPurposeId = null; selectedGameId = null;
+    selectedRoleId = roles[0].id; hierPurposeId = null; hierGameId = null;
   }
   const role = cardById(selectedRoleId);
   const visibleRoles = roles;
@@ -1985,7 +1997,8 @@ function renderHierarchy(roles) {
   }).join('');
   const purposes = purposesForRole(role.id);
   const allPurposes = purposesForRole(role.id);
-  const purpose = selectedPurposeId ? cardById(selectedPurposeId) : null;
+  const purpose = hierPurposeId && purposes.some((p) => p.id === hierPurposeId)
+    ? cardById(hierPurposeId) : null;
   const rf = displayText(role).fields;
   let html = `<div class="panel hierarchy-detail">
     <div class="row between wrap">
@@ -2024,7 +2037,7 @@ function renderHierarchy(roles) {
       ? `<ol class="hierarchy-list">${games.map((g) => hierarchyRow(g, 'select-game')).join('')}</ol>`
       : `<p class="muted">${esc(t('hierarchy.noGames'))}</p>`;
     html += journalHtml(purpose);
-    const game = selectedGameId ? cardById(selectedGameId) : null;
+    const game = hierGameId ? cardById(hierGameId) : null;
     if (game && allGames.some((g) => g.id === game.id)) {
       html += `<div class="panel game-journal">
         <div class="row between wrap"><h4><span class="${isDefaultField(game, 'title') ? 'is-default-value' : ''}">${esc(displayText(game).fields.title)}</span>${selfRatingBadge(game)}</h4>
@@ -2041,7 +2054,7 @@ function renderHierarchy(roles) {
 function selectRole(id, keepPurpose = false) {
   flushAllDetailDrafts();
   selectedRoleId = id;
-  if (!keepPurpose) { selectedPurposeId = null; selectedGameId = null; }
+  if (!keepPurpose) { hierPurposeId = null; hierGameId = null; }
   renderRoles();
 }
 function stepRole(delta) {
@@ -2871,7 +2884,7 @@ function nauBlockById(id) {
   return j?.blocks.find((b) => b.id === id) || null;
 }
 
-/* Compact Cards view on Today (below Nautilus): one flip card at a
+/* Cards tab: one flip card at a
    time through the Role -> Purpose -> Game hierarchy, so front/back
    are usable without restoring the old session dropdowns/summary.
    Rating (Games) and append-only journal stay on the card. */
@@ -2944,7 +2957,7 @@ function cardsViewHtml() {
   </section>`;
 }
 function renderCardsView() {
-  const host = $('today-cards');
+  const host = $('cards-view');
   if (!host || !state) return;
   host.innerHTML = cardsViewHtml();
 }
@@ -3423,6 +3436,7 @@ async function importBackup(file, mode) {
     state.cards = incoming;
     pruneLinks(state.cards);
     selectedRoleId = null; selectedPurposeId = null; selectedGameId = null;
+    hierPurposeId = null; hierGameId = null;
     state.checkins = normalizeCheckins(data.checkins);
     if (ROLE_SORTS.includes(data.settings?.roleSort)) {
       state.settings.roleSort = data.settings.roleSort;
@@ -3599,6 +3613,9 @@ function positionGuide() {
   left = Math.min(Math.max(left, 12), window.innerWidth - w - 12);
   let top = r.bottom + 14;
   if (top + h > window.innerHeight - 12) top = r.top - h - 14;
+  // Huge target (the Nautilus frame): neither side fits, so anchor
+  // the card to the bottom instead of covering the header/tabs.
+  if (r.height > window.innerHeight * 0.6) top = window.innerHeight - h - 12;
   top = Math.min(Math.max(top, 12), Math.max(12, window.innerHeight - h - 12));
   card.style.left = left + 'px';
   card.style.top = top + 'px';
@@ -3764,7 +3781,7 @@ function wire() {
     const btn = e.target.closest?.('[data-picker-option]');
     if (btn && !btn.disabled) pickerChoose(btn.dataset.pickerOption);
   });
-  $('today-cards')?.addEventListener('click', async (e) => {
+  $('cards-view')?.addEventListener('click', async (e) => {
     const rateBtn = e.target.closest?.('button[data-attention-self-rate]');
     if (rateBtn) {
       const rateCard = cardById(rateBtn.dataset.attentionSelfRate);
@@ -3793,7 +3810,7 @@ function wire() {
       renderCardsView();
     }
   });
-  $('today-cards')?.addEventListener('keydown', (e) => {
+  $('cards-view')?.addEventListener('keydown', (e) => {
     if (!e.target.closest?.('[data-cards-face]')) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -3825,22 +3842,22 @@ function wire() {
       const row = e.target.closest('[data-card-row]');
       if (row && !e.target.closest('button,input,textarea,select,a,label,summary')) {
         const rowCard = cardById(row.dataset.cardRow);
-        if (isPurposeCard(rowCard)) { selectedPurposeId = rowCard.id; selectedGameId = null; renderRoles(); }
-        else if (isGameCard(rowCard)) { selectedGameId = rowCard.id; renderRoles(); }
+        if (isPurposeCard(rowCard)) { hierPurposeId = rowCard.id; hierGameId = null; renderRoles(); }
+        else if (isGameCard(rowCard)) { hierGameId = rowCard.id; renderRoles(); }
       }
       return;
     }
     const card = cardById(btn.dataset.id);
     const act = btn.dataset.hierAct;
     if (act === 'select-role') selectRole(btn.dataset.id);
-    else if (act === 'crumb-roles') { selectedPurposeId = null; selectedGameId = null; renderRoles(); }
+    else if (act === 'crumb-roles') { hierPurposeId = null; hierGameId = null; renderRoles(); }
     else if (act === 'crumb-role') selectRole(btn.dataset.id);
     else if (act === 'select-purpose') {
-      selectedPurposeId = btn.dataset.id; selectedGameId = null; renderRoles();
+      hierPurposeId = btn.dataset.id; hierGameId = null; renderRoles();
     } else if (act === 'back-purposes') {
-      selectedPurposeId = null; selectedGameId = null; renderRoles();
+      hierPurposeId = null; hierGameId = null; renderRoles();
     } else if ((act === 'view-purpose' || act === 'view-game') && card) gotoCard(card);
-    else if (act === 'select-game' && card) { selectedGameId = card.id; renderRoles(); }
+    else if (act === 'select-game' && card) { hierGameId = card.id; renderRoles(); }
     else if (act === 'goto-role' && card) gotoCard(card);
     else if (act === 'open' || act === 'open-game') gotoCard(card);
  else if (act === 'add-purpose') openPicker('role-purpose', btn.dataset.id);
@@ -3849,12 +3866,12 @@ function wire() {
       await setLink(card, 'roleIds', selectedRoleId, true); renderRoles();
     } else if (act === 'detach-purpose' && card) {
       await setLink(card, 'roleIds', selectedRoleId, false);
-      selectedPurposeId = null; renderRoles();
+      hierPurposeId = null; renderRoles();
     } else if (act === 'attach-game' && card) {
-      await setLink(card, 'purposeIds', selectedPurposeId, true); renderRoles();
+      await setLink(card, 'purposeIds', hierPurposeId, true); renderRoles();
     } else if (act === 'detach-game' && card) {
-      await setLink(card, 'purposeIds', selectedPurposeId, false);
-      selectedGameId = null; renderRoles();
+      await setLink(card, 'purposeIds', hierPurposeId, false);
+      hierGameId = null; renderRoles();
     }
   });
   $('f-category').addEventListener('input', (e) => {
