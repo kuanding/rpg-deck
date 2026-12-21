@@ -84,7 +84,7 @@ const driver=`
  explicitOpenCardId='g1'; jumpToCardInSession(cardById('g1'),false);
  const draft3=selfDraft(cardById('g1')); draft3.rating=9; draft3.text='fifth note'; draft3.dirty=true;
  await saveSelfRating(); finishPendingAdvance();
- if(cardById('g1').journal.length!==countAfterFirst+1)throw new Error('changed text did not append');
+ if(cardById('g1').journal.length!==countAfterFirst+2)throw new Error('changed text + rating history did not append');
  if(JSON.stringify(cardById('g1').journal.find(e=>e.id==='j-old'))!==before)
    throw new Error('save-self edited old journal');
  console.log('archive-copy-journal regression: PASS');

@@ -25,7 +25,8 @@ browser**. No account, no server, no analytics, no build step.
   score anywhere. Only **daily self-rating + journal** drive ordering.
   A legacy `rating` field on old cards is preserved in storage/export
   but never shown or used.
-- **Today (open-ended session)** — no fixed daily set. A session starts
+- **Today (Nautilus day plan + mapping)** — see Version 3.24.0 below: mapped todos rank on top, unmapped below, fixed events keep their time, spiral coloured by Role, evening self-rating strip.
+- **Card session (open-ended)** — no fixed daily set. A session starts
   with **Games only** by default, ordered by **Needs Attention**; choose
   instead Role → Purpose → Game hierarchy or Shuffle, and
   scope Games / All / Roles / Purposes for review.
@@ -100,7 +101,13 @@ browser**. No account, no server, no analytics, no build step.
   deleted. Latest entry is on top, entry text on the left and
   date/time on the right (smaller below on narrow screens). Count
   badges, latest preview and search remain. Journal text is shown
-  exactly as written in every UI language.
+  exactly as written in every UI language. Meaningful card changes are
+  recorded in the same stream as dated Card update entries — field
+  old → new values (title/category/Why/front/back/obstacle/if–then),
+  link/unlink on both cards, archive/restore, creation, and self-rating
+  changes. Typing autosaves coalesce into one entry per blur/editing
+  session, not one per keystroke. History labels localize; your old/new
+  text does not.
 - **Archive only, no per-card delete** — cards are archived instead of
   deleted. Archived cards are viewed, edited, copied and restored in
   Settings → Archived cards, and do not clutter Role/Purpose/Game
@@ -108,8 +115,9 @@ browser**. No account, no server, no analytics, no build step.
   still has a separate privacy erase for all browser data.)
 - **Copy card as Markdown** — the ⧉ icon on card detail and list rows
   copies export date/time, type/title, Why/front/back/obstacle/if–then,
-  linked Role/Purpose/Game names, dated self-ratings, and journal
-  entries in chronological order, ready to paste into an LLM.
+  linked Role/Purpose/Game names, dated self-ratings, and journal +
+  card-update history entries in chronological order, ready to paste
+  into an LLM.
 - **Print** — A4 wallet cards 85 × 55 mm (8/page), notebook inserts
   92 × 135 mm (4/page), or large cards 98 × 141 mm (4/page),
   all live cards or Games only, front-only or double-sided (backs
@@ -898,3 +906,74 @@ MIT — do what you like with it.
   `tests/game-layout-regression.mjs` covers oldest-first order,
   auto-select, prev/next wrap, detail contents, archive reselect,
   rating sinking with top selection, and HTML/CSS/locale structure.
+
+## Version 3.22.0 changes
+
+- **Card update history in journals.** Every meaningful card change is
+  appended to that card's journal stream with date/time: creation,
+  title/category/Why/front/back/obstacle/if–then old → new, link/unlink
+  (recorded on both linked cards), archive/restore, and self-rating
+  changes. Detail/inline typing autosaves coalesce into one history
+  entry per blur/editing session instead of one per keystroke.
+- History is stored structured (schema 14) so labels localize in
+  en/zh-TW/ja/ko/th while user old/new text stays untranslated.
+  Existing journals are preserved; export/import carries history, and
+  merge import remaps history link targets. Copy-as-Markdown includes
+  journal and card history chronologically. Latest entry stays on top,
+  text left, date/time right.
+- Service-worker cache `rpg-deck-v3-22-0`.
+  `tests/card-history-regression.mjs` covers coalescing, old/new text,
+  bidirectional link history, archive/restore, self-rating dedupe,
+  journal UI/search, Markdown order, round-trip and merge remapping.
+
+## Version 3.23.0 changes
+
+- **Default/example fields are visibly marked.** Fields still using
+  bundled example text, an untitled placeholder, or an empty value show
+  an amber tint with a dotted underline and a localized
+  “Default — not yours yet” badge/legend. The marking appears on the
+  Today card face, in detail/inline/dialog editors, in Role/Purpose/Game
+  list previews, hierarchy rows, linked chips, the add-card picker, and
+  print. Category is not marked: Role/Purpose/Game is the card's real
+  structural type.
+- Tracking is **per field** (schema 15, `card.defaultFields`): editing
+  one example field makes only that field normal; untouched example
+  fields stay marked. Existing example cards are recognised field by
+  field, including example cards edited in only some fields; empty and
+  untitled fields are marked dynamically. Export/import preserves the
+  marking. Tooltips append a localized Why/Use/Example explanation when
+  a marked field is hovered/focused.
+- Service-worker cache `rpg-deck-v3-23-0`.
+  `tests/default-value-regression.mjs` covers template inference,
+  per-field editing, empty/untitled marking, detail/list/face rendering,
+  editor refresh, locale parity, CSS variables, and round-trip.
+
+## Version 3.24.0 changes
+
+- **Today is the Nautilus day plan** (clean-room reimplementation of the
+  Nautilus behaviour; no Nautilus code copied): text blocks parsed for
+  duration (`45m`), urgent (`!!!`), fixed events (`14:00-15:00`),
+  progress and `DONE`; spiral day view; day notes (autosave); date
+  navigation; unfinished todos carry over with a stable `lineageId`;
+  Nautilus backup JSON import (duplicates skipped) and day-summary copy.
+  The card self-rating session remains below in a collapsed
+  “Card session” section, plus an evening self-rating strip on Today.
+- **Todo → Game/Purpose mapping.** Each flexible todo has a mapping chip
+  opening the picker (**Add new on top**, search below; existing Games
+  first, then Purposes; Add new creates a Game and maps the todo).
+  One primary mapping per todo; unmapped is a first-class state with an
+  Unmapped filter. Mapping remembers a rule by description signature, so
+  the same todo auto-maps next time (chip shows “auto”; unmap removes
+  the rule). **Mapped flexible todos rank and schedule above unmapped
+  ones**; fixed events keep their time. Spiral segments are coloured by
+  ancestor Role (events yellow, unmapped blue, free pale, urgent outlined).
+- **Mapped todo journal evidence.** Mapping/adding a mapped todo,
+  starting it (`DOING`), and completing it each append a dated journal
+  entry to the mapped Game/Purpose card (completion includes duration).
+  Entries are deduped per lineage + event across carry-over, preserved
+  in export/import (schema 16), and included in copy-as-Markdown.
+- Schema 16 adds `state.nautilus` (journals, settings, mapping rules);
+  old backups/seeds import unchanged. Service-worker cache
+  `rpg-deck-v3-24-0`. `tests/nautilus-today-regression.mjs` covers
+  parsing/scheduling order, picker, rules, carry lineage, journal
+  dedupe, filters, spiral/legend rendering, and round-trip.

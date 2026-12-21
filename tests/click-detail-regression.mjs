@@ -24,7 +24,7 @@ const driver=`
   links:{roleIds:links.roleIds||[],purposeIds:links.purposeIds||[]},
   journal:id==='g1'?[{id:'j1',createdAt:new Date().toISOString(),text:'note'}]:[]});
  state=normalizeState({onboarded:true,settings:{gamesDefaultV34:true},cards:[
-  mk('r1','graceful gentleman','Role'),mk('p1','Purpose One','Purpose',{roleIds:['r1']}),
+  mk('r1','Steady role','Role'),mk('p1','Purpose One','Purpose',{roleIds:['r1']}),
   mk('g1','Game One','Game',{purposeIds:['p1']}),mk('g2','Game Two','Game',{purposeIds:['p1']})]});
  selectedRoleId='r1';selectedPurposeId=null;selectedGameId=null;showView('role');
  const chips=document.getElementById('role-chips').innerHTML;

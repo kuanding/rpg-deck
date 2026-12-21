@@ -76,6 +76,9 @@
     <div id="today-empty" class="panel" hidden>
       <p data-i18n="today.empty">No cards yet. Add cards in the RPG tab, then go through as many as you like.</p>
     </div>
+    <section id="nautilus-today" aria-label="Nautilus"></section>
+    <details id="today-card-session" class="panel">
+      <summary data-i18n="nau.cardSession">Card session</summary>
     <div id="today-stage">
      <div class="today-main" id="today-main">
       <article id="flip-card" class="flip-card" tabindex="0">
@@ -95,6 +98,7 @@
           </div>
         </div>
       </article>
+      <p id="card-default-legend" class="default-legend" data-tip="tip.defaultValue" hidden></p>
       <div id="rating-feedback" class="rating-feedback" aria-hidden="true" hidden><span>★</span></div>
       <form id="inline-editor" class="panel inline-editor" hidden>
         <div class="row between wrap">
@@ -102,17 +106,18 @@
           <span id="inline-save-state" class="muted small" aria-live="polite"></span>
         </div>
         <p id="inline-lang-note" class="muted small"></p>
-        <label data-tip="tip.fieldTitle"><span data-i18n="card.title">Title</span><input id="ie-title" maxlength="120"></label>
+        <p id="ie-default-legend" class="default-legend" data-tip="tip.defaultValue" hidden></p>
+        <label data-tip="tip.fieldTitle"><span data-i18n="card.title">Title</span><span class="default-badge" data-default-badge-editor="ie:title" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><input id="ie-title" maxlength="120"></label>
         <div class="form-grid two">
           <label data-tip="tip.fieldCategory"><span data-i18n="card.category">Category</span><input id="ie-category" maxlength="40"></label>
           <label class="check" data-tip="tip.fieldArchive"><input type="checkbox" id="ie-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
         </div>
-        <label id="ie-why-wrap" hidden data-tip="tip.fieldWhy"><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><textarea id="ie-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
-        <label data-tip="tip.fieldFront"><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="ie-front" rows="3" maxlength="600"></textarea></label>
-        <label data-tip="tip.fieldBack"><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="ie-back" rows="3" maxlength="600"></textarea></label>
+        <label id="ie-why-wrap" hidden data-tip="tip.fieldWhy"><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><span class="default-badge" data-default-badge-editor="ie:whyMatters" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><textarea id="ie-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
+        <label data-tip="tip.fieldFront"><span data-i18n="card.front">Front — the prompt you read first</span><span class="default-badge" data-default-badge-editor="ie:front" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><textarea id="ie-front" rows="3" maxlength="600"></textarea></label>
+        <label data-tip="tip.fieldBack"><span data-i18n="card.backText">Back — evidence, next step, reminder</span><span class="default-badge" data-default-badge-editor="ie:back" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><textarea id="ie-back" rows="3" maxlength="600"></textarea></label>
         <div class="form-grid two">
-          <label data-tip="tip.fieldObstacle"><span data-i18n="card.obstacle">Obstacle</span><input id="ie-obstacle" maxlength="200"></label>
-          <label data-tip="tip.fieldIfThen"><span data-i18n="card.ifThen">If–then plan</span><input id="ie-ifthen" maxlength="200"></label>
+          <label data-tip="tip.fieldObstacle"><span data-i18n="card.obstacle">Obstacle</span><span class="default-badge" data-default-badge-editor="ie:obstacle" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><input id="ie-obstacle" maxlength="200"></label>
+          <label data-tip="tip.fieldIfThen"><span data-i18n="card.ifThen">If–then plan</span><span class="default-badge" data-default-badge-editor="ie:ifThen" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><input id="ie-ifthen" maxlength="200"></label>
         </div>
         <fieldset id="ie-links-wrap" class="link-editor" data-tip="tip.fieldLinks" hidden>
           <legend id="ie-links-legend"></legend>
@@ -165,6 +170,7 @@
           <button id="btn-restart-today" data-i18n="today.restartDay">Restart today</button>
         </div>
     </div>
+    </details>
   </section>
 
   <section id="view-role" class="view" hidden>
@@ -340,7 +346,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.21.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.24.0</p>
   </section>
 </main>
 
@@ -352,17 +358,18 @@
   <form id="card-form" method="dialog">
     <h3 id="dialog-title" data-i18n="deck.edit">Edit card</h3>
     <p id="dialog-lang-note" class="muted small"></p>
+    <p id="f-default-legend" class="default-legend" data-tip="tip.defaultValue" hidden></p>
     <input type="hidden" id="f-id">
-    <label data-tip="tip.fieldTitle"><span data-i18n="card.title">Title</span><input id="f-title" required maxlength="120"></label>
+    <label data-tip="tip.fieldTitle"><span data-i18n="card.title">Title</span><span class="default-badge" data-default-badge-editor="f:title" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><input id="f-title" required maxlength="120"></label>
     <div class="form-grid two">
       <label data-tip="tip.fieldCategory"><span data-i18n="card.category">Category</span><input id="f-category" maxlength="40" placeholder="Role / Purpose / Game"></label>
       <label class="check" data-tip="tip.fieldArchive"><input type="checkbox" id="f-archived"> <span data-i18n="card.archived">Archived (hidden, does not count toward limits)</span></label>
     </div>
-    <label id="f-why-wrap" hidden data-tip="tip.fieldWhy"><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><textarea id="f-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
-    <label data-tip="tip.fieldFront"><span data-i18n="card.front">Front — the prompt you read first</span><textarea id="f-front" rows="3" maxlength="600"></textarea></label>
-    <label data-tip="tip.fieldBack"><span data-i18n="card.backText">Back — evidence, next step, reminder</span><textarea id="f-back" rows="3" maxlength="600"></textarea></label>
-    <label data-tip="tip.fieldObstacle"><span data-i18n="card.obstacle">Obstacle</span><input id="f-obstacle" maxlength="200"></label>
-    <label data-tip="tip.fieldIfThen"><span data-i18n="card.ifThen">If–then plan</span><input id="f-ifthen" maxlength="200" placeholder="If …, then I will …"></label>
+    <label id="f-why-wrap" hidden data-tip="tip.fieldWhy"><span data-i18n="card.whyMatters">Why this matters / difference I want to make</span><span class="default-badge" data-default-badge-editor="f:whyMatters" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><textarea id="f-why" rows="3" maxlength="400" data-i18n-placeholder="card.whyMattersPlaceholder" placeholder="What difference do I want to make, for whom, and why does it matter?"></textarea></label>
+    <label data-tip="tip.fieldFront"><span data-i18n="card.front">Front — the prompt you read first</span><span class="default-badge" data-default-badge-editor="f:front" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><textarea id="f-front" rows="3" maxlength="600"></textarea></label>
+    <label data-tip="tip.fieldBack"><span data-i18n="card.backText">Back — evidence, next step, reminder</span><span class="default-badge" data-default-badge-editor="f:back" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><textarea id="f-back" rows="3" maxlength="600"></textarea></label>
+    <label data-tip="tip.fieldObstacle"><span data-i18n="card.obstacle">Obstacle</span><span class="default-badge" data-default-badge-editor="f:obstacle" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><input id="f-obstacle" maxlength="200"></label>
+    <label data-tip="tip.fieldIfThen"><span data-i18n="card.ifThen">If–then plan</span><span class="default-badge" data-default-badge-editor="f:ifThen" data-i18n="card.defaultValue" hidden>Default — not yours yet</span><input id="f-ifthen" maxlength="200" placeholder="If …, then I will …"></label>
     <fieldset id="f-links-wrap" class="link-editor" data-tip="tip.fieldLinks" hidden>
       <legend id="f-links-legend"></legend>
       <p class="muted small" data-i18n="hierarchy.linkHint"></p>

@@ -3,6 +3,7 @@
   --bg:#f7f5f0; --surface:#ffffff; --surface-2:#efece4; --text:#1d1f24; --muted:#5c6068;
   --border:#ddd8cb; --accent:#8a5a12; --accent-bg:#f3e3c2; --on-accent:#2a1c04;
   --danger:#b3261e; --shadow:0 10px 30px rgba(30,25,10,.12); --radius:16px;
+  --default-text:#6b4a00; --default-bg:#fff0c2; --default-border:#b8860b;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
@@ -10,6 +11,8 @@
     --bg:#17181c; --surface:#212329; --surface-2:#2a2c33; --text:#eceef2; --muted:#a6abb6;
     --border:#383b44; --accent:#e8b45a; --accent-bg:#3d2f14; --on-accent:#241a05;
     --danger:#ff8a80; --shadow:0 10px 30px rgba(0,0,0,.45);
+  --default-text:#f2c96d; --default-bg:#3a2d12; --default-border:#c99a3c;
+    --default-text:#f2c96d; --default-bg:#3a2d12; --default-border:#c99a3c;
   }
 }
 :root[data-theme="dark"]{
@@ -17,6 +20,8 @@
   --bg:#17181c; --surface:#212329; --surface-2:#2a2c33; --text:#eceef2; --muted:#a6abb6;
   --border:#383b44; --accent:#e8b45a; --accent-bg:#3d2f14; --on-accent:#241a05;
   --danger:#ff8a80; --shadow:0 10px 30px rgba(0,0,0,.45);
+  --default-text:#f2c96d; --default-bg:#3a2d12; --default-border:#c99a3c;
+    --default-text:#f2c96d; --default-bg:#3a2d12; --default-border:#c99a3c;
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -374,6 +379,7 @@ body.guide-open .app-header{z-index:71}
 .journal-list{list-style:none;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:10px}
 .journal-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:start;border:1px solid var(--border);border-radius:var(--radius);padding:12px}
 .journal-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.journal-history{border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .journal-when{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right;color:var(--muted);font-size:.85rem;white-space:nowrap}
 .journal-latest{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:start;color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
 .journal-latest p{margin:0}
@@ -1008,3 +1014,91 @@ button:disabled{opacity:.45;cursor:not-allowed}
 }
 @media print{.game-head,.game-left{display:none !important}
   .game-layout{grid-template-columns:1fr}}
+
+/* v3.23: default/example/empty fields — amber tint + dotted underline,
+   so fields that are not the user's real values yet are visible at a
+   glance. Editing a field to a real value removes the marking. */
+.is-default-value{
+  color:var(--default-text) !important;
+  background:var(--default-bg);
+  text-decoration:underline dotted var(--default-border) 2px;
+  text-underline-offset:4px;
+  border-radius:6px;
+}
+input.is-default-value,textarea.is-default-value{
+  border-color:var(--default-border);
+  text-decoration:none;
+  box-shadow:inset 0 0 0 1px var(--default-border);
+}
+input.is-default-value::placeholder,textarea.is-default-value::placeholder{
+  color:var(--default-text); opacity:.85; font-style:italic;
+}
+.editable-field.is-default-value:empty::after{color:var(--default-text)}
+.default-badge{
+  display:inline-block; vertical-align:middle; margin-left:6px;
+  padding:1px 8px; border-radius:999px; font-size:.72rem; font-weight:700;
+  color:var(--default-text); background:var(--default-bg);
+  border:1px dotted var(--default-border);
+}
+.default-badge[hidden]{display:none}
+.default-legend{
+  display:flex; align-items:center; gap:8px; margin:8px auto;
+  max-width:640px; font-size:.85rem; color:var(--default-text);
+  background:var(--default-bg); border:1px dotted var(--default-border);
+  border-radius:10px; padding:7px 10px;
+}
+.default-legend[hidden]{display:none}
+.card-detail-fields .default-legend,.hierarchy-detail .default-legend{max-width:none}
+.default-legend-swatch{
+  flex:0 0 auto; width:22px; height:14px; border-radius:4px;
+  background:var(--default-bg); border:1px dotted var(--default-border);
+  box-shadow:inset 0 -3px 0 var(--default-border);
+}
+@media (forced-colors:active){
+  .is-default-value{outline:2px dotted CanvasText; outline-offset:1px}
+  .default-badge,.default-legend{border:1px dotted CanvasText}
+}
+@media print{
+  .is-default-value{background:#fff0c2 !important; color:#6b4a00 !important;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact}
+  .default-legend{display:none !important}
+}
+
+/* Nautilus Today */
+#nautilus-today{margin:8px 0 20px}
+.nau-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.nau-head .row{gap:6px}
+.nau-head button{min-height:44px;padding:8px 12px}
+.nau-date-wrap input{width:auto;min-height:44px}
+.nau-summary{margin:0}
+.nau-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,.85fr);gap:20px;align-items:start}
+@media(max-width:760px){.nau-layout{grid-template-columns:1fr}}
+.nau-add{display:flex;gap:8px;margin-top:10px}
+.nau-add label{flex:1}
+.nau-filters{margin:10px 0}
+.nau-filter{min-height:40px;padding:6px 12px;border-radius:999px}
+.nau-filter.selected{background:var(--accent-bg);border-color:var(--accent);font-weight:700}
+.nau-blocks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.nau-block{display:flex;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:6px 8px}
+.nau-block.mapped{border-left:4px solid var(--accent)}
+.nau-block.urgent{border-color:var(--danger)}
+.nau-block.done{opacity:.6}
+.nau-block.done .nau-block-text{text-decoration:line-through}
+.nau-block input[type=checkbox]{width:22px;height:22px;flex:none}
+.nau-block-text{flex:1;min-width:0;min-height:40px;border:0;background:transparent;padding:6px 4px}
+.nau-meta{white-space:nowrap}
+.nau-chip{min-height:36px;padding:4px 10px;border-radius:999px;font-size:.85rem;white-space:nowrap}
+.nau-chip.mapped{background:var(--accent-bg);border-color:var(--accent)}
+.nau-chip-wrap{display:inline-flex;align-items:center;gap:2px}
+.nau-chip-x,.nau-del{min-height:36px;min-width:32px;padding:2px 6px;border:0;background:transparent;color:var(--muted)}
+.nau-spiral{width:100%;max-width:340px;height:auto;display:block;margin:0 auto}
+.nau-tick{fill:var(--muted);font-size:10px}
+.nau-legend{list-style:none;display:flex;flex-wrap:wrap;gap:8px 14px;padding:0;margin:8px 0;font-size:.85rem}
+.nau-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid var(--border)}
+.nau-tools{margin-top:10px}
+.nau-evening-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--border)}
+.nau-rate-row{display:inline-flex;gap:3px;flex-wrap:wrap}
+.nau-rate{min-height:38px;min-width:34px;padding:4px 6px;border-radius:9px}
+.nau-rate.selected{background:var(--accent-bg);border-color:var(--accent);font-weight:800}
+#today-card-session{padding:10px 18px}
+#today-card-session>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}

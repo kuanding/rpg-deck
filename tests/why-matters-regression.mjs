@@ -65,7 +65,7 @@ const driver = `
       texts:{en:{title:'Game',category:'Game',front:'',back:'',obstacle:'',ifThen:''}},
       links:{roleIds:[],purposeIds:['p']}, journal:[] },
   ], checkins:{}, settings:{gamesDefaultV34:true} });
-  if (state.schemaVersion !== 13) throw new Error('schema');
+  if (state.schemaVersion !== 16) throw new Error('schema');
   if (cardById('p').whyMatters !== '') throw new Error('old migration');
   // Dedicated field commits, syncs legacy mirror, survives export-shaped JSON.
   commitCardText(cardById('p'), { ...displayText(cardById('p')).fields,

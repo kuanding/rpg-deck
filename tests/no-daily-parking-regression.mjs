@@ -43,7 +43,7 @@ const driver=`
   const legacy=normalizeState({cards, onboarded:true,
     settings:{sessionScope:'daily',gamesDefaultV34:true},
     session:{order:'attention',scope:'daily',queueIds:['g-off','g-on'],index:0}});
-  if (legacy.schemaVersion!==13) throw new Error('schema '+legacy.schemaVersion);
+  if (legacy.schemaVersion!==16) throw new Error('schema '+legacy.schemaVersion);
   if (legacy.settings.sessionScope!=='game') throw new Error('settings scope '+legacy.settings.sessionScope);
   if (legacy.session?.scope!=='game') throw new Error('session scope '+legacy.session?.scope);
   if (SESSION_SCOPES.includes('daily')) throw new Error('daily scope still offered');
@@ -91,4 +91,4 @@ for (const code of ['en','zh-TW','ja','ko','th']) {
     console.error(code + ' template still carries active'); process.exit(1);
   }
 }
-if (!source.includes('schemaVersion: 13')) { console.error('export schema not 13'); process.exit(1); }
+if (!source.includes('schemaVersion: 16')) { console.error('export schema not 16'); process.exit(1); }

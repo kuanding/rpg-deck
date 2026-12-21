@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.21.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.24.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.21.0';
+const APP_VERSION = '3.24.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -222,6 +222,67 @@ function cleanFields(raw) {
   for (const f of TEXT_FIELDS) out[f] = String(raw?.[f] ?? '').slice(0, FIELD_LIMITS[f]);
   return out;
 }
+const DEFAULT_VALUE_FIELDS = TEXT_FIELDS.filter((f) => f !== 'category');
+function cleanDefaultFields(raw) {
+  return [...new Set((Array.isArray(raw) ? raw : [])
+    .filter((f) => DEFAULT_VALUE_FIELDS.includes(f)))];
+}
+function isUntitledValue(value) {
+  const text = String(value || '').trim();
+  return !text || SUPPORTED.some((code) =>
+    text === String(allLocales[code]?.['card.untitled'] || '').trim());
+}
+function templateMatchesFor(fields, templateId = null) {
+  const wantedIndex = templateIndexOf(templateId);
+  let best = [];
+  for (const code of SUPPORTED) {
+    const templates = allLocales[code]?.template || [];
+    templates.forEach((tpl, i) => {
+      if (wantedIndex >= 0 && i !== wantedIndex) return;
+      const clean = cleanFields(tpl);
+      const matches = DEFAULT_VALUE_FIELDS.filter((f) =>
+        String(fields?.[f] || '').trim() && fields[f] === clean[f]);
+      if (matches.length > best.length) best = matches;
+    });
+  }
+  return best;
+}
+function inferDefaultFields(raw, card) {
+  if (Array.isArray(raw?.defaultFields)) return cleanDefaultFields(raw.defaultFields);
+  const fields = card.texts[card.sourceLocale] || cleanFields(card);
+  const defaults = new Set(DEFAULT_VALUE_FIELDS.filter((f) =>
+    f === 'title' ? isUntitledValue(fields[f]) : !String(fields[f] || '').trim()));
+  const fromTemplate = !!card.templateId ||
+    Object.values(card.texts || {}).some((entry) => entry.origin === 'template');
+  const matches = templateMatchesFor(fields, card.templateId);
+  // A known/edited example card: every field still matching bundled text
+  // is default, field by field. An unknown card needs at least two exact
+  // matches to the same example before we call its text an example.
+  if (fromTemplate || matches.length >= 2) matches.forEach((f) => defaults.add(f));
+  return [...defaults];
+}
+function relevantDefaultFields(card) {
+  return DEFAULT_VALUE_FIELDS.filter((f) =>
+    f !== 'whyMatters' || categoryKind(card) === 'purpose');
+}
+function isDefaultField(card, field, value) {
+  if (!card || !DEFAULT_VALUE_FIELDS.includes(field)) return false;
+  const current = value === undefined ? displayText(card).fields[field] : value;
+  if (field === 'title' ? isUntitledValue(current) : !String(current || '').trim()) return true;
+  return cleanDefaultFields(card.defaultFields).includes(field);
+}
+function defaultFieldsFor(card, values) {
+  return relevantDefaultFields(card).filter((f) =>
+    isDefaultField(card, f, values ? values[f] : undefined));
+}
+function defaultValueClass(card, field, value) {
+  return isDefaultField(card, field, value) ? ' is-default-value' : '';
+}
+function defaultLegendHtml(card, values) {
+  const fields = defaultFieldsFor(card, values);
+  return `<p class="default-legend" data-default-legend="${esc(card.id)}" data-tip="tip.defaultValue"${fields.length ? '' : ' hidden'}>` +
+    `<span class="default-legend-swatch" aria-hidden="true"></span>${esc(t('card.defaultLegend'))}</p>`;
+}
 function cleanEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   return {
@@ -269,9 +330,35 @@ function cleanLinks(raw) {
   return { roleIds: ids(raw?.roleIds), purposeIds: ids(raw?.purposeIds) };
 }
 const JOURNAL_MOODS = ['', 'great', 'okay', 'tough'];
+const HISTORY_FIELDS = [...TEXT_FIELDS, 'archived', 'selfRating', 'links', 'created'];
+function cleanHistoryValue(value) {
+  if (value == null || typeof value === 'boolean') return value ?? null;
+  if (Number.isFinite(value)) return value;
+  return String(value).slice(0, 1000);
+}
+function cleanHistoryChanges(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((c) => c && typeof c === 'object' && HISTORY_FIELDS.includes(c.field))
+    .slice(0, 50).map((c) => {
+      const change = { field: c.field,
+        from: cleanHistoryValue(c.from), to: cleanHistoryValue(c.to) };
+      if (c.field === 'links') {
+        change.action = c.action === 'removed' ? 'removed' : 'added';
+        change.targetKind = ['role', 'purpose', 'game', 'other'].includes(c.targetKind)
+          ? c.targetKind : 'other';
+        change.targetId = String(c.targetId || '').slice(0, 120);
+        change.targetTitle = String(c.targetTitle || '').slice(0, 200);
+      }
+      if (c.field === 'created') {
+        change.category = String(c.category || '').slice(0, 40);
+      }
+      return change;
+    }).filter((c) => c.field === 'created' || c.field === 'links' ||
+      JSON.stringify(c.from) !== JSON.stringify(c.to));
+}
 function cleanJournal(raw) {
   if (!Array.isArray(raw)) return [];
-  return raw.filter((e) => e && typeof e === 'object').slice(0, 500).map((e) => {
+  return raw.filter((e) => e && typeof e === 'object').slice(0, 2000).map((e) => {
     const texts = {};
     if (e.texts && typeof e.texts === 'object') {
       for (const code of SUPPORTED) {
@@ -290,8 +377,9 @@ function cleanJournal(raw) {
       texts[sourceLocale] = { text: e.text.slice(0, 2000), origin: 'original',
         stale: false, updatedAt: new Date().toISOString() };
     }
+    const changes = cleanHistoryChanges(e.changes);
     sourceLocale = sourceLocale || Object.keys(texts)[0] || localeCode;
-    if (!texts[sourceLocale]) return null;
+    if (!texts[sourceLocale] && !changes.length) return null;
     return {
       id: typeof e.id === 'string' && e.id ? e.id : uid(),
       createdAt: String(e.createdAt || '').slice(0, 40) || new Date().toISOString(),
@@ -301,10 +389,13 @@ function cleanJournal(raw) {
       ...(JOURNAL_MOODS.includes(e.mood) && e.mood ? { mood: e.mood } : {}),
       ...(Number.isFinite(e.progress)
         ? { progress: Math.min(100, Math.max(0, Math.round(e.progress))) } : {}),
-      kind: ['daily-self-rating', 'reflection'].includes(e.kind) ? e.kind : '',
+      kind: ['daily-self-rating', 'reflection', 'card-update', 'card-created', 'todo'].includes(e.kind)
+        ? e.kind : (changes.length ? 'card-update' : ''),
       dateKey: /^\d{4}-\d{2}-\d{2}$/.test(e.dateKey || '') ? e.dateKey : '',
       selfRating: Number.isFinite(e.selfRating)
         ? Math.min(9, Math.max(0, e.selfRating)) : null,
+      ...(changes.length ? { changes } : {}),
+      ...(e.kind === 'todo' && e.todoLineage ? { todoLineage: String(e.todoLineage).slice(0, 120), todoEvent: ['added','started','completed'].includes(e.todoEvent) ? e.todoEvent : 'added' } : {}),
     };
   }).filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -350,11 +441,13 @@ function normalizeCard(raw, i) {
   };
   seedTemplateTexts(card);
   if (!card.texts[card.sourceLocale].title) card.texts[card.sourceLocale].title = t('card.untitled');
+  card.defaultFields = inferDefaultFields(raw, card);
   syncLegacy(card);
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 13, cards: [], checkins: {}, onboarded: false, session: null,
+  return { schemaVersion: 16, cards: [], checkins: {}, onboarded: false, session: null,
+    nautilus: normalizeNautilus(null),
     settings: { autoAdvance: true, roleSort: 'attention',
       attentionFilter: 'game', rpgMode: 'role', sessionOrder: 'attention', sessionScope: 'game',
       gamesDefaultV34: true } };
@@ -428,6 +521,7 @@ function normalizeState(raw) {
   const gamesDefaultMigrated = raw.settings?.gamesDefaultV34 !== true;
   if (gamesDefaultMigrated) s.settings.sessionScope = 'game';
   s.settings.gamesDefaultV34 = true;
+  s.nautilus = normalizeNautilus(raw.nautilus);
   s.session = normalizeSession(raw.session, s.cards);
   if (gamesDefaultMigrated && s.session) {
     const gameIds = new Set(s.cards.filter((c) => !c.archived && isGameCard(c))
@@ -754,12 +848,132 @@ function displayText(card, code = localeCode) {
   return { fields: src, exact: code === card.sourceLocale, origin: 'original' };
 }
 function journalText(entry) {
-  const src = entry.texts[entry.sourceLocale];
-  return { text: src?.text || '', exact: true };
+  return { text: journalEntryText(entry), exact: true };
 }
 const journalEntries = (card) => [...(card?.journal || [])]
   .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 function latestJournal(card) { return journalEntries(card)[0] || null; }
+/* Card update history lives in the same append-only journal stream.
+   Changes are stored structured (field + old/new user values) so UI
+   labels can localize while the user's own text is never translated. */
+function historyKindLabel(kind) {
+  return t({ role: 'attention.kindRole', purpose: 'attention.kindPurpose',
+    game: 'attention.kindGame', other: 'attention.kindOther' }[kind] || 'attention.kindOther');
+}
+function historyFieldLabel(field) {
+  const label = t({ title: 'card.title', category: 'card.category', whyMatters: 'card.whyMatters',
+    front: 'card.front', back: 'card.back', obstacle: 'card.obstacle',
+    ifThen: 'card.ifThen', archived: 'card.archived',
+    selfRating: 'journal.historySelfRating' }[field] || 'journal.historyEntry');
+  return label.split(' — ')[0]; // short field name, not the editor descriptor
+}
+function historyValueText(value, field) {
+  if (value == null || value === '') return t('journal.historyEmpty');
+  if (field === 'selfRating' && Number.isFinite(value)) return `${value}/9`;
+  if (typeof value === 'boolean') return value ? t('journal.historyYes') : t('journal.historyNo');
+  return String(value);
+}
+function historyChangeText(change) {
+  if (change.field === 'created') {
+    return t('journal.historyCreated', {
+      title: historyValueText(change.to, 'title'),
+      category: change.category || t('journal.historyEmpty') });
+  }
+  if (change.field === 'links') {
+    return t(change.action === 'removed' ? 'journal.historyLinkRemoved' : 'journal.historyLinkAdded', {
+      kind: historyKindLabel(change.targetKind),
+      title: change.targetTitle || t('card.untitled') });
+  }
+  if (change.field === 'archived') {
+    return t(change.to ? 'journal.historyArchived' : 'journal.historyRestored');
+  }
+  return `${historyFieldLabel(change.field)}: ` +
+    `${historyValueText(change.from, change.field)} → ${historyValueText(change.to, change.field)}`;
+}
+function journalEntryText(entry) {
+  if (entry?.changes?.length) return entry.changes.map(historyChangeText).join('\n');
+  return entry?.texts?.[entry.sourceLocale]?.text || '';
+}
+function appendCardHistory(card, changes, at = new Date().toISOString(), kind = 'card-update') {
+  if (!card) return null;
+  const clean = cleanHistoryChanges(changes);
+  if (!clean.length) return null;
+  const when = validIso(at) || new Date().toISOString();
+  const entry = { id: uid(), createdAt: when, updatedAt: when,
+    sourceLocale: localeCode, texts: {}, kind, dateKey: '', selfRating: null,
+    changes: clean };
+  card.journal = card.journal || [];
+  card.journal.unshift(entry);
+  touchCard(card, when);
+  return entry;
+}
+function fieldHistoryChanges(before, after) {
+  const a = cleanFields(before || {}), b = cleanFields(after || {});
+  return TEXT_FIELDS.filter((field) => a[field] !== b[field])
+    .map((field) => ({ field, from: a[field], to: b[field] }));
+}
+function linkSnapshotById(cards = state?.cards || []) {
+  return Object.fromEntries(cards.map((c) => [c.id, clone(c.links || { roleIds: [], purposeIds: [] })]));
+}
+function titleSnapshotById(cards = state?.cards || []) {
+  return Object.fromEntries(cards.map((c) => [c.id, displayText(c).fields.title]));
+}
+function collectLinkHistory(beforeLinks, beforeTitles = {}) {
+  const grouped = new Map();
+  const add = (cardId, change) => {
+    if (!cardId) return;
+    if (!grouped.has(cardId)) grouped.set(cardId, []);
+    grouped.get(cardId).push(change);
+  };
+  for (const child of state?.cards || []) {
+    for (const field of ['roleIds', 'purposeIds']) {
+      const before = new Set(beforeLinks?.[child.id]?.[field] || []);
+      const after = new Set(child.links?.[field] || []);
+      for (const parentId of [...after].filter((id) => !before.has(id))) {
+        const parent = cardById(parentId);
+        add(child.id, { field: 'links', action: 'added',
+          targetKind: parent ? categoryKind(parent) : 'other', targetId: parentId,
+          targetTitle: parent ? displayText(parent).fields.title : beforeTitles[parentId] || '' });
+        if (parent) add(parent.id, { field: 'links', action: 'added',
+          targetKind: categoryKind(child), targetId: child.id,
+          targetTitle: displayText(child).fields.title });
+      }
+      for (const parentId of [...before].filter((id) => !after.has(id))) {
+        const parent = cardById(parentId);
+        add(child.id, { field: 'links', action: 'removed',
+          targetKind: parent ? categoryKind(parent) : 'other', targetId: parentId,
+          targetTitle: parent ? displayText(parent).fields.title : beforeTitles[parentId] || '' });
+        if (parent) add(parent.id, { field: 'links', action: 'removed',
+          targetKind: categoryKind(child), targetId: child.id,
+          targetTitle: beforeTitles[child.id] || displayText(child).fields.title });
+      }
+    }
+  }
+  return grouped;
+}
+function recordGroupedHistory(grouped, at = new Date().toISOString()) {
+  const entries = [];
+  for (const [cardId, changes] of grouped || []) {
+    const entry = appendCardHistory(cardById(cardId), changes, at);
+    if (entry) entries.push(entry);
+  }
+  return entries;
+}
+function recordLinkHistory(beforeLinks, beforeTitles, at, extraByCard = new Map()) {
+  const grouped = collectLinkHistory(beforeLinks, beforeTitles);
+  for (const [cardId, changes] of extraByCard) {
+    grouped.set(cardId, [...changes, ...(grouped.get(cardId) || [])]);
+  }
+  return recordGroupedHistory(grouped, at);
+}
+function recordSelfRatingHistory(card, from, to, at = new Date().toISOString()) {
+  if (!card || from === to) return null;
+  return appendCardHistory(card, [{ field: 'selfRating', from: from ?? null, to: to ?? null }], at);
+}
+function recordArchiveHistory(card, from, to, at = new Date().toISOString()) {
+  if (!card || from === to) return null;
+  return appendCardHistory(card, [{ field: 'archived', from, to }], at);
+}
 function copyCardButtonHtml(card) {
   return `<button type="button" class="copy-card-btn" data-copy-card="${esc(card.id)}"
     data-tip="tip.fieldCopyCard" aria-label="${esc(t('card.copyMarkdown'))}"
@@ -817,7 +1031,7 @@ function cardMarkdown(card, exportedAt = new Date()) {
   } else lines.push('- None recorded');
   const entries = [...(card.journal || [])]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  lines.push('', '## Journal', '');
+  lines.push('', '## Journal and card history', '');
   if (!entries.length) lines.push('- None recorded');
   for (const entry of entries) {
     const meta = [entry.kind,
@@ -856,6 +1070,16 @@ function commitCardText(card, fields) {
   const code = card.sourceLocale;
   const prev = card.texts[code];
   const changed = !prev || TEXT_FIELDS.some((f) => prev[f] !== clean[f]);
+  // Default/example tracking is per field: editing one field makes only
+  // that field real; untouched default fields stay marked.
+  const defaults = new Set(cleanDefaultFields(card.defaultFields));
+  for (const f of DEFAULT_VALUE_FIELDS) {
+    if (!prev || prev[f] !== clean[f]) defaults.delete(f);
+    if (f === 'title' ? isUntitledValue(clean[f]) : !String(clean[f] || '').trim()) {
+      defaults.add(f);
+    }
+  }
+  card.defaultFields = [...defaults];
   card.texts[code] = { ...clean, origin: 'original',
     stale: prev?.stale === true, updatedAt: new Date().toISOString() };
   if (changed) { card.templateId = null; touchCard(card); }
@@ -978,14 +1202,30 @@ function renderCardFace(card) {
   $('card-ifthen').textContent = fields.ifThen;
   $('card-obstacle-wrap').hidden = !fields.obstacle;
   $('card-ifthen-wrap').hidden = !fields.ifThen;
+  const faceFields = { title: 'card-title', whyMatters: 'card-why-text',
+    front: 'card-front-text', back: 'card-back-text',
+    obstacle: 'card-obstacle', ifThen: 'card-ifthen' };
+  for (const [field, id] of Object.entries(faceFields)) {
+    $(id).classList.toggle('is-default-value',
+      isDefaultField(card, field, fields[field]));
+  }
+  const legend = $('card-default-legend');
+  if (legend) {
+    const hasDefault = defaultFieldsFor(card, fields).length > 0;
+    legend.hidden = !hasDefault;
+    legend.innerHTML = hasDefault
+      ? `<span class="default-legend-swatch" aria-hidden="true"></span>${esc(t('card.defaultLegend'))}` : '';
+  }
   $('flip-card').setAttribute('aria-label', fields.title + ' — ' + t('today.flipHint'));
   $('card-front-text').dataset.placeholder = t('card.emptyFront');
   $('card-back-text').dataset.placeholder = t('card.emptyBack');
   const fieldLabels = { title: 'card.title', category: 'card.category',
-    whyMatters: 'card.whyMatters', front: 'card.front', back: 'card.backText',
+    whyMatters: 'card.whyMatters', front: 'card.front', back: 'card.back',
     obstacle: 'card.obstacle', ifThen: 'card.ifThen' };
   document.querySelectorAll('[data-edit-field]').forEach((el) => {
-    el.setAttribute('aria-label', t('card.editFieldLabel', { field: t(fieldLabels[el.dataset.editField]) }));
+    const field = el.dataset.editField;
+    el.setAttribute('aria-label', t('card.editFieldLabel', { field: t(fieldLabels[field]) }) +
+      (isDefaultField(card, field, fields[field]) ? ' — ' + t('card.defaultValue') : ''));
   });
 }
 function ratedTodayCards(cards = sessionCards()) {
@@ -1174,6 +1414,7 @@ function sessionProgressText(stats) {
     (reviewCooling ? ' · ' + t('session.reviewCoolingMode') : '');
 }
 function renderToday() {
+  renderNautilus();
   $('today-date').textContent = new Intl.DateTimeFormat(localeCode,
     { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   const session = ensureSession();
@@ -1348,8 +1589,10 @@ async function undoSelfRating(snapshot) {
   const card = cardById(snapshot.cardId);
   if (!card) return;
   const day = checkin();
+  const ratingBeforeUndo = latestSelfRating(card.id)?.rating ?? null;
   if (snapshot.record) day.selfRatings[card.id] = clone(snapshot.record);
   else delete day.selfRatings[card.id];
+  recordSelfRatingHistory(card, ratingBeforeUndo, snapshot.record?.rating ?? null);
   day.skipped = day.skipped.filter((id) => id !== card.id);
   if (snapshot.skipped) day.skipped.push(card.id);
   // Journal is append-only: undo restores the rating record only and
@@ -1393,10 +1636,12 @@ async function persistDraftRating(card, rating) {
   draft.rating = rating;
   const day = checkin();
   const existing = day.selfRatings[card.id];
+  const ratingBefore = latestSelfRating(card.id)?.rating ?? null;
   const ratedAt = new Date().toISOString();
   day.selfRatings[card.id] = { rating,
     journalEntryId: existing?.journalEntryId || todayJournalEntry(card)?.id || '',
     updatedAt: ratedAt };
+  recordSelfRatingHistory(card, ratingBefore, rating, ratedAt);
   touchCard(card, ratedAt);
   day.skipped = day.skipped.filter((id) => id !== card.id);
   const session = ensureSession();
@@ -1434,6 +1679,7 @@ async function saveSelfRating() {
   if (isDerivedCard) draft.rating = null; // reflection only, never direct rating
   const day = checkin();
   const now = new Date().toISOString();
+  const ratingBeforeSave = latestSelfRating(card.id)?.rating ?? null;
   let entry = null;
   const text = String(draft.text || '').trim().slice(0, 2000);
   const appendKey = text ? [todayKey(), isDerivedCard ? 'reflection' : 'daily-self-rating',
@@ -1452,6 +1698,7 @@ async function saveSelfRating() {
     draft.appendedKey = appendKey; draft.appendedEntryId = entry.id;
   }
   if (draft.rating != null) {
+    recordSelfRatingHistory(card, ratingBeforeSave, draft.rating, now);
     day.selfRatings[card.id] = { rating: draft.rating,
       journalEntryId: entry?.id || '', updatedAt: now };
   }
@@ -1496,9 +1743,11 @@ async function clearSelfRating() {
   const card = currentSessionCard();
   if (!card || ['role', 'purpose'].includes(categoryKind(card)) || !selfRatingRecord(card.id)) return;
   const snapshot = selfSnapshot(card);
+  const ratingBeforeClear = selfRatingRecord(card.id)?.rating ?? null;
   checkin().selfRatings[card.id] = { rating: null,
     journalEntryId: selfRatingRecord(card.id)?.journalEntryId || '',
     updatedAt: new Date().toISOString() };
+  recordSelfRatingHistory(card, ratingBeforeClear, null);
   const session = ensureSession();
   if (session) {
     session.ratedIds = session.ratedIds.filter((id) => id !== card.id);
@@ -1551,6 +1800,7 @@ async function restartToday() {
   // flow resets. Journal entries stay and are reused on re-rating.
   for (const [cardId, record] of Object.entries(day.selfRatings)) {
     if (record && Number.isFinite(record.rating)) {
+      recordSelfRatingHistory(cardById(cardId), record.rating, null);
       day.selfRatings[cardId] = { rating: null,
         journalEntryId: record.journalEntryId || '',
         updatedAt: new Date().toISOString() };
@@ -1639,6 +1889,37 @@ function updateInlineNote() {
 }
 const EDIT_INPUTS = { title: 'ie-title', category: 'ie-category', whyMatters: 'ie-why',
   front: 'ie-front', back: 'ie-back', obstacle: 'ie-obstacle', ifThen: 'ie-ifthen' };
+const EDITOR_INPUTS = {
+  ie: EDIT_INPUTS,
+  f: { title: 'f-title', category: 'f-category', whyMatters: 'f-why',
+    front: 'f-front', back: 'f-back', obstacle: 'f-obstacle', ifThen: 'f-ifthen' },
+};
+let dialogDefaultBaseline = {};
+let dialogDefaultFields = [];
+function refreshEditorDefaultUi(prefix, baseline, defaults) {
+  let hasDefault = false;
+  for (const field of DEFAULT_VALUE_FIELDS) {
+    const input = $(EDITOR_INPUTS[prefix][field]);
+    if (!input) continue;
+    const value = input.value;
+    const isDefault = (field === 'title' ? isUntitledValue(value)
+      : !String(value || '').trim()) ||
+      (cleanDefaultFields(defaults).includes(field) && value === baseline?.[field]);
+    const relevant = field !== 'whyMatters' ||
+      categoryKind({ category: $(EDITOR_INPUTS[prefix].category)?.value, texts: {} }) === 'purpose';
+    input.classList.toggle('is-default-value', isDefault);
+    const badge = document.querySelector(
+      `[data-default-badge-editor="${prefix}:${field}"]`);
+    if (badge) badge.hidden = !isDefault;
+    if (isDefault && relevant) hasDefault = true;
+  }
+  const legend = $(prefix + '-default-legend');
+  if (legend) {
+    legend.hidden = !hasDefault;
+    legend.innerHTML = hasDefault
+      ? `<span class="default-legend-swatch" aria-hidden="true"></span>${esc(t('card.defaultLegend'))}` : '';
+  }
+}
 function focusEditField(field) {
   const input = $(EDIT_INPUTS[field] || 'ie-title');
   if (!input) return;
@@ -1660,6 +1941,10 @@ function openInlineEditor(focusField = 'title') {
       sourceLocale: card.sourceLocale, templateId: card.templateId,
       linksById: Object.fromEntries(state.cards.map((c) => [c.id, c.links])) }),
     draft: { ...cleanFields(disp.fields) },
+    defaultBaseline: { ...cleanFields(disp.fields) },
+    defaultFields: cleanDefaultFields(card.defaultFields),
+    historyBaseline: { fields: { ...cleanFields(disp.fields) }, archived: card.archived,
+      linksById: linkSnapshotById(), titlesById: titleSnapshotById(), recorded: false },
     draftArchived: card.archived,
     timer: null, dirty: false, saving: false, savedAt: '', savedSignature: '',
   };
@@ -1674,6 +1959,7 @@ function openInlineEditor(focusField = 'title') {
   $('ie-archived').checked = card.archived;
   renderLinkEditor('ie', card, editing.draft.category);
   editing.savedSignature = inlineSignature();
+  refreshEditorDefaultUi('ie', editing.defaultBaseline, editing.defaultFields);
   updateInlineSaveUi();
   renderToday();
   focusEditField(focusField);
@@ -1738,12 +2024,30 @@ async function autosaveInline(final = false) {
   }
   if (final) { card.archived = editing.draftArchived; }
   if (beforeMeta !== JSON.stringify([card.archived, card.links])) touchCard(card);
+  if (final && editing.historyBaseline) {
+    const baseline = editing.historyBaseline;
+    const extra = new Map([[card.id, [
+      ...fieldHistoryChanges(baseline.fields, cleanFields(displayText(card).fields)),
+      ...(baseline.archived !== card.archived
+        ? [{ field: 'archived', from: baseline.archived, to: card.archived }] : []),
+    ]]]);
+    const entries = recordLinkHistory(baseline.linksById, baseline.titlesById,
+      new Date().toISOString(), extra);
+    if (entries.length) baseline.recorded = true;
+    // Checkpoint: later edits in this editor form the next entry.
+    editing.historyBaseline = { fields: { ...cleanFields(displayText(card).fields) },
+      archived: card.archived, linksById: linkSnapshotById(),
+      titlesById: titleSnapshotById(), recorded: baseline.recorded };
+  }
   const ok = await save();
   if (editing) {
     editing.saving = false;
     if (ok && !linkError) {
       editing.savedAt = new Date().toISOString();
       editing.savedSignature = signatureAtStart;
+      editing.defaultBaseline = { ...cleanFields(displayText(card).fields) };
+      editing.defaultFields = cleanDefaultFields(card.defaultFields);
+      refreshEditorDefaultUi('ie', editing.defaultBaseline, editing.defaultFields);
     }
     editing.dirty = inlineSignature() !== editing.savedSignature;
     updateInlineSaveUi();
@@ -1762,6 +2066,7 @@ function onInlineInput() {
     // keep checkbox state as-is; autosave applies it below
   }
   editing.dirty = inlineSignature() !== editing.savedSignature;
+  refreshEditorDefaultUi('ie', editing.defaultBaseline, editing.defaultFields);
   updateInlineSaveUi();
   const card = currentSessionCard();
   if (card && card.id === editing.cardId) renderCardFace(card); // live preview
@@ -1775,6 +2080,27 @@ function closeInlineEditor(keep) {
   const wasEditing = editing;
   editing = null;
   if (card && !keep) {
+    if (wasEditing.historyBaseline?.recorded) {
+      const beforeLinks = linkSnapshotById();
+      const beforeTitles = titleSnapshotById();
+      const beforeFields = { ...cleanFields(displayText(card).fields) };
+      const beforeArchived = card.archived;
+      card.texts = wasEditing.snapshot.texts;
+      card.archived = wasEditing.snapshot.archived;
+      card.sourceLocale = wasEditing.snapshot.sourceLocale;
+      card.templateId = wasEditing.snapshot.templateId;
+      for (const c of state.cards) {
+        if (wasEditing.snapshot.linksById?.[c.id]) c.links = wasEditing.snapshot.linksById[c.id];
+      }
+      syncLegacy(card);
+      recordLinkHistory(beforeLinks, beforeTitles, new Date().toISOString(),
+        new Map([[card.id, [
+          ...fieldHistoryChanges(beforeFields, cleanFields(displayText(card).fields)),
+          ...(beforeArchived !== card.archived
+            ? [{ field: 'archived', from: beforeArchived, to: card.archived }] : []),
+        ]]]));
+      save(); renderToday(); renderDeck(); return;
+    }
     card.texts = wasEditing.snapshot.texts;
     card.archived = wasEditing.snapshot.archived;
     card.sourceLocale = wasEditing.snapshot.sourceLocale;
@@ -1854,7 +2180,7 @@ function isUnattached(card) {
 function linkedChips(cards, kind) {
   if (!cards.length) return `<span class="muted">${esc(t('hierarchy.none'))}</span>`;
   return cards.filter((c) => !c.archived).map((c) => `<button class="role-chip small" data-type-act="goto"
-    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks">${esc(displayText(c).fields.title)}</button>`).join(' ');
+    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks"><span class="${isDefaultField(c, 'title') ? 'is-default-value' : ''}">${esc(displayText(c).fields.title)}</span></button>`).join(' ');
 }
 function typeCardLinks(card) {
   const kind = categoryKind(card);
@@ -1881,7 +2207,7 @@ function detailLinkOptions(card) {
         <input type="checkbox" data-detail-link="${linkKind}" data-card-id="${esc(card.id)}"
           value="${esc(c.id)}" ${checkedIds.includes(c.id) ? 'checked' : ''}
           ${disabledIds.has(c.id) ? 'disabled' : ''}>
-        <span>${esc(displayText(c).fields.title)}</span>
+        <span class="${isDefaultField(c, 'title') ? 'is-default-value' : ''}">${esc(displayText(c).fields.title)}</span>
       </label>`).join('') || `<span class="muted">${esc(t('hierarchy.none'))}</span>`}</div>
       ${fullNote ? `<p class="muted small">${esc(fullNote)}</p>` : ''}
     </fieldset>`;
@@ -1919,21 +2245,50 @@ function detailDraft(card) {
   const current = cleanFields(displayText(card).fields);
   if (!draft) {
     draft = { snapshot: { ...current }, draft: { ...current },
+      defaultFields: cleanDefaultFields(card.defaultFields), historyBaseline: null,
       dirty: false, saving: false, savedAt: '', error: false, timer: null };
     detailDrafts.set(card.id, draft);
   } else if (!draft.dirty && !draft.saving) {
     draft.snapshot = { ...current }; draft.draft = { ...current };
+    draft.defaultFields = cleanDefaultFields(card.defaultFields);
   }
   return draft;
+}
+function isDraftDefaultField(card, draft, field, value) {
+  if (!DEFAULT_VALUE_FIELDS.includes(field)) return false;
+  if (field === 'title' ? isUntitledValue(value) : !String(value || '').trim()) return true;
+  return cleanDefaultFields(draft?.defaultFields).includes(field) &&
+    value === draft.snapshot[field];
+}
+function refreshDefaultFieldUi(cardId) {
+  const card = cardById(cardId); const draft = detailDrafts.get(cardId);
+  if (!card || !draft) return;
+  document.querySelectorAll(`[data-detail-field][data-detail-card="${CSS.escape(cardId)}"]`)
+    .forEach((el) => {
+      const field = el.dataset.detailField;
+      const isDefault = isDraftDefaultField(card, draft, field, el.value);
+      el.classList.toggle('is-default-value', isDefault);
+      const badge = el.closest('label')?.querySelector('[data-default-badge]');
+      if (badge) badge.hidden = !isDefault;
+    });
+  document.querySelectorAll(`[data-detail-title="${CSS.escape(cardId)}"]`)
+    .forEach((el) => el.classList.toggle('is-default-value',
+      isDraftDefaultField(card, draft, 'title', draft.draft.title)));
+  const hasDefault = relevantDefaultFields(card).some((f) =>
+    isDraftDefaultField(card, draft, f, draft.draft[f]));
+  document.querySelectorAll(`[data-default-legend="${CSS.escape(cardId)}"]`)
+    .forEach((el) => { el.hidden = !hasDefault; });
 }
 function updateDetailDraftField(cardId, field, value) {
   const card = cardById(cardId); if (!card) return null;
   const draft = detailDraft(card);
+  if (!draft.historyBaseline) draft.historyBaseline = { ...draft.snapshot };
   draft.draft = { ...draft.draft, [field]: String(value ?? '') };
   draft.dirty = JSON.stringify(cleanFields(draft.draft)) !==
     JSON.stringify(cleanFields(draft.snapshot));
   draft.error = false;
   updateDetailSaveBars(cardId);
+  refreshDefaultFieldUi(cardId);
   scheduleDetailAutosave(cardId);
   return draft;
 }
@@ -1957,12 +2312,27 @@ function scheduleDetailAutosave(cardId) {
   draft.timer = setTimeout(() => { saveDetailCard(cardId); }, 600);
 }
 async function flushDetailDraft(cardId) {
+  const card = cardById(cardId);
   const draft = detailDrafts.get(cardId);
-  if (!draft) return true;
+  if (!card || !draft) return true;
   clearTimeout(draft.timer);
-  if (draft.saving) return draft.pendingSave || true;
-  if (!draft.dirty) return !draft.error;
-  return saveDetailCard(cardId);
+  // Start the save first: commitCardText runs synchronously, so the
+  // coalesced history entry can be appended before navigation renders.
+  const pending = draft.saving ? (draft.pendingSave || Promise.resolve(true))
+    : draft.dirty ? saveDetailCard(cardId) : Promise.resolve(!draft.error);
+  let historyEntry = null;
+  if (draft.historyBaseline) {
+    const baseline = draft.historyBaseline;
+    const current = cleanFields(displayText(card).fields);
+    historyEntry = appendCardHistory(card, fieldHistoryChanges(baseline, current));
+    // Typed while saving starts a fresh baseline at the committed text.
+    draft.historyBaseline = JSON.stringify(cleanFields(draft.draft)) ===
+      JSON.stringify(current) ? null : { ...current };
+  }
+  const ok = await pending;
+  if (historyEntry) await save(); // persist the history entry itself
+  if (ok && draft.dirty && !draft.saving) scheduleDetailAutosave(cardId);
+  return ok;
 }
 function flushAllDetailDrafts() {
   for (const cardId of detailDrafts.keys()) flushDetailDraft(cardId);
@@ -1982,6 +2352,7 @@ async function saveDetailCard(cardId) {
   draft.saving = false;
   if (ok) {
     draft.snapshot = cleanFields(displayText(card).fields);
+    draft.defaultFields = cleanDefaultFields(card.defaultFields);
     draft.savedAt = new Date().toISOString();
     draft.dirty = JSON.stringify(cleanFields(draft.draft)) !==
       JSON.stringify(cleanFields(draft.snapshot));
@@ -1989,6 +2360,7 @@ async function saveDetailCard(cardId) {
     draft.error = true; // draft kept; Retry button appears in the status bar
   }
   updateDetailSaveBars(cardId);
+  refreshDefaultFieldUi(cardId);
   if (ok && draft.dirty) scheduleDetailAutosave(cardId); // typed while saving
   // No rerender here: blur/click-out flush must not replace the element
   // the user is clicking next. Lists refresh on navigation/close;
@@ -1998,7 +2370,13 @@ async function saveDetailCard(cardId) {
 function revertDetailCard(cardId) {
   const card = cardById(cardId); if (!card) return false;
   const draft = detailDraft(card);
-  clearTimeout(draft.timer); draft.draft = { ...draft.snapshot }; draft.dirty = false; draft.error = false;
+  clearTimeout(draft.timer);
+  if (draft.historyBaseline) {
+    appendCardHistory(card, fieldHistoryChanges(draft.historyBaseline,
+      cleanFields(displayText(card).fields)));
+    draft.historyBaseline = null; save();
+  }
+  draft.draft = { ...draft.snapshot }; draft.dirty = false; draft.error = false;
   const scrollState = captureScrollState();
   renderRpg(); renderToday(); restoreScrollState(scrollState);
   updateDetailSaveBars(cardId);
@@ -2012,15 +2390,18 @@ function detailSaveBarHtml(card) {
   </div>`;
 }
 function cardDetailFieldsHtml(card) {
-  const f = detailDraft(card).draft;
+  const draft = detailDraft(card);
+  const f = draft.draft;
   const kind = categoryKind(card);
   const fieldTips = { whyMatters: 'tip.fieldWhy', front: 'tip.fieldFront', back: 'tip.fieldBack',
     obstacle: 'tip.fieldObstacle', ifThen: 'tip.fieldIfThen' };
-  const field = (name, label, value, rows = 2) => `<label data-tip="${fieldTips[name] || 'tip.editField'}"><span>${esc(label)}</span>
-    <textarea rows="${rows}" data-detail-card="${esc(card.id)}" data-detail-field="${name}">${esc(value || '')}</textarea></label>`;
-  return `<div class="card-detail-fields">
-    <label data-tip="tip.fieldTitle"><span>${esc(t('card.title'))}</span>
-      <input data-detail-card="${esc(card.id)}" data-detail-field="title" value="${esc(f.title)}"></label>
+  const badge = (name, value) => `<span class="default-badge" data-default-badge="${esc(card.id)}:${name}"` +
+    `${isDraftDefaultField(card, draft, name, value) ? '' : ' hidden'}>${esc(t('card.defaultValue'))}</span>`;
+  const field = (name, label, value, rows = 2) => `<label data-tip="${fieldTips[name] || 'tip.editField'}"><span>${esc(label)} ${badge(name, value)}</span>
+    <textarea class="${isDraftDefaultField(card, draft, name, value) ? 'is-default-value' : ''}" rows="${rows}" data-detail-card="${esc(card.id)}" data-detail-field="${name}">${esc(value || '')}</textarea></label>`;
+  return `${defaultLegendHtml(card, f)}<div class="card-detail-fields">
+    <label data-tip="tip.fieldTitle"><span>${esc(t('card.title'))} ${badge('title', f.title)}</span>
+      <input class="${isDraftDefaultField(card, draft, 'title', f.title) ? 'is-default-value' : ''}" data-detail-card="${esc(card.id)}" data-detail-field="title" value="${esc(f.title)}"></label>
     ${kind === 'purpose' ? field('whyMatters', t('card.whyMatters'), f.whyMatters) : ''}
     ${field('front', t('card.front'), f.front)}
     ${field('back', t('card.backText'), f.back)}
@@ -2048,7 +2429,7 @@ function cardDetailHtml(card, options = {}) {
   if (!card) return '';
   const f = displayText(card).fields;
   return `<section class="panel card-detail" data-card-detail="${esc(card.id)}">
-    <div class="row between wrap"><h3><span data-detail-title="${esc(card.id)}">${esc(f.title)}</span>${selfRatingBadge(card)}${journalBadge(card)}</h3>
+    <div class="row between wrap"><h3><span class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}" data-detail-title="${esc(card.id)}">${esc(f.title)}</span>${selfRatingBadge(card)}${journalBadge(card)}</h3>
       <span class="muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span></div>
     ${categoryKind(card) === 'purpose'
       ? `<p class="muted small">${esc(t('today.derivedHelp'))}</p>${typeCardLinks(card)}`
@@ -2096,7 +2477,7 @@ function renderPurposeCards() {
       relativeUpdateLabel(info)].filter(Boolean).join(' · ');
     return `<button class="role-chip purpose-chip${card.id === selectedPurposeId ? ' selected' : ''}"
       data-type-act="detail" data-id="${esc(card.id)}" aria-pressed="${card.id === selectedPurposeId}"
-      data-tip="tip.attentionOpen"><span class="role-chip-title">${esc(f.title)}${overLimitBadge(card)}</span>
+      data-tip="tip.attentionOpen"><span class="role-chip-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${overLimitBadge(card)}</span>
       <span class="role-chip-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(meta)}</span></button>`;
   }).join('');
 }
@@ -2139,7 +2520,7 @@ function renderGameCards() {
       relativeUpdateLabel(info)].filter(Boolean).join(' · ');
     return `<button class="role-chip game-chip${card.id === selectedGameId ? ' selected' : ''}"
       data-type-act="detail" data-id="${esc(card.id)}" aria-pressed="${card.id === selectedGameId}"
-      data-tip="tip.attentionOpen"><span class="role-chip-title">${esc(f.title)}${overLimitBadge(card)}</span>
+      data-tip="tip.attentionOpen"><span class="role-chip-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${overLimitBadge(card)}</span>
       <span class="role-chip-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(meta)}</span></button>`;
   }).join('');
 }
@@ -2165,7 +2546,7 @@ function renderArchivedSettings() {
   ];
   const row = (c) => `<li class="hierarchy-row" data-card-row="${esc(c.id)}">
     <button class="hierarchy-main" data-tip="tip.attentionOpen" data-type-act="detail" data-id="${esc(c.id)}">
-      <span class="hierarchy-title">${esc(displayText(c).fields.title)}${journalBadge(c)}</span>
+      <span class="hierarchy-title${defaultValueClass(c, 'title')}">${esc(displayText(c).fields.title)}${journalBadge(c)}</span>
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(c))}">${esc(cardUpdateMeta(c))}</span></button>
     ${copyCardButtonHtml(c)}
     ${c.archived ? `<button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button>` : ''}</li>`;
@@ -2353,11 +2734,16 @@ async function setLink(child, field, parentId, on) {
       return false;
     }
   }
+  const wasLinked = child.links[field].includes(parentId);
+  if (wasLinked === on) return true;
+  const beforeLinks = linkSnapshotById();
+  const beforeTitles = titleSnapshotById();
   const set = new Set(child.links[field]);
   if (on) set.add(parentId); else set.delete(parentId);
   child.links[field] = [...set];
   touchCard(child);
   pruneLinks(state.cards);
+  recordLinkHistory(beforeLinks, beforeTitles);
   await save();
   return true;
 }
@@ -2375,11 +2761,15 @@ const PICKER_CONFIG = {
   'game-purpose': { target: 'purpose', title: 'picker.choosePurpose' },
   'standalone-purpose': { target: 'purpose', title: 'picker.chooseExistingPurpose' },
   'standalone-game': { target: 'game', title: 'picker.chooseExistingGame' },
+  'todo-map': { target: 'game', title: 'nau.chooseMapping' },
 };
 function pickerParent() {
   return pickerContext?.parentId ? cardById(pickerContext.parentId) : null;
 }
 function pickerLinked(option) {
+  if (pickerContext?.relation === 'todo-map') {
+    return nauBlockById(pickerContext.parentId)?.rpg?.cardId === option.id;
+  }
   const parent = pickerParent();
   if (!parent) return false;
   switch (pickerContext.relation) {
@@ -2402,6 +2792,7 @@ function pickerParentFull() {
   return false;
 }
 function pickerOptionDisabled(option) {
+  if (pickerContext?.relation === 'todo-map') return option.archived;
   if (option.archived || pickerLinked(option)) return true;
   const parent = pickerParent();
   if (!parent) return false;
@@ -2422,14 +2813,18 @@ function pickerOptions(query = '') {
   const cfg = PICKER_CONFIG[pickerContext.relation];
   const q = query.trim().toLowerCase();
   const rank = (c) => pickerLinked(c) ? 1 : 0;
-  return state.cards.filter((c) => !c.archived && categoryKind(c) === cfg.target)
+  const targets = pickerContext.relation === 'todo-map'
+    ? ['game', 'purpose'] : [cfg.target];
+  return state.cards.filter((c) => !c.archived && targets.includes(categoryKind(c)))
     .filter((c) => {
       if (!q) return true;
       const f = displayText(c).fields;
       return [f.title, f.front, f.whyMatters]
         .some((x) => String(x || '').toLowerCase().includes(q));
     })
-    .sort((a, b) => rank(a) - rank(b) || compareRoles(a, b, 'attention'));
+    .sort((a, b) => rank(a) - rank(b) ||
+      (categoryKind(a) === categoryKind(b) ? 0 : categoryKind(a) === 'game' ? -1 : 1) ||
+      compareRoles(a, b, 'attention'));
 }
 function renderPickerList() {
   const query = $('picker-search').value || '';
@@ -2438,7 +2833,9 @@ function renderPickerList() {
   $('btn-picker-add-new').title = pickerAddNewDisabled()
     ? limitMessage(pickerContext.relation === 'purpose-game' ? 'gameFull'
       : pickerContext.relation === 'purpose-role' ? 'roleFull' : 'purposeFull') : '';
-  $('picker-note').textContent = pickerParentFull()
+  $('picker-note').textContent = pickerContext.relation === 'todo-map'
+    ? t('nau.mappingHint')
+    : pickerParentFull()
     ? limitMessage(pickerContext.relation === 'purpose-game' ? 'gameFull' : 'purposeFull')
     : t('picker.existingHint');
   $('picker-list').innerHTML = options.length ? options.map((c) => {
@@ -2449,9 +2846,9 @@ function renderPickerList() {
       : disabled ? t('picker.full') : t('hierarchy.attach');
     return `<button type="button" class="picker-option" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}"
       ${disabled ? 'disabled' : ''}>
-      <span class="picker-option-main"><strong>${esc(f.title)}</strong>
-      ${f.whyMatters ? `<span class="muted small">${esc(f.whyMatters)}</span>` : ''}
-      ${f.front ? `<span class="muted small">${esc(f.front)}</span>` : ''}</span>
+      <span class="picker-option-main"><strong class="${isDefaultField(c, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</strong>
+      ${f.whyMatters ? `<span class="muted small${defaultValueClass(c, 'whyMatters', f.whyMatters)}">${esc(f.whyMatters)}</span>` : ''}
+      ${f.front ? `<span class="muted small${defaultValueClass(c, 'front', f.front)}">${esc(f.front)}</span>` : ''}</span>
       <span class="badge${linked ? ' picker-linked' : ''}">${esc(stateLabel)}</span>
     </button>`;
   }).join('') : `<p class="muted">${esc(t('picker.noResults'))}</p>`;
@@ -2477,6 +2874,14 @@ async function pickerChoose(optionId) {
   const parent = pickerParent();
   const scrollState = captureScrollState();
   closePicker();
+  if (ctx.relation === 'todo-map') {
+    const block = nauBlockById(ctx.parentId);
+    if (block && nauMapBlock(block, option)) {
+      await save(); renderNautilus(); renderDeck(); renderRoles();
+      toast(t('nau.mapped', { title: displayText(option).fields.title }));
+    }
+    return;
+  }
   if (!parent) { gotoCard(option); return; }
   let ok = true;
   if (ctx.relation === 'role-purpose') ok = await setLink(option, 'roleIds', parent.id, true);
@@ -2495,7 +2900,10 @@ function pickerAddNew() {
   if (!ctx || pickerAddNewDisabled()) return;
   const parent = pickerParent();
   closePicker();
-  if (ctx.relation === 'role-purpose' || ctx.relation === 'standalone-purpose') {
+  if (ctx.relation === 'todo-map') {
+    pendingTodoMap = { dateKey: nau().selectedDate, blockId: ctx.parentId };
+    openEditor(null, { fields: { category: 'Game' } });
+  } else if (ctx.relation === 'role-purpose' || ctx.relation === 'standalone-purpose') {
     openEditor(null, { fields: { category: 'Purpose' },
       ...(parent ? { linkRoleId: parent.id } : {}) });
   } else if (ctx.relation === 'purpose-game' || ctx.relation === 'standalone-game') {
@@ -2550,15 +2958,20 @@ function latestJournalHtml(card) {
 }
 function journalEntryHtml(card, entry) {
   const disp = journalText(entry);
-  return `<li class="journal-entry">
+  const isHistory = entry.kind === 'card-update' || entry.kind === 'card-created';
+  const meta = isHistory
+    ? t(entry.kind === 'card-created' ? 'journal.historyCreatedEntry' : 'journal.historyEntry')
+    : entry.kind === 'daily-self-rating' || Number.isFinite(entry.selfRating)
+      ? `${entry.kind === 'daily-self-rating' ? t('journal.dailyEntry') : ''}${
+        Number.isFinite(entry.selfRating)
+          ? (entry.kind === 'daily-self-rating' ? ' · ' : '') +
+            t('journal.selfRatingValue', { rating: formatRatingValue(entry.selfRating, false) }) : ''}`
+      : '';
+  return `<li class="journal-entry${isHistory ? ' journal-history' : ''}">
     <p class="journal-text">${esc(disp.text)}</p>
     <div class="journal-when">
       <time datetime="${esc(entry.createdAt)}">${esc(journalDate(entry.createdAt))}</time>
-      ${entry.kind === 'daily-self-rating' || Number.isFinite(entry.selfRating)
-        ? `<span class="journal-meta">${entry.kind === 'daily-self-rating'
-          ? esc(t('journal.dailyEntry')) : ''}${Number.isFinite(entry.selfRating)
-          ? (entry.kind === 'daily-self-rating' ? ' · ' : '') +
-            esc(t('journal.selfRatingValue', { rating: formatRatingValue(entry.selfRating, false) })) : ''}</span>` : ''}
+      ${meta ? `<span class="journal-meta">${esc(meta)}</span>` : ''}
     </div>
   </li>`;
 }
@@ -2567,7 +2980,8 @@ function journalHtml(card, { search = true, form = true } = {}) {
   const all = journalEntries(card);
   const q = journalQuery.trim().toLowerCase();
   const entries = q ? all.filter((e) =>
-    Object.values(e.texts).some((x) => x.text.toLowerCase().includes(q))) : all;
+    journalEntryText(e).toLowerCase().includes(q) ||
+    Object.values(e.texts || {}).some((x) => x.text.toLowerCase().includes(q))) : all;
   return `<section class="journal" aria-label="${esc(t('journal.title'))}">
     <div class="row between wrap">
       <h4>${esc(t('journal.title'))} <span class="badge journal-badge">${all.length}</span></h4>
@@ -2619,10 +3033,10 @@ function hierarchyRow(card, act, extra = '') {
   return `<li class="hierarchy-row" data-card-row="${esc(card.id)}">
     <button class="hierarchy-main" data-hier-act="${act}" data-id="${esc(card.id)}"
       data-tip="tip.hierarchyOpen">
-      <span class="hierarchy-title">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
+      <span class="hierarchy-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
       ${extra}
-      ${isPurposeCard(card) && f.whyMatters ? `<span class="hierarchy-why"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</span>` : ''}
-      ${f.front ? `<span class="hierarchy-front">${esc(f.front)}</span>` : ''}
+      ${isPurposeCard(card) && f.whyMatters ? `<span class="hierarchy-why${defaultValueClass(card, 'whyMatters', f.whyMatters)}"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</span>` : ''}
+      ${f.front ? `<span class="hierarchy-front${defaultValueClass(card, 'front', f.front)}">${esc(f.front)}</span>` : ''}
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span>
     </button>
     ${copyCardButtonHtml(card)}
@@ -2646,7 +3060,7 @@ function renderHierarchy(roles) {
       cardUpdateMeta(r)].filter(Boolean).join(' · ');
     return `<button class="role-chip${r.id === selectedRoleId ? ' selected' : ''}"
       data-hier-act="select-role" data-id="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
-      data-tip="tip.roleSelect"><span class="role-chip-title">${esc(f.title)}${overLimitBadge(r)}</span>
+      data-tip="tip.roleSelect"><span class="role-chip-title${defaultValueClass(r, 'title', f.title)}">${esc(f.title)}${overLimitBadge(r)}</span>
       <span class="role-chip-meta muted small${count > MAX_PURPOSES_PER_ROLE ? ' over-limit' : ''}" title="${esc(cardUpdateTitle(r))}">${esc(meta)}</span></button>`;
   }).join('');
   const purposes = purposesForRole(role.id);
@@ -2656,11 +3070,11 @@ function renderHierarchy(roles) {
   let html = `<div class="panel hierarchy-detail">
     <nav class="breadcrumb" aria-label="breadcrumb">
       <button data-hier-act="crumb-roles">${esc(t('nav.role'))}</button> ›
-      <button data-hier-act="crumb-role" data-id="${esc(role.id)}">${esc(rf.title)}</button>
-      ${purpose ? ` › <span aria-current="page">${esc(displayText(purpose).fields.title)}</span>` : ''}
+      <button data-hier-act="crumb-role" data-id="${esc(role.id)}"><span class="${isDefaultField(role, 'title', rf.title) ? 'is-default-value' : ''}">${esc(rf.title)}</span></button>
+      ${purpose ? ` › <span aria-current="page" class="${isDefaultField(purpose, 'title') ? 'is-default-value' : ''}">${esc(displayText(purpose).fields.title)}</span>` : ''}
     </nav>
     <div class="row between wrap">
-      <h3>${esc(rf.title)}${selfRatingBadge(role)}${journalBadge(role)}</h3>
+      <h3><span class="${isDefaultField(role, 'title', rf.title) ? 'is-default-value' : ''}">${esc(rf.title)}</span>${selfRatingBadge(role)}${journalBadge(role)}</h3>
     </div>
     <p class="muted small">${esc(t('today.derivedHelp'))}</p>
     ${isOverLimit(role) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
@@ -2681,13 +3095,13 @@ function renderHierarchy(roles) {
     const allGames = gamesForPurpose(purpose.id);
     html += `<div class="purpose-detail">
       <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
-      <div class="row between wrap"><h4>${esc(pf.title)}${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
+      <div class="row between wrap"><h4><span class="${isDefaultField(purpose, 'title', pf.title) ? 'is-default-value' : ''}">${esc(pf.title)}</span>${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
 </div>
       <p class="muted small">${esc(t('today.derivedHelp'))}</p>
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
         ${rolesForPurpose(purpose).map((r) =>
-          `<button class="role-chip small" data-tip="tip.fieldLinks" data-hier-act="goto-role" data-id="${esc(r.id)}">${esc(displayText(r).fields.title)}</button>`).join(' ') || esc(t('hierarchy.none'))}</p>
+          `<button class="role-chip small" data-tip="tip.fieldLinks" data-hier-act="goto-role" data-id="${esc(r.id)}"><span class="${isDefaultField(r, 'title') ? 'is-default-value' : ''}">${esc(displayText(r).fields.title)}</span></button>`).join(' ') || esc(t('hierarchy.none'))}</p>
       <div class="row wrap">
         <button data-tip="tip.fieldLinks" data-hier-act="detach-purpose" data-id="${esc(purpose.id)}">${esc(t('hierarchy.detachFromRole'))}</button>
         <button data-tip="tip.fieldPickerAdd" data-hier-act="add-role" data-id="${esc(purpose.id)}">${esc(t('picker.addRole'))}</button>
@@ -2701,7 +3115,7 @@ function renderHierarchy(roles) {
     const game = selectedGameId ? cardById(selectedGameId) : null;
     if (game && allGames.some((g) => g.id === game.id)) {
       html += `<div class="panel game-journal">
-        <div class="row between wrap"><h4>${esc(displayText(game).fields.title)}${selfRatingBadge(game)}</h4>
+        <div class="row between wrap"><h4><span class="${isDefaultField(game, 'title') ? 'is-default-value' : ''}">${esc(displayText(game).fields.title)}</span>${selfRatingBadge(game)}</h4>
 </div>
         <div class="row wrap">
           <button data-tip="tip.fieldOpenToday" data-hier-act="open-game" data-id="${esc(game.id)}">${esc(t('roles.openToday'))}</button>
@@ -2979,12 +3393,14 @@ async function selfRateFromAttention(card, rating) {
   if (categoryKind(card) !== 'game') return;
   const day = checkin();
   const existing = day.selfRatings[card.id];
+  const ratingBefore = latestSelfRating(card.id)?.rating ?? null;
   const ratedAt = new Date().toISOString();
   day.selfRatings[card.id] = {
     rating,
     journalEntryId: existing?.journalEntryId || todayJournalEntry(card)?.id || '',
     updatedAt: ratedAt,
   };
+  recordSelfRatingHistory(card, ratingBefore, rating, ratedAt);
   touchCard(card, ratedAt);
   day.skipped = day.skipped.filter((id) => id !== card.id);
   const session = state.session;
@@ -3215,6 +3631,10 @@ function openEditor(card, preset) {
   $('f-obstacle').value = f.obstacle;
   $('f-ifthen').value = f.ifThen;
   $('f-archived').checked = card ? card.archived : false;
+  dialogDefaultBaseline = { ...cleanFields(f) };
+  dialogDefaultFields = card ? cleanDefaultFields(card.defaultFields)
+    : DEFAULT_VALUE_FIELDS.filter((field) => !String(f[field] || '').trim());
+  refreshEditorDefaultUi('f', dialogDefaultBaseline, dialogDefaultFields);
   renderLinkEditor('f', card, f.category, preset);
   $('dialog-journal').innerHTML = card ? journalHtml(card)
     : `<p class="muted small">${esc(t('journal.afterSave'))}</p>`;
@@ -3246,6 +3666,10 @@ async function submitCard(ev) {
   const linkError = validateLinkSelection(existing, linkSelection);
   if (linkError) { toast(linkError); return; }
   if (existing) {
+    const beforeFields = { ...cleanFields(displayText(existing).fields) };
+    const beforeArchived = existing.archived;
+    const beforeLinks = linkSnapshotById();
+    const beforeTitles = titleSnapshotById();
     const beforeMeta = JSON.stringify([existing.archived, existing.links]);
     commitCardText(existing, fields);
     // Legacy rating/active fields are preserved untouched, never shown/used.
@@ -3254,15 +3678,39 @@ async function submitCard(ev) {
     if (beforeMeta !== JSON.stringify([existing.archived, existing.links])) {
       touchCard(existing);
     }
+    recordLinkHistory(beforeLinks, beforeTitles, new Date().toISOString(),
+      new Map([[existing.id, [
+        ...fieldHistoryChanges(beforeFields, cleanFields(displayText(existing).fields)),
+        ...(beforeArchived !== existing.archived
+          ? [{ field: 'archived', from: beforeArchived, to: existing.archived }] : []),
+      ]]]));
   } else {
+    const beforeLinks = linkSnapshotById();
+    const beforeTitles = titleSnapshotById();
     const card = normalizeCard({ ...fields, rating: null,
       archived,
       order: state.cards.length, sourceLocale: localeCode }, state.cards.length);
     state.cards.push(card);
     applyLinkSelection(card, linkSelection);
+    const grouped = collectLinkHistory(beforeLinks, beforeTitles);
+    const ownChanges = grouped.get(card.id) || [];
+    grouped.delete(card.id);
+    recordGroupedHistory(grouped);
+    appendCardHistory(card, [
+      { field: 'created', from: null, to: displayText(card).fields.title,
+        category: displayText(card).fields.category },
+      ...ownChanges,
+      ...(archived ? [{ field: 'archived', from: false, to: true }] : []),
+    ], new Date().toISOString(), 'card-created');
     if (state.session && !card.archived &&
         !state.session.queueIds.includes(card.id)) {
       state.session.queueIds.push(card.id);
+    }
+    if (pendingTodoMap) {
+      const blk = nau().journals[pendingTodoMap.dateKey]?.blocks
+        .find((b) => b.id === pendingTodoMap.blockId);
+      if (blk) nauMapBlock(blk, card);
+      pendingTodoMap = null;
     }
   }
   state.onboarded = true;
@@ -3273,6 +3721,695 @@ async function submitCard(ev) {
   renderDeck(); renderRoles(); renderToday();
   focusNextWaiting(scrollState, kind === 'game' ? 'game' : 'purpose');
 }
+
+/* ---------- Nautilus Today: day plan + todo -> Purpose/Game mapping ----------
+   Clean-room reimplementation of the Nautilus day-planner behaviour
+   (blocks parsed from text, spiral day view, carry-over) merged into the
+   RPG Deck Today tab. A todo may map to one Game (preferred) or Purpose;
+   mapped flexible todos are scheduled/ranked above unmapped ones, fixed
+   events keep their time. Unmapped is a first-class state. Mapping a todo
+   remembers a rule by description signature so the same todo auto-maps
+   next time. Mapped todo add/start and completion append journal entries
+   to the mapped card (deduped by lineage + event), so copy-as-Markdown
+   carries the evidence. */
+const NAU_DEFAULTS = { workdayStart: 480, workdayEnd: 1320, defaultDuration: 30,
+  urgentTag: '!!!', autoPostpone: true };
+const NAU_ROLE_COLORS = ['#2e6da9', '#c2571b', '#2e7d4f', '#7b3fa0',
+  '#b03a5b', '#0f7a7a', '#8a6d1b', '#4455aa'];
+let pendingTodoMap = null; // {dateKey, blockId} while creating a card to map
+let nauSaveTimer = null;
+
+function nauClamp(v, lo, hi, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+}
+function normalizeNauBlock(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rpg = raw.rpg && typeof raw.rpg === 'object' &&
+    typeof raw.rpg.cardId === 'string' && raw.rpg.cardId
+    ? { cardId: raw.rpg.cardId.slice(0, 120),
+        kind: raw.rpg.kind === 'purpose' ? 'purpose' : 'game',
+        auto: raw.rpg.auto === true } : null;
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 120) : uid(),
+    text: String(raw.text || '').slice(0, 500),
+    indent: nauClamp(raw.indent, 0, 6, 0),
+    lineageId: typeof raw.lineageId === 'string' && raw.lineageId
+      ? raw.lineageId.slice(0, 120) : '',
+    ...(rpg ? { rpg } : {}),
+    ...(raw.todoJournal && typeof raw.todoJournal === 'object'
+      ? { todoJournal: { added: raw.todoJournal.added === true,
+          started: raw.todoJournal.started === true,
+          completed: raw.todoJournal.completed === true } } : {}),
+  };
+}
+function normalizeNautilus(raw) {
+  const out = { selectedDate: todayKey(), settings: { ...NAU_DEFAULTS },
+    journals: {}, mappingRules: {}, filter: 'all' };
+  if (!raw || typeof raw !== 'object') return out;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw.selectedDate || '')) out.selectedDate = raw.selectedDate;
+  const s = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+  out.settings.workdayStart = nauClamp(s.workdayStart, 0, 1430, NAU_DEFAULTS.workdayStart);
+  out.settings.workdayEnd = nauClamp(s.workdayEnd, 10, 1440, NAU_DEFAULTS.workdayEnd);
+  if (out.settings.workdayEnd <= out.settings.workdayStart)
+    out.settings.workdayEnd = Math.min(1440, out.settings.workdayStart + 60);
+  out.settings.defaultDuration = nauClamp(s.defaultDuration, 5, 240, NAU_DEFAULTS.defaultDuration);
+  out.settings.urgentTag = String(s.urgentTag || '!!!').slice(0, 20) || '!!!';
+  out.settings.autoPostpone = s.autoPostpone !== false;
+  if (['all', 'mapped', 'unmapped'].includes(raw.filter)) out.filter = raw.filter;
+  if (raw.journals && typeof raw.journals === 'object') {
+    for (const [key, j] of Object.entries(raw.journals)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !j || typeof j !== 'object') continue;
+      out.journals[key] = {
+        title: String(j.title || '').slice(0, 200),
+        blocks: (Array.isArray(j.blocks) ? j.blocks : []).map(normalizeNauBlock).filter(Boolean),
+        notes: String(j.notes || '').slice(0, 10000),
+        rolledOverFrom: /^\d{4}-\d{2}-\d{2}$/.test(j.rolledOverFrom || '')
+          ? j.rolledOverFrom : null,
+      };
+      for (const b of out.journals[key].blocks) if (!b.lineageId) b.lineageId = b.id;
+    }
+  }
+  if (raw.mappingRules && typeof raw.mappingRules === 'object') {
+    for (const [sig, rule] of Object.entries(raw.mappingRules)) {
+      if (rule && typeof rule.cardId === 'string' && rule.cardId) {
+        out.mappingRules[String(sig).slice(0, 300)] = {
+          cardId: rule.cardId.slice(0, 120),
+          kind: rule.kind === 'purpose' ? 'purpose' : 'game' };
+      }
+    }
+  }
+  return out;
+}
+function nau() {
+  if (!state.nautilus) state.nautilus = normalizeNautilus(null);
+  return state.nautilus;
+}
+function nauEscapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function nauClock(min) {
+  const m = ((Math.round(min) % 1440) + 1440) % 1440;
+  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+function nauParseTimeRange(text) {
+  const re = /(^|\s)(\d{1,2}):(\d{2})\s*[-–~]\s*(\d{1,2}):(\d{2})(?=$|\s|[),.;])/;
+  const m = text.match(re);
+  if (!m) return { range: null, cleaned: text };
+  const start = Number(m[2]) * 60 + Number(m[3]);
+  const end = Number(m[4]) * 60 + Number(m[5]);
+  if (start >= 1440 || end <= start || end > 1440) return { range: null, cleaned: text };
+  return { range: [start, end], cleaned: text.replace(m[0], m[1]).replace(/\s{2,}/g, ' ') };
+}
+function parseNauBlock(block, settings = nau().settings) {
+  let cleaned = String(block.text || '').replace(/\[([^\]]*?)\]\(.*?\)/g, '$1');
+  const tag = String(settings.urgentTag || '');
+  const urgent = tag
+    ? new RegExp('(^|\\s)' + nauEscapeRe(tag) + '(?=$|\\s)').test(cleaned) : false;
+  if (urgent) cleaned = cleaned.replace(
+    new RegExp('(^|\\s)' + nauEscapeRe(tag) + '(?=$|\\s)'), '$1');
+  const time = nauParseTimeRange(cleaned);
+  cleaned = time.cleaned;
+  const durM = cleaned.match(/(^|\s)([1-9]\d{0,2})\s*(min|m)(?=$|\s|[),.;])/i);
+  const plannedDuration = durM ? Number(durM[2]) : Number(settings.defaultDuration);
+  if (durM) cleaned = cleaned.replace(durM[0], durM[1]);
+  const progM = cleaned.match(/(^|\s)d(\d{1,3})%(?=$|\s|[),.;])/);
+  const progress = progM ? nauClamp(progM[2], 0, 100, 0) : 0;
+  if (progM) cleaned = cleaned.replace(progM[0], progM[1]);
+  const doneM = cleaned.match(/(^|\s)d(\d{1,2})(?::(\d{1,2}))?(?=$|\s|[),.;])/);
+  let doneAt = null;
+  if (doneM && Number(doneM[2]) < 24 && Number(doneM[3] || 0) < 60) {
+    doneAt = Number(doneM[2]) * 60 + Number(doneM[3] || 0);
+    cleaned = cleaned.replace(doneM[0], doneM[1]);
+  }
+  const done = /^\s*(DONE|CANCELED|CANCELLED)\b/i.test(cleaned);
+  const description = cleaned
+    .replace(/\b(TODO|DOING|NOW|LATER|DONE|CANCELED|CANCELLED|WAITING)\b/gi, '')
+    .replace(/\[#[A-C]\]/g, '').replace(/#?\[\[(.*?)\]\]/g, '$1')
+    .replace(/\*\*(.*?)\*\*/g, '$1').replace(/__(.*?)__/g, '$1')
+    .replace(/\s{2,}/g, ' ').trim();
+  const mappedCard = block.rpg?.cardId ? cardById(block.rpg.cardId) : null;
+  return {
+    id: block.id, block, description,
+    type: time.range ? 'event' : 'task', done, doneAt, progress,
+    plannedDuration,
+    duration: done ? plannedDuration
+      : Math.max(1, Math.round(((100 - progress) / 100) * plannedDuration)),
+    urgent,
+    start: doneAt != null ? Math.max(0, doneAt - plannedDuration)
+      : (time.range ? time.range[0] : null),
+    end: doneAt != null ? doneAt : (time.range ? time.range[1] : null),
+    mapped: !!mappedCard, mappedCard,
+    lineageId: block.lineageId || block.id,
+  };
+}
+function nauSignature(parsed) {
+  return parsed.description.toLocaleLowerCase() + '|' +
+    parsed.plannedDuration + '|' + parsed.urgent;
+}
+function nauApplyRule(block) {
+  if (block.rpg?.cardId) return false;
+  const parsed = parseNauBlock(block);
+  if (!parsed.description || parsed.type !== 'task') return false;
+  const rule = nau().mappingRules[nauSignature(parsed)];
+  const card = rule ? cardById(rule.cardId) : null;
+  if (!card) return false;
+  block.rpg = { cardId: card.id, kind: categoryKind(card), auto: true };
+  return true;
+}
+function nauPreviousKey(key) {
+  return Object.keys(nau().journals).filter((k) => k < key).sort().at(-1) || null;
+}
+function nauCarryBlocks(blocks) {
+  return blocks
+    .filter((b) => { const p = parseNauBlock(b);
+      return p.type === 'task' && !p.done && p.description; })
+    .map((b) => normalizeNauBlock({
+      id: uid(), indent: b.indent, lineageId: b.lineageId || b.id,
+      rpg: b.rpg ? { ...b.rpg } : undefined,
+      todoJournal: b.todoJournal ? { ...b.todoJournal } : undefined,
+      text: b.text.replace(/^\s*(DONE|CANCELED|CANCELLED)\b\s*/i, 'TODO ')
+        .replace(/(^|\s)d\d{1,3}%?(?::\d{1,2})?(?=$|\s|[),.;])/g, '$1').trim(),
+    }));
+}
+function ensureNauJournal(key) {
+  const n = nau();
+  const sourceKey = nauPreviousKey(key);
+  const existing = n.journals[key];
+  if (existing) {
+    if (sourceKey && existing.rolledOverFrom !== sourceKey) {
+      const haveLineage = new Set(existing.blocks.map((b) => b.lineageId || b.id));
+      const haveSig = new Set(existing.blocks
+        .filter((b) => parseNauBlock(b).type === 'task')
+        .map((b) => nauSignature(parseNauBlock(b))));
+      const carried = nauCarryBlocks(n.journals[sourceKey].blocks)
+        .filter((b) => !haveLineage.has(b.lineageId) &&
+          !haveSig.has(nauSignature(parseNauBlock(b))));
+      existing.blocks.unshift(...carried);
+      existing.rolledOverFrom = sourceKey;
+    }
+    return existing;
+  }
+  const carried = sourceKey ? nauCarryBlocks(n.journals[sourceKey].blocks) : [];
+  n.journals[key] = { title: '', blocks: carried, notes: '',
+    rolledOverFrom: sourceKey };
+  return n.journals[key];
+}
+/* Schedule: fixed events keep their time; flexible todos fill the gaps,
+   mapped first (urgent first within each group), then unmapped. */
+function nauSchedule(blocks, settings = nau().settings, planFrom = null) {
+  const parsed = blocks.map((b, i) => ({ ...parseNauBlock(b, settings), index: i }))
+    .filter((p) => p.description);
+  const rank = (p) => (p.mapped ? 0 : 2) + (p.urgent ? 0 : 1);
+  const todos = parsed.filter((p) => p.type === 'task' && !p.done)
+    .sort((a, b) => rank(a) - rank(b) || a.index - b.index);
+  const events = parsed.filter((p) => p.type === 'event')
+    .sort((a, b) => a.start - b.start || a.index - b.index);
+  const done = parsed.filter((p) => p.type === 'task' && p.done);
+  const start0 = settings.workdayStart, end0 = settings.workdayEnd;
+  let from = planFrom == null ? start0 : nauClamp(planFrom, start0, end0, start0);
+  const scheduled = [];
+  const queue = [...todos];
+  let time = start0;
+  const evQueue = [...events];
+  for (let guard = 0; guard < 10000; guard++) {
+    if (time >= end0) break;
+    const ev = evQueue[0];
+    if (ev && ev.start <= time) {
+      scheduled.push(ev); time = Math.max(time, ev.end); evQueue.shift(); continue;
+    }
+    const gapEnd = Math.min(ev ? ev.start : end0, end0);
+    if (time < from) {
+      const e = Math.min(gapEnd, from);
+      if (e > time) scheduled.push({ id: 'free-' + time, freetime: true,
+        description: '', start: time, end: e, duration: e - time });
+      time = e; continue;
+    }
+    const todo = queue[0];
+    if (!todo) {
+      if (gapEnd > time) scheduled.push({ id: 'free-' + time, freetime: true,
+        description: '', start: time, end: gapEnd, duration: gapEnd - time });
+      time = gapEnd; continue;
+    }
+    if (time + todo.duration <= gapEnd) {
+      scheduled.push({ ...todo, start: time, end: time + todo.duration });
+      time += todo.duration; queue.shift(); continue;
+    }
+    if (gapEnd > time) {
+      scheduled.push({ id: 'free-' + time, freetime: true, description: '',
+        start: time, end: gapEnd, duration: gapEnd - time });
+      time = gapEnd; continue;
+    }
+    if (ev) continue;
+    break;
+  }
+  while (evQueue.length) scheduled.push(evQueue.shift());
+  scheduled.sort((a, b) => a.start - b.start);
+  return { parsed, scheduled, overflow: queue, done };
+}
+function nauAncestorRole(card) {
+  if (!card) return null;
+  const kind = categoryKind(card);
+  if (kind === 'role') return card;
+  if (kind === 'purpose') return rolesForPurpose(card)[0] || null;
+  if (kind === 'game') {
+    for (const p of (card.links.purposeIds || []).map(cardById).filter(Boolean)) {
+      const r = rolesForPurpose(p)[0];
+      if (r) return r;
+    }
+  }
+  return null;
+}
+function nauRoleColor(role) {
+  if (!role) return '#5b8cc0';
+  const roles = liveCards().filter(isRoleCard);
+  const i = roles.findIndex((r) => r.id === role.id);
+  return NAU_ROLE_COLORS[(i >= 0 ? i : 0) % NAU_ROLE_COLORS.length];
+}
+function nauSegmentColor(seg) {
+  if (seg.freetime) return 'var(--surface-2)';
+  if (seg.done) return '#b9beb9';
+  if (seg.type === 'event') return '#e3b505';
+  if (seg.mappedCard) return nauRoleColor(nauAncestorRole(seg.mappedCard));
+  return '#5b8cc0';
+}
+function nauSpiralSvg(schedule, settings) {
+  const span = Math.max(1, settings.workdayEnd - settings.workdayStart);
+  const cx = 150, cy = 150;
+  const point = (min, r) => {
+    const a = -Math.PI / 2 + ((min - settings.workdayStart) / span) * Math.PI * 2;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  };
+  const radius = (min) => 138 - 78 * ((min - settings.workdayStart) / span);
+  const arc = (seg) => {
+    const steps = Math.max(2, Math.ceil((seg.end - seg.start) / 10));
+    const outer = [], inner = [];
+    for (let i = 0; i <= steps; i++) {
+      const m = seg.start + ((seg.end - seg.start) * i) / steps;
+      outer.push(point(m, radius(m)).map((v) => v.toFixed(1)).join(','));
+      inner.unshift(point(m, Math.max(18, radius(m) - 26))
+        .map((v) => v.toFixed(1)).join(','));
+    }
+    const label = seg.freetime ? t('nau.free')
+      : `${nauClock(seg.start)}–${nauClock(seg.end)} ${seg.description}`;
+    return `<polygon points="${outer.join(' ')} ${inner.join(' ')}"
+      fill="${nauSegmentColor(seg)}" fill-opacity="${seg.done ? 0.45 : 0.9}"
+      stroke="${seg.urgent ? '#c0392b' : 'var(--bg)'}" stroke-width="${seg.urgent ? 2.5 : 1}">
+      <title>${esc(label)}</title></polygon>`;
+  };
+  const ticks = [];
+  for (let m = Math.ceil(settings.workdayStart / 60) * 60;
+       m <= settings.workdayEnd; m += 60) {
+    const [x, y] = point(m, radius(m) + 10);
+    ticks.push(`<text x="${x.toFixed(0)}" y="${y.toFixed(0)}" class="nau-tick"
+      text-anchor="middle">${Math.floor(m / 60)}</text>`);
+  }
+  return `<svg class="nau-spiral" viewBox="0 0 300 300" role="img"
+    aria-label="${esc(t('nau.spiralLabel'))}">${schedule.scheduled.map(arc).join('')}${ticks.join('')}</svg>`;
+}
+/* Journal evidence on the mapped card. Deduped per lineage + event via
+   block.todoJournal flags carried across days, plus a text scan fallback. */
+function nauTodoJournal(block, event) {
+  const card = block.rpg?.cardId ? cardById(block.rpg.cardId) : null;
+  if (!card) return false;
+  block.todoJournal = block.todoJournal || {};
+  if (block.todoJournal[event]) return false;
+  const parsed = parseNauBlock(block);
+  if (!parsed.description) return false;
+  const now = new Date();
+  const stamp = now.toISOString();
+  const when = journalDate(stamp);
+  const text = event === 'completed'
+    ? t('nau.journalCompleted', { when, task: parsed.description,
+        minutes: parsed.plannedDuration })
+    : t(event === 'started' ? 'nau.journalStarted' : 'nau.journalAdded',
+        { when, task: parsed.description });
+  const dup = (card.journal || []).some((e) => e.kind === 'todo' &&
+    e.todoLineage === (block.lineageId || block.id) && e.todoEvent === event);
+  block.todoJournal[event] = true;
+  if (dup) return false;
+  card.journal = card.journal || [];
+  card.journal.unshift({
+    id: uid(), createdAt: stamp, updatedAt: stamp, sourceLocale: localeCode,
+    texts: { [localeCode]: { text, origin: 'original', stale: false, updatedAt: stamp } },
+    kind: 'todo', dateKey: nau().selectedDate, selfRating: null,
+    todoLineage: block.lineageId || block.id, todoEvent: event,
+  });
+  touchCard(card, stamp);
+  return true;
+}
+function nauMapBlock(block, card, { auto = false } = {}) {
+  if (!block || !card) return false;
+  block.rpg = { cardId: card.id, kind: categoryKind(card), auto };
+  const parsed = parseNauBlock(block);
+  if (parsed.description) {
+    nau().mappingRules[nauSignature(parsed)] =
+      { cardId: card.id, kind: categoryKind(card) };
+  }
+  nauTodoJournal(block, 'added');
+  return true;
+}
+function nauUnmapBlock(block) {
+  if (!block?.rpg) return;
+  const parsed = parseNauBlock(block);
+  delete nau().mappingRules[nauSignature(parsed)];
+  delete block.rpg;
+}
+function nauBlockById(id) {
+  const j = nau().journals[nau().selectedDate];
+  return j?.blocks.find((b) => b.id === id) || null;
+}
+function nauPlanFrom() {
+  const n = nau();
+  if (!n.settings.autoPostpone || n.selectedDate !== todayKey())
+    return n.settings.workdayStart;
+  const d = new Date();
+  return Math.ceil((d.getHours() * 60 + d.getMinutes()) / 10) * 10;
+}
+function nauSortedBlocks(journal, schedule) {
+  const schedById = new Map(schedule.scheduled.filter((s) => s.block)
+    .map((s) => [s.id, s]));
+  const rows = journal.blocks.map((b, i) => ({ block: b, index: i,
+    parsed: parseNauBlock(b), sched: schedById.get(b.id) || null }));
+  const rank = (r) => r.parsed.done ? 4
+    : r.parsed.type === 'event' ? 3
+    : r.parsed.mapped ? 0 : 1;
+  // Mapped flexible todos rank on top, then unmapped; fixed events keep
+  // time order after them in the list (the spiral shows true chronology).
+  return rows.sort((a, b) => rank(a) - rank(b) ||
+    (a.parsed.type === 'event' && b.parsed.type === 'event'
+      ? a.parsed.start - b.parsed.start : 0) ||
+    ((b.parsed.urgent ? 1 : 0) - (a.parsed.urgent ? 1 : 0)) ||
+    a.index - b.index);
+}
+function nauChipHtml(row) {
+  const { block, parsed } = row;
+  if (parsed.type === 'event') return '';
+  if (parsed.mappedCard) {
+    const kindLabel = t(categoryKind(parsed.mappedCard) === 'purpose'
+      ? 'nau.kindPurpose' : 'nau.kindGame');
+    const archived = parsed.mappedCard.archived
+      ? ' · ' + t('nau.archived') : '';
+    const auto = block.rpg?.auto ? ' · ' + t('nau.auto') : '';
+    return `<span class="nau-chip-wrap">
+      <button type="button" class="nau-chip mapped" data-nau-map="${esc(block.id)}"
+        data-tip="tip.nauMap" title="${esc(t('nau.changeMapping'))}">${esc(kindLabel)} · ${esc(displayText(parsed.mappedCard).fields.title)}${esc(archived)}${esc(auto)}</button>
+      <button type="button" class="nau-chip-x" data-nau-unmap="${esc(block.id)}"
+        aria-label="${esc(t('nau.unmap'))}" title="${esc(t('nau.unmap'))}">×</button></span>`;
+  }
+  return `<button type="button" class="nau-chip" data-nau-map="${esc(block.id)}"
+    data-tip="tip.nauMap">${esc(t('nau.map'))}</button>`;
+}
+function nauEveningStripHtml(journal) {
+  const mappedGameIds = new Set(journal.blocks
+    .filter((b) => b.rpg?.kind === 'game').map((b) => b.rpg.cardId));
+  const memo = new Map();
+  const games = liveCards().filter(isGameCard)
+    .map((c) => attentionInfo(c, new Date(), memo))
+    .filter((info) => mappedGameIds.has(info.card.id) || !info.cooling)
+    .sort((a, b) => (mappedGameIds.has(b.card.id) ? 1 : 0) -
+      (mappedGameIds.has(a.card.id) ? 1 : 0) || compareAttention(a, b))
+    .slice(0, 6).map((info) => info.card);
+  if (!games.length) return '';
+  return `<section class="panel nau-evening" aria-label="${esc(t('nau.evening'))}">
+    <h3>${esc(t('nau.evening'))}</h3>
+    <p class="muted small">${esc(t('nau.eveningHelp'))}</p>
+    ${games.map((g) => {
+      const record = selfRatingRecord(g.id);
+      const doneToday = journal.blocks.filter((b) =>
+        b.rpg?.cardId === g.id && parseNauBlock(b).done).length;
+      return `<div class="nau-evening-row">
+        <span class="nau-evening-title">${esc(displayText(g).fields.title)}
+          ${doneToday ? `<span class="badge">✓ ${doneToday}</span>` : ''}</span>
+        <span class="nau-rate-row" role="group"
+          aria-label="${esc(t('today.selfRatingLabel'))} ${esc(displayText(g).fields.title)}">
+          ${Array.from({ length: 10 }, (_, v) =>
+            `<button type="button" class="nau-rate${record?.rating === v ? ' selected' : ''}"
+              data-nau-rate="${esc(g.id)}" data-rating="${v}">${v}</button>`).join('')}
+        </span></div>`;
+    }).join('')}
+  </section>`;
+}
+function renderNautilus() {
+  const host = $('nautilus-today');
+  if (!host || !state) return;
+  const active = document.activeElement;
+  if (active && host.contains(active) && active.dataset?.nauField &&
+      active.dataset.nauField !== 'add') return; // don't clobber typing
+  const n = nau();
+  if (!n.journals[n.selectedDate]) ensureNauJournal(n.selectedDate);
+  const journal = n.journals[n.selectedDate];
+  let changed = false;
+  for (const b of journal.blocks) if (nauApplyRule(b)) changed = true;
+  if (changed) save();
+  const schedule = nauSchedule(journal.blocks, n.settings, nauPlanFrom());
+  const rows = nauSortedBlocks(journal, schedule);
+  const tasks = rows.filter((r) => r.parsed.type === 'task' && r.parsed.description);
+  const mapped = tasks.filter((r) => r.parsed.mapped);
+  const unmapped = tasks.filter((r) => !r.parsed.mapped && !r.parsed.done);
+  const visible = rows.filter((r) => n.filter === 'all' ? true
+    : n.filter === 'mapped' ? r.parsed.mapped
+    : r.parsed.type === 'task' && !r.parsed.mapped && !r.parsed.done);
+  const mins = (list) => list.reduce((s, r) => s + r.parsed.plannedDuration, 0);
+  const rolesToday = [...new Map(schedule.scheduled
+    .filter((s) => s.mappedCard).map((s) => {
+      const role = nauAncestorRole(s.mappedCard);
+      return role ? [role.id, role] : null;
+    }).filter(Boolean)).values()];
+  const filterBtn = (value, label, count) =>
+    `<button type="button" class="nau-filter${n.filter === value ? ' selected' : ''}"
+      data-nau-filter="${value}" aria-pressed="${n.filter === value}">${esc(label)} (${count})</button>`;
+  host.innerHTML = `
+  <div class="nau-head">
+    <div class="row wrap">
+      <button type="button" data-nau-day="-1" aria-label="${esc(t('nau.prevDay'))}">←</button>
+      <label class="nau-date-wrap"><span class="sr-only">${esc(t('nau.date'))}</span>
+        <input type="date" id="nau-date" data-nau-field="date" value="${esc(n.selectedDate)}"></label>
+      <button type="button" data-nau-day="1" aria-label="${esc(t('nau.nextDay'))}">→</button>
+      <button type="button" data-nau-today>${esc(t('nav.today'))}</button>
+    </div>
+    <p class="muted small nau-summary">${esc(t('nau.summary', {
+      mapped: mapped.length, mappedMin: mins(mapped),
+      unmapped: unmapped.length, unmappedMin: mins(unmapped) }))}</p>
+  </div>
+  <div class="nau-layout">
+    <div class="nau-left">
+      <form id="nau-add-form" class="nau-add">
+        <label data-tip="tip.nauAdd"><span class="sr-only">${esc(t('nau.add'))}</span>
+          <input id="nau-add-input" data-nau-field="add" maxlength="500"
+            placeholder="${esc(t('nau.addPlaceholder'))}"></label>
+        <button type="submit" class="primary">${esc(t('nau.add'))}</button>
+      </form>
+      <p class="muted small">${esc(t('nau.syntaxHelp'))}</p>
+      <div class="row wrap nau-filters" role="group" aria-label="${esc(t('nau.filter'))}">
+        ${filterBtn('all', t('nau.filterAll'), tasks.length)}
+        ${filterBtn('mapped', t('nau.filterMapped'), mapped.length)}
+        ${filterBtn('unmapped', t('nau.filterUnmapped'), unmapped.length)}
+      </div>
+      <ol class="nau-blocks">
+      ${visible.map((r) => {
+        const p = r.parsed;
+        const meta = p.type === 'event'
+          ? `${nauClock(p.start)}–${nauClock(p.end)}`
+          : p.done ? '✓' + (p.doneAt != null ? ' ' + nauClock(p.doneAt) : '')
+          : r.sched ? `${nauClock(r.sched.start)} · ${p.plannedDuration}m`
+          : `${p.plannedDuration}m · ${t('nau.overflow')}`;
+        return `<li class="nau-block${p.done ? ' done' : ''}${p.urgent ? ' urgent' : ''}${p.mapped ? ' mapped' : ''}"
+            style="margin-left:${(r.block.indent || 0) * 18}px">
+          <input type="checkbox" data-nau-done="${esc(r.block.id)}"
+            ${p.done ? 'checked' : ''} aria-label="${esc(t('nau.done'))}">
+          <input class="nau-block-text" data-nau-field="block" data-nau-block="${esc(r.block.id)}"
+            value="${esc(r.block.text)}" maxlength="500"
+            aria-label="${esc(p.description || t('nau.task'))}">
+          <span class="nau-meta muted small">${esc(meta)}</span>
+          ${nauChipHtml(r)}
+          <button type="button" class="nau-del" data-nau-del="${esc(r.block.id)}"
+            aria-label="${esc(t('nau.remove'))}" title="${esc(t('nau.remove'))}">×</button>
+        </li>`;
+      }).join('') || `<li class="muted">${esc(t('nau.empty'))}</li>`}
+      </ol>
+      ${schedule.overflow.length ? `<p class="muted small">${esc(t('nau.overflowList', {
+        count: schedule.overflow.length,
+        minutes: schedule.overflow.reduce((s, x) => s + x.duration, 0) }))}</p>` : ''}
+      <label data-tip="tip.nauNotes"><span>${esc(t('nau.notes'))}</span>
+        <textarea id="nau-notes" data-nau-field="notes" rows="3"
+          placeholder="${esc(t('nau.notesPlaceholder'))}">${esc(journal.notes)}</textarea></label>
+      <div class="row wrap nau-tools">
+        <label class="file-btn" data-tip="tip.nauImport"><span>${esc(t('nau.import'))}</span>
+          <input type="file" id="nau-import-file" accept="application/json,.json" hidden></label>
+        <button type="button" data-nau-copy-summary>${esc(t('nau.copySummary'))}</button>
+      </div>
+    </div>
+    <div class="nau-right">
+      ${nauSpiralSvg(schedule, n.settings)}
+      <ul class="nau-legend">
+        ${rolesToday.map((r) => `<li><span class="nau-swatch"
+          style="background:${nauRoleColor(r)}"></span>${esc(displayText(r).fields.title)}</li>`).join('')}
+        <li><span class="nau-swatch" style="background:#e3b505"></span>${esc(t('nau.event'))}</li>
+        <li><span class="nau-swatch" style="background:#5b8cc0"></span>${esc(t('nau.unmapped'))}</li>
+        <li><span class="nau-swatch" style="background:var(--surface-2)"></span>${esc(t('nau.free'))}</li>
+      </ul>
+    </div>
+  </div>
+  ${nauEveningStripHtml(journal)}`;
+  wireNautilus(host);
+}
+function nauShiftDate(key, delta) {
+  const d = new Date(key + 'T12:00:00');
+  d.setDate(d.getDate() + delta);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+    '-' + String(d.getDate()).padStart(2, '0');
+}
+async function nauRefresh() { await save(); renderNautilus(); }
+function wireNautilus(host) {
+  host.querySelectorAll('[data-nau-day]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      nau().selectedDate = nauShiftDate(nau().selectedDate, Number(b.dataset.nauDay));
+      ensureNauJournal(nau().selectedDate);
+      await nauRefresh();
+    }));
+  host.querySelector('[data-nau-today]')?.addEventListener('click', async () => {
+    nau().selectedDate = todayKey();
+    ensureNauJournal(nau().selectedDate);
+    await nauRefresh();
+  });
+  $('nau-date')?.addEventListener('change', async (e) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
+      nau().selectedDate = e.target.value;
+      ensureNauJournal(nau().selectedDate);
+      await nauRefresh();
+    }
+  });
+  $('nau-add-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('nau-add-input');
+    const text = input.value.trim();
+    if (!text) return;
+    const block = normalizeNauBlock({ id: uid(), text });
+    block.lineageId = block.id;
+    nauApplyRule(block);
+    if (block.rpg) nauTodoJournal(block, 'added');
+    nau().journals[nau().selectedDate].blocks.push(block);
+    input.value = '';
+    await nauRefresh();
+    $('nau-add-input')?.focus();
+  });
+  host.querySelectorAll('[data-nau-filter]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      nau().filter = b.dataset.nauFilter;
+      await nauRefresh();
+    }));
+  host.querySelectorAll('[data-nau-done]').forEach((box) =>
+    box.addEventListener('change', async () => {
+      const block = nauBlockById(box.dataset.nauDone);
+      if (!block) return;
+      const p = parseNauBlock(block);
+      if (box.checked && !p.done) {
+        const d = new Date();
+        block.text = ('DONE ' + block.text.replace(/^\s*TODO\b\s*/i, '') +
+          ' d' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')).trim();
+        nauTodoJournal(block, 'completed');
+      } else if (!box.checked && p.done) {
+        block.text = block.text.replace(/^\s*(DONE|CANCELED|CANCELLED)\b\s*/i, 'TODO ')
+          .replace(/(^|\s)d\d{1,2}(?::\d{1,2})?(?=$|\s|[),.;])/g, '$1').trim();
+        if (block.todoJournal) block.todoJournal.completed = false;
+      }
+      await nauRefresh();
+    }));
+  host.querySelectorAll('[data-nau-block]').forEach((input) => {
+    input.addEventListener('change', async () => {
+      const block = nauBlockById(input.dataset.nauBlock);
+      if (!block) return;
+      const wasDone = parseNauBlock(block).done;
+      block.text = input.value.trim();
+      if (!block.rpg) nauApplyRule(block);
+      const now = parseNauBlock(block);
+      if (now.done && !wasDone) nauTodoJournal(block, 'completed');
+      else if (block.rpg && /^\s*DOING\b/i.test(block.text))
+        nauTodoJournal(block, 'started');
+      await nauRefresh();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    });
+  });
+  host.querySelectorAll('[data-nau-map]').forEach((b) =>
+    b.addEventListener('click', () => openPicker('todo-map', b.dataset.nauMap)));
+  host.querySelectorAll('[data-nau-unmap]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      nauUnmapBlock(nauBlockById(b.dataset.nauUnmap));
+      await nauRefresh();
+    }));
+  host.querySelectorAll('[data-nau-del]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const j = nau().journals[nau().selectedDate];
+      j.blocks = j.blocks.filter((x) => x.id !== b.dataset.nauDel);
+      await nauRefresh();
+    }));
+  $('nau-notes')?.addEventListener('input', (e) => {
+    nau().journals[nau().selectedDate].notes = e.target.value;
+    clearTimeout(nauSaveTimer);
+    nauSaveTimer = setTimeout(save, 400);
+  });
+  $('nau-import-file')?.addEventListener('change', async (e) => {
+    if (e.target.files[0]) await importNautilusBackup(e.target.files[0]);
+  });
+  host.querySelector('[data-nau-copy-summary]')?.addEventListener('click',
+    copyNauSummary);
+  host.querySelectorAll('[data-nau-rate]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const card = cardById(b.dataset.nauRate);
+      if (!card) return;
+      await persistDraftRating(card, Number(b.dataset.rating));
+      renderNautilus();
+    }));
+}
+async function importNautilusBackup(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch { toast(t('error.import')); return false; }
+  const incoming = normalizeNautilus(data?.nautilus || data);
+  if (!Object.keys(incoming.journals).length) { toast(t('error.import')); return false; }
+  const n = nau();
+  let added = 0;
+  for (const [key, j] of Object.entries(incoming.journals)) {
+    if (!n.journals[key]) { n.journals[key] = j; added += j.blocks.length; continue; }
+    const have = new Set(n.journals[key].blocks.map((b) => b.lineageId || b.id));
+    const haveSig = new Set(n.journals[key].blocks
+      .map((b) => nauSignature(parseNauBlock(b))));
+    for (const b of j.blocks) {
+      if (have.has(b.lineageId || b.id) ||
+          haveSig.has(nauSignature(parseNauBlock(b)))) continue;
+      n.journals[key].blocks.push(b); added++;
+    }
+    if (!n.journals[key].notes && j.notes) n.journals[key].notes = j.notes;
+  }
+  Object.assign(n.mappingRules, incoming.mappingRules);
+  if (data?.settings && !data?.cards) n.settings = incoming.settings;
+  ensureNauJournal(n.selectedDate);
+  await nauRefresh();
+  toast(t('nau.imported', { count: added }));
+  return true;
+}
+async function copyNauSummary() {
+  const n = nau();
+  const journal = n.journals[n.selectedDate];
+  const rows = nauSortedBlocks(journal,
+    nauSchedule(journal.blocks, n.settings, nauPlanFrom()));
+  const lines = ['# ' + n.selectedDate, ''];
+  for (const r of rows) {
+    if (!r.parsed.description) continue;
+    const map = r.parsed.mappedCard
+      ? ' → ' + displayText(r.parsed.mappedCard).fields.title : '';
+    lines.push('- [' + (r.parsed.done ? 'x' : ' ') + '] ' +
+      r.parsed.description + ' (' + r.parsed.plannedDuration + 'm)' + map);
+  }
+  if (journal.notes.trim()) lines.push('', journal.notes.trim());
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'));
+    toast(t('nau.copied'));
+  } catch { toast(t('error.import')); }
+}
+
+
 /* ---------- print ---------- */
 const LAYOUTS = { wallet: { perPage: 8, cols: 2 }, notebook: { perPage: 4, cols: 2 }, a6: { perPage: 4, cols: 2 } };
 function printCards() {
@@ -3292,15 +4429,15 @@ function printCardHtml(card, side) {
   if (side === 'front') {
     return `<div class="print-card"><p class="pk"><span>${esc(f.category)}</span>` +
       `</p>` +
-      `<h4>${esc(f.title)}</h4>` +
+      `<h4 class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</h4>` +
       (isPurposeCard(card) && f.whyMatters
-        ? `<p><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>` : '') +
-      `<p>${esc(f.front)}</p>${foot}</div>`;
+        ? `<p class="${isDefaultField(card, 'whyMatters', f.whyMatters) ? 'is-default-value' : ''}"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>` : '') +
+      `<p class="${isDefaultField(card, 'front', f.front) ? 'is-default-value' : ''}">${esc(f.front)}</p>${foot}</div>`;
   }
   return `<div class="print-card"><p class="pk"><span>${esc(t('card.back'))}</span>` +
-    `<span>${esc(f.title)}</span></p><p>${esc(f.back)}</p>` +
-    (f.obstacle ? `<p><strong>${esc(t('card.obstacle'))}</strong><br>${esc(f.obstacle)}</p>` : '') +
-    (f.ifThen ? `<p><strong>${esc(t('card.ifThen'))}</strong><br>${esc(f.ifThen)}</p>` : '') +
+    `<span class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</span></p><p class="${isDefaultField(card, 'back', f.back) ? 'is-default-value' : ''}">${esc(f.back)}</p>` +
+    (f.obstacle ? `<p class="${isDefaultField(card, 'obstacle', f.obstacle) ? 'is-default-value' : ''}"><strong>${esc(t('card.obstacle'))}</strong><br>${esc(f.obstacle)}</p>` : '') +
+    (f.ifThen ? `<p class="${isDefaultField(card, 'ifThen', f.ifThen) ? 'is-default-value' : ''}"><strong>${esc(t('card.ifThen'))}</strong><br>${esc(f.ifThen)}</p>` : '') +
     `${foot}</div>`;
 }
 function buildPrintArea() {
@@ -3331,10 +4468,10 @@ function buildPrintArea() {
 /* ---------- export / import ---------- */
 function exportBackup() {
   const payload = {
-    app: 'rpg-deck', schemaVersion: 13, appVersion: APP_VERSION,
+    app: 'rpg-deck', schemaVersion: 16, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     cards: sortedCards(), checkins: state.checkins, settings: state.settings,
-    session: state.session,
+    session: state.session, nautilus: state.nautilus,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -3348,7 +4485,10 @@ async function importBackup(file, mode) {
   let data;
   try { data = JSON.parse(await file.text()); }
   catch { toast(t('error.import')); return false; }
-  if (!data || !Array.isArray(data.cards)) { toast(t('error.import')); return false; }
+  if (!data || (!Array.isArray(data.cards) && !data.journals && !data.nautilus)) {
+    toast(t('error.import')); return false;
+  }
+  if (!Array.isArray(data.cards)) return importNautilusBackup(file);
   const incoming = data.cards.map(normalizeCard).filter(Boolean);
   if (mode === 'merge' && state) {
     const seen = new Set(state.cards.map((c) => c.id));
@@ -3361,10 +4501,31 @@ async function importBackup(file, mode) {
     incoming.forEach((c, i) => {
       c.links.roleIds = c.links.roleIds.map((x) => remap.get(x) || x);
       c.links.purposeIds = c.links.purposeIds.map((x) => remap.get(x) || x);
+      for (const entry of c.journal || []) {
+        for (const change of entry.changes || []) {
+          if (change.targetId) change.targetId = remap.get(change.targetId) || change.targetId;
+        }
+      }
       c.order = base + i;
       state.cards.push(c);
     });
     pruneLinks(state.cards);
+    if (data.nautilus) {
+      const inc = normalizeNautilus(data.nautilus);
+      const fix = (id) => remap.get(id) || id;
+      for (const j of Object.values(inc.journals)) for (const b of j.blocks)
+        if (b.rpg) b.rpg.cardId = fix(b.rpg.cardId);
+      for (const r of Object.values(inc.mappingRules)) r.cardId = fix(r.cardId);
+      const cur = nau();
+      for (const [key, j] of Object.entries(inc.journals)) {
+        if (!cur.journals[key]) { cur.journals[key] = j; continue; }
+        const have = new Set(cur.journals[key].blocks.map((b) => b.lineageId || b.id));
+        for (const b of j.blocks)
+          if (!have.has(b.lineageId || b.id)) cur.journals[key].blocks.push(b);
+        if (!cur.journals[key].notes && j.notes) cur.journals[key].notes = j.notes;
+      }
+      Object.assign(cur.mappingRules, inc.mappingRules);
+    }
     const incomingCheckins = normalizeCheckins(data.checkins);
     for (const [date, day] of Object.entries(incomingCheckins)) {
       const target = checkin(date);
@@ -3413,6 +4574,7 @@ async function importBackup(file, mode) {
     state.settings.sessionScope = SESSION_SCOPES.includes(data.settings?.sessionScope)
       ? data.settings.sessionScope : 'game';
     state.session = normalizeSession(data.session, state.cards);
+    if (data.nautilus) state.nautilus = normalizeNautilus(data.nautilus);
   }
   state.onboarded = true;
   cancelPendingAdvance(); reviewingSummary = false; sessionResumePending = true;
@@ -3460,7 +4622,11 @@ function positionTooltip(target) {
 function showTooltip(target) {
   if (guide || !target?.dataset?.tip) return;
   const tip = $('tooltip');
-  tip.textContent = t(target.dataset.tip);
+  tip.textContent = t(target.dataset.tip) +
+    ((target.classList?.contains('is-default-value') ||
+      target.querySelector?.('.is-default-value')?.classList?.contains('is-default-value')) &&
+      target.dataset.tip !== 'tip.defaultValue'
+      ? '\n' + t('tip.defaultValue') : '');
   // Associate the tooltip with the focusable control for screen readers.
   // Field tooltips live on the <label>, so describe its control instead.
   const control = target.matches('label')
@@ -3794,7 +4960,9 @@ function wire() {
       if (act === 'restore' && isRoleCard(card) && roleCount() >= MAX_ROLES) {
         toast(limitMessage('roleFull')); return;
       }
+      const archivedBefore = card.archived;
       card.archived = act === 'archive'; touchCard(card);
+      recordArchiveHistory(card, archivedBefore, card.archived);
       await save(); renderRpg(); renderToday(); renderArchivedSettings();
     }
   };
@@ -3988,6 +5156,8 @@ function wire() {
     }
   });
   $('card-form').addEventListener('submit', submitCard);
+  $('card-form').addEventListener('input', () =>
+    refreshEditorDefaultUi('f', dialogDefaultBaseline, dialogDefaultFields));
   $('f-category').addEventListener('input', updateWhyEditorVisibility);
   $('ie-category').addEventListener('input', updateWhyEditorVisibility);
   $('btn-cancel-card').addEventListener('click', () => $('card-dialog').close());
