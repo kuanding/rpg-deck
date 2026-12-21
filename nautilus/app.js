@@ -1,0 +1,2347 @@
+(() => {
+  "use strict";
+
+  const I18N =
+    globalThis.NAUTILUS_I18N ||
+    (typeof module !== "undefined" && module.exports
+      ? require("./translations.js")
+      : {
+          supported: ["en"],
+          detectLocale: () => "en",
+          translate: (_locale, key) => key,
+        });
+  const STORAGE_KEY = "nautilus-static-v1";
+  const STORAGE_VERSION = 1;
+  const SCHEDULE_INTERVAL = 10;
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const CENTER = { x: 340, y: 302 };
+  const LEGACY_DEFAULT_TITLES = new Set([
+    "今日計畫",
+    "Today's Plan",
+    "今日の予定",
+    "本日の予定",
+    "오늘 계획",
+    "แผนวันนี้",
+  ]);
+
+  const DEFAULT_SETTINGS = Object.freeze({
+    workdayStart: 8 * 60,
+    workdayEnd: 22 * 60,
+    defaultDuration: 15,
+    urgentTag: "!!!",
+    autoPostpone: true,
+    showDone: true,
+    theme: "system",
+    language: "system",
+  });
+
+  const SAMPLE_BLOCKS = Object.freeze([
+    { text: "TODO Morning review 20m", indent: 0 },
+    { text: "9:30-10:15 Team stand-up", indent: 0 },
+    { text: "TODO Product draft 90m d30%", indent: 0 },
+    { text: "TODO Call supplier 20m !!!", indent: 1 },
+    { text: "12:30-13:30 Lunch", indent: 0 },
+    { text: "TODO Reply to email 30m", indent: 0 },
+    { text: "15:00-15:45 Design critique", indent: 0 },
+    { text: "TODO Walk and reset 25m", indent: 0 },
+  ]);
+
+  let state = null;
+  let saveTimer = null;
+  let toastTimer = null;
+  let draggedId = null;
+  let pointerDrag = null;
+  let observedToday = null;
+  let activeLocale = "en";
+
+  /* RPG Deck bridge (the only addition to original Nautilus): each task
+     block may link to one Role/Purpose/Game card in the parent RPG Deck.
+     The cards index ({id,kind,title,archived}) lives in memory only and
+     arrives via postMessage; the link itself (block.rpg), its stable
+     lineageId, journal dedupe flags and description-signature mapping
+     rules persist in the normal Nautilus state. Standalone (not embedded)
+     Nautilus shows no chip and behaves exactly as before. */
+  let rpgCards = new Map();
+  const embeddedInRpg =
+    typeof window !== "undefined" && !!window.parent && window.parent !== window;
+  function postToParent(message) {
+    if (embeddedInRpg) window.parent.postMessage(message, window.location.origin);
+  }
+  function cleanRpgLink(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.cardId !== "string" || !raw.cardId) {
+      return null;
+    }
+    return {
+      cardId: raw.cardId.slice(0, 120),
+      kind: ["role", "purpose", "game"].includes(raw.kind) ? raw.kind : "game",
+      auto: raw.auto === true,
+    };
+  }
+  function cleanTodoJournal(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return {
+      added: raw.added === true,
+      started: raw.started === true,
+      completed: raw.completed === true,
+    };
+  }
+  function rpgMappingSignature(parsed, settings) {
+    // Match the RPG Deck signature: description (urgent tag stripped) |
+    // planned duration | urgent.
+    const tag = String((settings || state?.settings || DEFAULT_SETTINGS).urgentTag || "");
+    let description = parsed.description;
+    if (tag) {
+      description = description
+        .replace(new RegExp(`(^|\\s)${escapeRegExp(tag)}(?=$|\\s)`, "g"), "$1")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+    }
+    return `${description.toLocaleLowerCase()}|${parsed.plannedDuration}|${parsed.urgent}`;
+  }
+  function applyMappingRule(block, settings, rules) {
+    if (!block || block.rpg?.cardId) return false;
+    const parsed = parseBlock(block, settings || state?.settings || DEFAULT_SETTINGS);
+    if (!parsed.description || parsed.type !== "task") return false;
+    const rule = (rules || state?.mappingRules || {})[
+      rpgMappingSignature(parsed, settings || state?.settings)
+    ];
+    if (!rule?.cardId) return false;
+    block.rpg = { cardId: rule.cardId, kind: rule.kind, auto: true };
+    return true;
+  }
+  /* Journal evidence events for the parent, deduped per lineage + event
+     via block.todoJournal flags (carried across days). Un-completing
+     clears the completed flag so a later completion journals again. */
+  function emitTodoEvent(block, event) {
+    if (!block?.rpg?.cardId || !state) return;
+    block.todoJournal = block.todoJournal || {};
+    if (event === "uncompleted") {
+      block.todoJournal.completed = false;
+    } else {
+      // Standalone Nautilus must not consume the dedupe flags: the
+      // journal evidence is only written by the embedding RPG Deck.
+      if (!embeddedInRpg || block.todoJournal[event]) return;
+      block.todoJournal[event] = true;
+    }
+    postToParent({
+      type: "rpg-nautilus-todo-event",
+      event,
+      selectedDate: state.selectedDate,
+      block: normalizeBlock(block),
+    });
+  }
+  function emitMappedEvents(block) {
+    if (!block?.rpg?.cardId) return;
+    const parsed = parseBlock(block, state.settings);
+    if (!parsed.description || parsed.type !== "task") return;
+    emitTodoEvent(block, "added");
+    if (/^\s*DOING\b/i.test(block.text)) emitTodoEvent(block, "started");
+    if (parsed.done) emitTodoEvent(block, "completed");
+  }
+  function findBlockAnywhere(id) {
+    const current = currentJournal()?.blocks.find((item) => item.id === id);
+    if (current) return current;
+    for (const journal of Object.values(state.journals)) {
+      const found = journal.blocks.find((item) => item.id === id);
+      if (found) return found;
+    }
+    return null;
+  }
+  function applyRpgMap(blockId, card) {
+    const block = findBlockAnywhere(blockId);
+    if (!block || !card?.id) return;
+    block.rpg = {
+      cardId: String(card.id).slice(0, 120),
+      kind: ["role", "purpose", "game"].includes(card.kind) ? card.kind : "game",
+      auto: false,
+    };
+    rpgCards.set(block.rpg.cardId, {
+      id: block.rpg.cardId, kind: block.rpg.kind,
+      title: String(card.title || ""), archived: card.archived === true,
+    });
+    const parsed = parseBlock(block, state.settings);
+    if (parsed.description && parsed.type === "task") {
+      state.mappingRules = state.mappingRules || {};
+      state.mappingRules[rpgMappingSignature(parsed, state.settings)] = {
+        cardId: block.rpg.cardId, kind: block.rpg.kind,
+      };
+    }
+    emitMappedEvents(block);
+    saveState(true);
+    renderBlocks();
+    renderSchedule();
+  }
+  function unmapBlock(blockId) {
+    const block = findBlockAnywhere(blockId);
+    if (!block?.rpg) return;
+    const parsed = parseBlock(block, state.settings);
+    if (state.mappingRules) delete state.mappingRules[rpgMappingSignature(parsed, state.settings)];
+    delete block.rpg;
+    saveState(true);
+    renderBlocks();
+    renderSchedule();
+  }
+  function linkChip(block, parsed) {
+    if (!embeddedInRpg || parsed.type !== "task" || !parsed.description) return null;
+    const wrap = document.createElement("span");
+    wrap.className = "rpg-link-wrap";
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = block.rpg ? "rpg-link-chip mapped" : "rpg-link-chip";
+    if (block.rpg) {
+      const card = rpgCards.get(block.rpg.cardId);
+      const kind = card?.kind || block.rpg.kind;
+      const kindLabel = t(
+        kind === "role" ? "rpgKindRole" : kind === "purpose" ? "rpgKindPurpose" : "rpgKindGame",
+      );
+      chip.textContent =
+        kindLabel +
+        (card?.title ? ` · ${card.title}` : "") +
+        (card?.archived ? ` · ${t("rpgArchived")}` : "") +
+        (block.rpg.auto ? ` · ${t("rpgAuto")}` : "");
+      chip.title = t("rpgChangeLink");
+    } else {
+      chip.textContent = t("rpgLink");
+      chip.title = t("rpgLinkTitle");
+    }
+    chip.setAttribute("aria-label", `${chip.title}: ${parsed.description}`);
+    chip.addEventListener("click", () =>
+      postToParent({
+        type: "rpg-nautilus-open-picker",
+        blockId: block.id,
+        lineageId: block.lineageId || block.id,
+        text: block.text,
+        selectedDate: state.selectedDate,
+      }),
+    );
+    wrap.append(chip);
+    if (block.rpg) {
+      const unlink = document.createElement("button");
+      unlink.type = "button";
+      unlink.className = "rpg-link-unlink";
+      unlink.textContent = "×";
+      unlink.title = t("rpgUnlink");
+      unlink.setAttribute("aria-label", `${t("rpgUnlink")}: ${parsed.description}`);
+      unlink.addEventListener("click", () => unmapBlock(block.id));
+      wrap.append(unlink);
+    }
+    return wrap;
+  }
+
+  function requestedLocale(settings = state?.settings) {
+    const selected = settings?.language || "system";
+    if (selected !== "system" && I18N.supported.includes(selected)) return selected;
+    const languages =
+      typeof navigator === "undefined"
+        ? ["en"]
+        : navigator.languages?.length
+          ? navigator.languages
+          : [navigator.language];
+    return I18N.detectLocale(languages);
+  }
+
+  function t(key, variables = {}) {
+    return I18N.translate(activeLocale, key, variables);
+  }
+
+  function defaultJournalTitle(key) {
+    return key === localDateKey()
+      ? t("defaultTodayTitle")
+      : t("defaultDateTitle", { date: formatDateLabel(key) });
+  }
+
+  function setText(id, key) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = t(key);
+  }
+
+  function setAttribute(id, attribute, key) {
+    const element = document.getElementById(id);
+    if (element) element.setAttribute(attribute, t(key));
+  }
+
+  function applyTranslations() {
+    if (typeof document === "undefined") return;
+    activeLocale = requestedLocale();
+    document.documentElement.lang = activeLocale;
+    document.title = `Nautilus — ${t("spiralTitle")}`;
+
+    const textMap = {
+      "brand-tagline": "brandTagline",
+      "today-button": "todayButton",
+      "import-button": "importButton",
+      "export-button": "backupButton",
+      "save-state-copy": "saved",
+      "add-block-label": "addBlock",
+      "completed-blocks-title": "completed",
+      "overflow-title": "overflowTitle",
+      "spiral-svg-title": "spiralSvgTitle",
+      "spiral-svg-description": "spiralSvgDescription",
+      "empty-title": "emptyTitle",
+      "empty-copy": "emptyCopy",
+      "legend-task": "flexibleTask",
+      "legend-event": "fixedEvent",
+      "legend-urgent": "urgent",
+      "legend-done": "completed",
+      "now-label": "nowLabel",
+      "interaction-note": "interaction",
+      "work-notes-title": "workNotesTitle",
+      "work-notes-hint": "workNotesHint",
+      "copy-summary-label": "copySummary",
+      "copy-summary-hint": "copySummaryHint",
+      "other-editions-label": "otherEditions",
+      "logseq-edition-link": "logseqEdition",
+      "chrome-edition-link": "chromeEdition",
+      "preferences-label": "preferences",
+      "settings-title": "settingsTitle",
+      "drawer-import": "importRestore",
+      "drawer-export": "downloadBackup",
+      "workday-start-label": "workdayStart",
+      "workday-end-label": "workdayEnd",
+      "default-duration-label": "defaultDuration",
+      "minutes-label": "minutes",
+      "urgent-tag-label": "urgentMarker",
+      "appearance-label": "appearance",
+      "language-label": "language",
+      "theme-system-option": "themeSystem",
+      "theme-light-option": "themeLight",
+      "theme-dark-option": "themeDark",
+      "language-system-option": "languageSystem",
+      "language-en-option": "languageEnglish",
+      "language-zh-option": "languageTraditionalChinese",
+      "language-ja-option": "languageJapanese",
+      "language-ko-option": "languageKorean",
+      "language-th-option": "languageThai",
+      "auto-postpone-label": "autoPostpone",
+      "auto-postpone-copy": "autoPostponeDescription",
+      "show-done-label": "showDone",
+      "show-done-copy": "showDoneDescription",
+      "reset-data": "resetSample",
+      "save-settings": "finish",
+    };
+    for (const [id, key] of Object.entries(textMap)) setText(id, key);
+
+    document.getElementById("syntax-copy").innerHTML = t("hintHtml");
+    document.getElementById("site-credit").innerHTML = t("creditHtml");
+
+    setAttribute("today-button", "title", "todayButton");
+    setAttribute("settings-button", "aria-label", "settingsAria");
+    setAttribute("mobile-settings-button", "aria-label", "settingsAria");
+    setAttribute("previous-day", "aria-label", "previousDay");
+    setAttribute("next-day", "aria-label", "nextDay");
+    setAttribute("dismiss-hint", "aria-label", "dismissHint");
+    setAttribute("work-notes-input", "placeholder", "workNotesPlaceholder");
+    setAttribute("close-settings", "aria-label", "closeSettings");
+    setAttribute("block-list", "aria-label", "blockListAria");
+    setAttribute("completed-block-list", "aria-label", "completedBlockListAria");
+    const dateSrLabel = document.querySelector(".date-nav .sr-only");
+    if (dateSrLabel) dateSrLabel.textContent = t("chooseDate");
+    document.dispatchEvent(
+      new CustomEvent("nautilus:locale-changed", {
+        detail: { locale: activeLocale },
+      }),
+    );
+  }
+
+  function createId() {
+    if (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function") {
+      return globalThis.crypto.randomUUID();
+    }
+    return `b-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  function localDateKey(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  function dateFromKey(key) {
+    const [year, month, day] = key.split("-").map(Number);
+    return new Date(year, month - 1, day, 12, 0, 0, 0);
+  }
+
+  function shiftDateKey(key, amount) {
+    const date = dateFromKey(key);
+    date.setDate(date.getDate() + amount);
+    return localDateKey(date);
+  }
+
+  function formatDateLabel(key, locale = activeLocale) {
+    return new Intl.DateTimeFormat(locale, {
+      month: "long",
+      day: "numeric",
+      weekday: "short",
+    }).format(dateFromKey(key));
+  }
+
+  function formatDateHeading(key, locale = activeLocale) {
+    return new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      weekday: "long",
+    }).format(dateFromKey(key));
+  }
+
+  function formatClock(minutes) {
+    const safe = Math.max(0, Math.min(1439, Math.round(minutes)));
+    const hours = Math.floor(safe / 60);
+    const mins = safe % 60;
+    return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+  }
+
+  function currentMinute() {
+    const now = new Date();
+    return now.getHours() * 60 + now.getMinutes();
+  }
+
+  function timeInputValue(minutes) {
+    return formatClock(minutes);
+  }
+
+  function timeInputMinutes(value, fallback) {
+    const match = String(value).match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return fallback;
+    const result = Number(match[1]) * 60 + Number(match[2]);
+    return Number.isFinite(result) ? result : fallback;
+  }
+
+  function cloneSampleBlocks() {
+    return SAMPLE_BLOCKS.map((block) => {
+      const id = createId();
+      return { ...block, id, lineageId: id };
+    });
+  }
+
+  function emptyJournal(key, blocks = [], rolledOverFrom = null) {
+    return {
+      title: defaultJournalTitle(key),
+      titleCustomized: false,
+      blocks,
+      notes: "",
+      rolledOverFrom,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  function isStorageAvailable() {
+    try {
+      const key = "__nautilus_storage_test__";
+      localStorage.setItem(key, key);
+      localStorage.removeItem(key);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function normalizeBlock(block) {
+    const id = typeof block?.id === "string" && block.id ? block.id : createId();
+    const rpg = cleanRpgLink(block?.rpg);
+    const todoJournal = cleanTodoJournal(block?.todoJournal);
+    return {
+      id,
+      text: typeof block?.text === "string" ? block.text : "",
+      indent: Math.max(0, Math.min(6, Number(block?.indent) || 0)),
+      lineageId:
+        typeof block?.lineageId === "string" && block.lineageId
+          ? block.lineageId.slice(0, 120)
+          : id,
+      ...(rpg ? { rpg } : {}),
+      ...(todoJournal ? { todoJournal } : {}),
+    };
+  }
+
+  function normalizeState(raw) {
+    const next = {
+      version: STORAGE_VERSION,
+      selectedDate: localDateKey(),
+      settings: { ...DEFAULT_SETTINGS },
+      journals: {},
+      mappingRules: {},
+      hintDismissed: false,
+    };
+    if (!raw || typeof raw !== "object") return next;
+
+    if (raw.settings && typeof raw.settings === "object") {
+      next.settings = { ...DEFAULT_SETTINGS, ...raw.settings };
+    }
+    next.settings.workdayStart = clamp(Number(next.settings.workdayStart), 0, 1430);
+    next.settings.workdayEnd = clamp(Number(next.settings.workdayEnd), 10, 1440);
+    next.settings.defaultDuration = clamp(Number(next.settings.defaultDuration), 5, 240);
+    next.settings.urgentTag = String(next.settings.urgentTag || "!!!").slice(0, 20);
+    next.settings.theme = ["system", "light", "dark"].includes(next.settings.theme)
+      ? next.settings.theme
+      : "system";
+    next.settings.language = ["system", ...I18N.supported].includes(next.settings.language)
+      ? next.settings.language
+      : "system";
+
+    if (raw.journals && typeof raw.journals === "object") {
+      for (const [key, journal] of Object.entries(raw.journals)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !journal || typeof journal !== "object") continue;
+        const normalizedTitle =
+          typeof journal.title === "string" ? journal.title : defaultJournalTitle(key);
+        next.journals[key] = {
+          title: normalizedTitle,
+          titleCustomized:
+            typeof journal.titleCustomized === "boolean"
+              ? journal.titleCustomized
+              : !LEGACY_DEFAULT_TITLES.has(normalizedTitle),
+          blocks: Array.isArray(journal.blocks) ? journal.blocks.map(normalizeBlock) : [],
+          notes: typeof journal.notes === "string" ? journal.notes : "",
+          rolledOverFrom:
+            typeof journal.rolledOverFrom === "string" ? journal.rolledOverFrom : null,
+          createdAt: journal.createdAt || new Date().toISOString(),
+        };
+      }
+    }
+    next.hintDismissed = Boolean(raw.hintDismissed);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw.selectedDate || "")) {
+      next.selectedDate = raw.selectedDate;
+    }
+    next.settings.autoPostpone = next.settings.autoPostpone !== false;
+    next.settings.showDone = next.settings.showDone !== false;
+    if (raw.mappingRules && typeof raw.mappingRules === "object") {
+      for (const [signature, rule] of Object.entries(raw.mappingRules)) {
+        const clean = cleanRpgLink(rule);
+        if (clean) {
+          next.mappingRules[String(signature).slice(0, 300)] = {
+            cardId: clean.cardId,
+            kind: clean.kind,
+          };
+        }
+      }
+    }
+    return next;
+  }
+
+  function loadState() {
+    if (!isStorageAvailable()) {
+      return normalizeState(null);
+    }
+    try {
+      return normalizeState(JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"));
+    } catch (error) {
+      console.warn("Nautilus could not read browser storage.", error);
+      return normalizeState(null);
+    }
+  }
+
+  function previousJournalKey(targetKey) {
+    return Object.keys(state.journals)
+      .filter((key) => key < targetKey)
+      .sort()
+      .at(-1);
+  }
+
+  function carryOverBlocks(blocks, settings = DEFAULT_SETTINGS) {
+    return blocks
+      .filter((block) => {
+        const parsed = parseBlock(block, settings);
+        return parsed.type === "task" && !parsed.done && parsed.description;
+      })
+      .map((block) => ({
+        id: createId(),
+        indent: block.indent,
+        lineageId: block.lineageId || block.id,
+        ...(block.rpg ? { rpg: { ...block.rpg } } : {}),
+        ...(block.todoJournal ? { todoJournal: { ...block.todoJournal } } : {}),
+        text: block.text
+          .replace(/^\s*(DONE|CANCELED|CANCELLED)\b\s*/i, "TODO ")
+          .replace(/(^|\s)d\d{1,2}(?::\d{1,2})?(?=$|\s|[),.;])/g, "$1")
+          .trim(),
+      }));
+  }
+
+  function rolloverBlocks(sourceKey) {
+    const source = state.journals[sourceKey];
+    if (!source) return [];
+    return carryOverBlocks(source.blocks, state.settings);
+  }
+
+  function carrySignature(block) {
+    const parsed = parseBlock(block, state.settings);
+    return `${parsed.description.toLocaleLowerCase()}|${parsed.plannedDuration}|${parsed.urgent}`;
+  }
+
+  function ensureJournal(key, options = {}) {
+    const sourceKey = previousJournalKey(key);
+    const existing = state.journals[key];
+    if (existing) {
+      if (
+        options.rollover !== false &&
+        sourceKey &&
+        existing.rolledOverFrom !== sourceKey
+      ) {
+        const existingTasks = new Set(
+          existing.blocks
+            .filter((block) => parseBlock(block, state.settings).type === "task")
+            .map(carrySignature),
+        );
+        const existingLineages = new Set(
+          existing.blocks.map((block) => block.lineageId || block.id),
+        );
+        const carried = rolloverBlocks(sourceKey).filter(
+          (block) =>
+            !existingLineages.has(block.lineageId) &&
+            !existingTasks.has(carrySignature(block)),
+        );
+        carried.forEach((block) => {
+          applyMappingRule(block);
+          emitMappedEvents(block);
+        });
+        existing.blocks.unshift(...carried);
+        existing.rolledOverFrom = sourceKey;
+        return { created: false, carried: carried.length, sourceKey };
+      }
+      return { created: false, carried: 0 };
+    }
+    const carried =
+      options.rollover !== false && sourceKey ? rolloverBlocks(sourceKey) : [];
+    carried.forEach((block) => {
+      applyMappingRule(block);
+      emitMappedEvents(block);
+    });
+    state.journals[key] = emptyJournal(
+      key,
+      carried,
+      options.rollover !== false ? sourceKey || null : null,
+    );
+    return { created: true, carried: carried.length, sourceKey };
+  }
+
+  function currentJournal() {
+    return state.journals[state.selectedDate];
+  }
+
+  function saveState(immediate = false) {
+    const indicator = document.getElementById("save-state");
+    const indicatorCopy = document.getElementById("save-state-copy");
+    if (indicator) {
+      indicator.classList.add("saving");
+      indicatorCopy.textContent = t("saving");
+    }
+    clearTimeout(saveTimer);
+
+    const commit = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        if (indicator) {
+          indicator.classList.remove("saving");
+          indicatorCopy.textContent = t("saved");
+        }
+      } catch (error) {
+        console.warn("Nautilus could not save browser storage.", error);
+        if (indicator) {
+          indicator.classList.remove("saving");
+          indicatorCopy.textContent = t("storageError");
+        }
+      }
+      // Mirror into the parent RPG Deck backup (debounced by saveState).
+      postToParent({
+        type: "rpg-nautilus-state",
+        state: JSON.parse(JSON.stringify(state)),
+      });
+    };
+    if (immediate) commit();
+    else saveTimer = setTimeout(commit, 180);
+  }
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function parseClockToken(raw) {
+    const match = raw.trim().match(/^(\d{1,2})(?::(\d{1,2}))?\s*(am|pm)?$/i);
+    if (!match) return null;
+    const hour = Number(match[1]);
+    const minute = match[2] == null ? 0 : Number(match[2]);
+    const meridiem = match[3] ? match[3].toLowerCase() : null;
+    if (minute > 59 || (meridiem ? hour < 1 || hour > 12 : hour > 23)) return null;
+    return { hour, minute, meridiem };
+  }
+
+  function clockCandidates(token, inferMeridiem) {
+    if (token.meridiem === "am") {
+      return [(token.hour === 12 ? 0 : token.hour) * 60 + token.minute];
+    }
+    if (token.meridiem === "pm") {
+      return [(token.hour === 12 ? 12 : token.hour + 12) * 60 + token.minute];
+    }
+    if (inferMeridiem && token.hour >= 1 && token.hour <= 12) {
+      const amHour = token.hour === 12 ? 0 : token.hour;
+      const pmHour = token.hour === 12 ? 12 : token.hour + 12;
+      return [...new Set([amHour * 60 + token.minute, pmHour * 60 + token.minute])];
+    }
+    return [token.hour * 60 + token.minute];
+  }
+
+  function parseTimeRange(text) {
+    const token = String.raw`\d{1,2}(?::\d{1,2})?(?:\s*(?:am|pm))?`;
+    const rangePattern = new RegExp(
+      String.raw`(^|[\s(])(${token})\s*(?:-|–|to)\s*(${token})(?=$|[\s),.;])`,
+      "i",
+    );
+    const match = text.match(rangePattern);
+    if (!match) return { range: null, cleaned: text };
+    const fromToken = parseClockToken(match[2]);
+    const toToken = parseClockToken(match[3]);
+    if (!fromToken || !toToken) return { range: null, cleaned: text };
+
+    const inferMeridiem = Boolean(fromToken.meridiem || toToken.meridiem);
+    const candidates = [];
+    for (const from of clockCandidates(fromToken, inferMeridiem)) {
+      for (const to of clockCandidates(toToken, inferMeridiem)) {
+        if (to > from) candidates.push([from, to]);
+      }
+    }
+    candidates.sort((a, b) => a[1] - a[0] - (b[1] - b[0]));
+    if (!candidates.length) return { range: null, cleaned: text };
+    return {
+      range: candidates[0],
+      cleaned: text.replace(match[0], match[1]).replace(/\s{2,}/g, " "),
+    };
+  }
+
+  function parseBlock(block, settings = DEFAULT_SETTINGS) {
+    let cleaned = String(block.text || "").replace(/\[([^\]]*?)]\(.*?\)/g, "$1");
+    const tag = String(settings.urgentTag || "");
+    const urgent = tag
+      ? new RegExp(`(^|\\s)${escapeRegExp(tag)}(?=$|\\s)`).test(cleaned)
+      : false;
+
+    const time = parseTimeRange(cleaned);
+    cleaned = time.cleaned;
+
+    const durationMatch = cleaned.match(/(^|\s)([1-9]\d{0,2})\s*(min|m)(?=$|\s|[),.;])/i);
+    const plannedDuration = durationMatch
+      ? Number(durationMatch[2])
+      : Number(settings.defaultDuration);
+    if (durationMatch) cleaned = cleaned.replace(durationMatch[0], durationMatch[1]);
+
+    const progressMatch = cleaned.match(/(^|\s)d(\d{1,3})%(?=$|\s|[),.;])/);
+    const progress = progressMatch ? clamp(Number(progressMatch[2]), 0, 100) : 0;
+    if (progressMatch) cleaned = cleaned.replace(progressMatch[0], progressMatch[1]);
+
+    const doneTimeMatch = cleaned.match(/(^|\s)d(\d{1,2})(?::(\d{1,2}))?(?=$|\s|[),.;])/);
+    let doneAt = null;
+    if (doneTimeMatch) {
+      const hour = Number(doneTimeMatch[2]);
+      const minute = Number(doneTimeMatch[3] || 0);
+      if (hour < 24 && minute < 60) {
+        doneAt = hour * 60 + minute;
+        cleaned = cleaned.replace(doneTimeMatch[0], doneTimeMatch[1]);
+      }
+    }
+
+    const done = /^\s*(DONE|CANCELED|CANCELLED)\b/i.test(cleaned);
+    const type = time.range ? "event" : "task";
+    const remainingDuration = done
+      ? plannedDuration
+      : Math.max(1, Math.round(((100 - progress) / 100) * plannedDuration));
+
+    const description = cleaned
+      .replace(/\b(TODO|DOING|NOW|LATER|DONE|CANCELED|CANCELLED|WAITING)\b/gi, "")
+      .replace(/\[#[A-C]]/g, "")
+      .replace(/#?\[\[(.*?)]]/g, "$1")
+      .replace(/\*\*(.*?)\*\*/g, "$1")
+      .replace(/__(.*?)__/g, "$1")
+      .replace(/\^\^(.*?)\^\^/g, "$1")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+
+    return {
+      id: block.id,
+      source: block,
+      description,
+      type,
+      meeting: type === "event",
+      todo: type === "task",
+      done,
+      doneAt,
+      progress,
+      plannedDuration,
+      duration: remainingDuration,
+      urgent,
+      start: doneAt != null ? Math.max(0, doneAt - plannedDuration) : time.range?.[0] ?? null,
+      end: doneAt != null ? doneAt : time.range?.[1] ?? null,
+    };
+  }
+
+  function addStartAfter(events) {
+    let startAfter = 0;
+    return events.map((event) => {
+      if (event.meeting) {
+        startAfter = Math.max(startAfter, event.end);
+        return event;
+      }
+      return { ...event, startAfter };
+    });
+  }
+
+  function freeEvent(start, end) {
+    return {
+      id: `free-${start}-${end}`,
+      description: "",
+      freetime: true,
+      start,
+      end,
+    };
+  }
+
+  function fillDay(events, workdayStart, planFromTime, workdayEnd) {
+    let todos = events.filter((event) => event.todo && !event.done);
+    let meetings = events
+      .filter((event) => event.meeting)
+      .sort((a, b) => a.start - b.start);
+    let time = workdayStart;
+    const result = [];
+    const planningEnd = Math.max(workdayStart, workdayEnd);
+    const effectivePlanFrom = clamp(planFromTime, workdayStart, planningEnd);
+
+    for (let guard = 0; guard < 10000; guard += 1) {
+      if (time >= planningEnd) {
+        return result.concat(meetings);
+      }
+      if (!todos.length && !meetings.length) {
+        if (time < planningEnd) result.push(freeEvent(time, planningEnd));
+        return result;
+      }
+
+      const meeting = meetings[0];
+      if (meeting && meeting.start <= time) {
+        result.push(meeting);
+        time = Math.max(time, meeting.end);
+        meetings = meetings.slice(1);
+        continue;
+      }
+
+      const gapEnd = Math.min(meeting ? meeting.start : planningEnd, planningEnd);
+      if (time < effectivePlanFrom) {
+        const end = Math.min(gapEnd, effectivePlanFrom);
+        if (end > time) result.push(freeEvent(time, end));
+        time = end;
+        continue;
+      }
+
+      const todo = todos[0];
+      if (!todo) {
+        if (gapEnd > time) result.push(freeEvent(time, gapEnd));
+        time = gapEnd;
+        continue;
+      }
+
+      if ((todo.startAfter || 0) > time) {
+        const end = Math.min(gapEnd, todo.startAfter);
+        if (end > time) {
+          result.push(freeEvent(time, end));
+          time = end;
+          continue;
+        }
+      }
+
+      if (time + todo.duration <= gapEnd && (todo.startAfter || 0) <= time) {
+        result.push({ ...todo, start: time, end: time + todo.duration });
+        time += todo.duration;
+        todos = todos.slice(1);
+        continue;
+      }
+
+      if (gapEnd > time) {
+        result.push(freeEvent(time, gapEnd));
+        time = gapEnd;
+        continue;
+      }
+
+      // A zero-length gap can only occur at a meeting boundary.
+      if (meeting) continue;
+      return result;
+    }
+    return result;
+  }
+
+  function populateSchedule(blocks, planFromTime, settings = DEFAULT_SETTINGS) {
+    const parsed = blocks
+      .map((block) => parseBlock(block, settings))
+      .filter((event) => event.description);
+    const sequenced = addStartAfter(parsed).map((event, index) => ({
+      ...event,
+      _index: index,
+    }));
+    // RPG link ranking: linked flexible todos schedule (and overflow)
+    // above unlinked ones, urgent first within each group; fixed events
+    // keep their time. The block list itself keeps the user's order.
+    const rank = (event) =>
+      (event.source?.rpg?.cardId ? 0 : 2) + (event.urgent ? 0 : 1);
+    const flexible = sequenced
+      .filter((event) => event.todo && !event.done)
+      .sort((a, b) => rank(a) - rank(b) || a._index - b._index);
+    const rest = sequenced.filter((event) => !(event.todo && !event.done));
+    const scheduled = fillDay(
+      [...flexible, ...rest],
+      settings.workdayStart,
+      planFromTime,
+      settings.workdayEnd,
+    );
+    const done = sequenced.filter(
+      (event) => event.todo && event.done && event.doneAt != null,
+    );
+    const scheduledIds = new Set(
+      scheduled
+        .filter((event) => event.todo && event.start != null && event.end != null)
+        .map((event) => event.id),
+    );
+    const overflow = flexible.filter((event) => !scheduledIds.has(event.id));
+    return { parsed, scheduled, done, overflow };
+  }
+
+  function planFromForSelectedDay(settings) {
+    if (!settings.autoPostpone || state.selectedDate !== localDateKey()) {
+      return settings.workdayStart;
+    }
+    return Math.ceil(currentMinute() / SCHEDULE_INTERVAL) * SCHEDULE_INTERVAL;
+  }
+
+  function resizeTextarea(textarea) {
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.max(30, textarea.scrollHeight)}px`;
+  }
+
+  function blockMeta(parsed) {
+    if (parsed.type === "event") {
+      return `${formatClock(parsed.start)}–${formatClock(parsed.end)}`;
+    }
+    if (parsed.done) {
+      return parsed.doneAt == null ? t("completed") : `✓ ${formatClock(parsed.doneAt)}`;
+    }
+    if (parsed.progress) return `${parsed.progress}%`;
+    return `${parsed.plannedDuration}m`;
+  }
+
+  function renderBlocks(focusId = null, caret = "end") {
+    const list = document.getElementById("block-list");
+    const completedList = document.getElementById("completed-block-list");
+    const completedSection = document.getElementById("completed-blocks");
+    const journal = currentJournal();
+    list.replaceChildren();
+    completedList.replaceChildren();
+    // Description-signature rules auto-map new/carried/edited todos;
+    // mapped todos journal their "added" evidence once per lineage.
+    let autoMapped = false;
+    for (const block of journal.blocks) {
+      if (applyMappingRule(block)) autoMapped = true;
+      emitMappedEvents(block);
+    }
+    if (autoMapped) saveState();
+
+    journal.blocks.forEach((block) => {
+      const parsed = parseBlock(block, state.settings);
+      const row = document.createElement("div");
+      row.className = [
+        "block-row",
+        parsed.type,
+        parsed.done ? "done" : "",
+        parsed.urgent ? "urgent" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      row.dataset.id = block.id;
+      row.draggable = true;
+      row.setAttribute("role", "listitem");
+      row.style.setProperty("--indent", block.indent);
+
+      const handle = document.createElement("button");
+      handle.type = "button";
+      handle.className = "drag-handle";
+      handle.textContent = "⠿";
+      handle.title = t("dragReorder");
+      handle.setAttribute("aria-label", t("dragReorder"));
+      handle.addEventListener("pointerdown", (event) => beginPointerDrag(event, block.id));
+
+      const marker =
+        parsed.type === "task"
+          ? document.createElement("button")
+          : document.createElement("span");
+      marker.className = parsed.type === "task" ? "task-toggle" : "block-bullet";
+      if (parsed.type === "task") {
+        marker.type = "button";
+        marker.title = parsed.done ? t("markUndone") : t("markDone");
+        marker.setAttribute("aria-label", marker.title);
+        marker.addEventListener("click", () => toggleDone(block.id));
+      }
+
+      const input = document.createElement("textarea");
+      input.className = "block-input";
+      input.rows = 1;
+      input.value = block.text;
+      input.placeholder = t("blockPlaceholder");
+      input.dataset.id = block.id;
+      input.setAttribute("aria-label", t("blockContent"));
+      input.addEventListener("input", () => {
+        const wasDone = parseBlock(block, state.settings).done;
+        const wasDoing = /^\s*DOING\b/i.test(block.text);
+        block.text = input.value;
+        const now = parseBlock(block, state.settings);
+        if (block.rpg) {
+          if (!wasDoing && /^\s*DOING\b/i.test(block.text)) {
+            emitTodoEvent(block, "started");
+          }
+          if (!wasDone && now.done) emitTodoEvent(block, "completed");
+          if (wasDone && !now.done) emitTodoEvent(block, "uncompleted");
+        }
+        resizeTextarea(input);
+        updateRowAppearance(row, block);
+        scheduleRender();
+        saveState();
+      });
+      input.addEventListener("change", () => {
+        // Editing finished: a signature-rule match auto-maps the todo.
+        if (applyMappingRule(block)) {
+          emitMappedEvents(block);
+          saveState();
+          renderBlocks(block.id);
+          renderSchedule();
+        }
+      });
+      input.addEventListener("keydown", (event) => handleBlockKeydown(event, block.id));
+
+      const meta = document.createElement("span");
+      meta.className = "block-meta";
+      meta.textContent = blockMeta(parsed);
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "block-delete";
+      deleteButton.textContent = "×";
+      deleteButton.title = t("deleteBlock");
+      deleteButton.setAttribute("aria-label", t("deleteBlock"));
+      deleteButton.addEventListener("click", () => deleteBlock(block.id));
+
+      const chip = linkChip(block, parsed);
+      if (chip) row.classList.add("has-rpg-chip");
+      row.append(handle, marker, input, ...(chip ? [chip] : []), meta, deleteButton);
+      row.addEventListener("dragstart", handleDragStart);
+      row.addEventListener("dragover", handleDragOver);
+      row.addEventListener("drop", handleDrop);
+      row.addEventListener("dragend", handleDragEnd);
+      const targetList = parsed.type === "task" && parsed.done ? completedList : list;
+      targetList.append(row);
+      resizeTextarea(input);
+    });
+
+    completedSection.hidden = completedList.childElementCount === 0;
+    if (!journal.blocks.length) {
+      addBlock(null, "", 0, false);
+      return;
+    }
+
+    if (focusId) {
+      requestAnimationFrame(() => {
+        const input = document.querySelector(`textarea[data-id="${CSS.escape(focusId)}"]`);
+        if (!input) return;
+        input.focus();
+        const position = caret === "start" ? 0 : input.value.length;
+        input.setSelectionRange(position, position);
+      });
+    }
+  }
+
+  function updateRowAppearance(row, block) {
+    const parsed = parseBlock(block, state.settings);
+    row.classList.toggle("task", parsed.type === "task");
+    row.classList.toggle("event", parsed.type === "event");
+    row.classList.toggle("done", parsed.done);
+    row.classList.toggle("urgent", parsed.urgent);
+    const marker = row.children[1];
+    const desired = parsed.type === "task" ? "button" : "span";
+    if (marker.tagName.toLowerCase() !== desired) {
+      renderBlocks(block.id);
+      return;
+    }
+    row.querySelector(".block-meta").textContent = blockMeta(parsed);
+    const wantChip =
+      embeddedInRpg && parsed.type === "task" && Boolean(parsed.description);
+    if (wantChip !== Boolean(row.querySelector(".rpg-link-wrap"))) {
+      renderBlocks(block.id);
+    }
+  }
+
+  function addBlock(afterId = null, text = "", indent = 0, render = true) {
+    const blocks = currentJournal().blocks;
+    const id = createId();
+    const block = { id, text, indent, lineageId: id };
+    if (text && applyMappingRule(block)) emitMappedEvents(block);
+    const index = afterId ? blocks.findIndex((item) => item.id === afterId) + 1 : blocks.length;
+    blocks.splice(index < 0 ? blocks.length : index, 0, block);
+    saveState();
+    if (render) {
+      renderBlocks(block.id);
+      renderSchedule();
+    }
+    return block;
+  }
+
+  function deleteBlock(id) {
+    const blocks = currentJournal().blocks;
+    const index = blocks.findIndex((block) => block.id === id);
+    if (index < 0) return;
+    if (blocks.length === 1) {
+      blocks[0].text = "";
+      blocks[0].indent = 0;
+      blocks[0].lineageId = blocks[0].id;
+      delete blocks[0].rpg;
+      delete blocks[0].todoJournal;
+      saveState();
+      renderBlocks(blocks[0].id);
+      renderSchedule();
+      return;
+    }
+    blocks.splice(index, 1);
+    const next = blocks[Math.min(index, blocks.length - 1)];
+    saveState();
+    renderBlocks(next?.id);
+    renderSchedule();
+  }
+
+  function moveBlock(id, amount) {
+    const blocks = currentJournal().blocks;
+    const from = blocks.findIndex((block) => block.id === id);
+    const to = clamp(from + amount, 0, blocks.length - 1);
+    if (from < 0 || from === to) return;
+    const [block] = blocks.splice(from, 1);
+    blocks.splice(to, 0, block);
+    saveState();
+    renderBlocks(id);
+    renderSchedule();
+  }
+
+  function handleBlockKeydown(event, id) {
+    const blocks = currentJournal().blocks;
+    const index = blocks.findIndex((block) => block.id === id);
+    const block = blocks[index];
+    if (!block) return;
+
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      const input = event.currentTarget;
+      const start = input.selectionStart;
+      const before = block.text.slice(0, start);
+      const after = block.text.slice(input.selectionEnd);
+      block.text = before;
+      const created = addBlock(id, after, block.indent, false);
+      saveState();
+      renderBlocks(created.id, "start");
+      renderSchedule();
+      return;
+    }
+    if (event.key === "Backspace" && block.text === "" && blocks.length > 1) {
+      event.preventDefault();
+      deleteBlock(id);
+      return;
+    }
+    if (event.key === "Tab") {
+      event.preventDefault();
+      block.indent = clamp(block.indent + (event.shiftKey ? -1 : 1), 0, 6);
+      saveState();
+      renderBlocks(id);
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key === "ArrowUp") {
+      event.preventDefault();
+      moveBlock(id, -1);
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key === "ArrowDown") {
+      event.preventDefault();
+      moveBlock(id, 1);
+      return;
+    }
+    if (event.key === "ArrowUp" && event.currentTarget.selectionStart === 0 && index > 0) {
+      event.preventDefault();
+      renderBlocks(blocks[index - 1].id);
+      return;
+    }
+    if (
+      event.key === "ArrowDown" &&
+      event.currentTarget.selectionStart === block.text.length &&
+      index < blocks.length - 1
+    ) {
+      event.preventDefault();
+      renderBlocks(blocks[index + 1].id, "start");
+    }
+  }
+
+  function handleDragStart(event) {
+    draggedId = event.currentTarget.dataset.id;
+    event.currentTarget.classList.add("dragging");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", draggedId);
+  }
+
+  function handleDragOver(event) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    document.querySelectorAll(".block-row.drag-over").forEach((row) => {
+      row.classList.remove("drag-over");
+    });
+    event.currentTarget.classList.add("drag-over");
+  }
+
+  function reorderItems(items, dragId, targetId, placeAfter = false) {
+    if (!dragId || dragId === targetId) return;
+    const from = items.findIndex((item) => item.id === dragId);
+    let to = items.findIndex((item) => item.id === targetId);
+    if (from < 0 || to < 0) return;
+    const [item] = items.splice(from, 1);
+    if (from < to) to -= 1;
+    if (placeAfter) to += 1;
+    items.splice(clamp(to, 0, items.length), 0, item);
+    return true;
+  }
+
+  function reorderBlock(dragId, targetId, placeAfter = false, render = true) {
+    const changed = reorderItems(
+      currentJournal().blocks,
+      dragId,
+      targetId,
+      placeAfter,
+    );
+    if (!changed) return;
+    saveState();
+    if (render) renderBlocks(dragId);
+    renderSchedule();
+  }
+
+  function handleDrop(event) {
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const placeAfter = event.clientY > rect.top + rect.height / 2;
+    reorderBlock(
+      draggedId || event.dataTransfer.getData("text/plain"),
+      event.currentTarget.dataset.id,
+      placeAfter,
+    );
+    handleDragEnd();
+  }
+
+  function handleDragEnd() {
+    document.querySelectorAll(".block-row.dragging, .block-row.drag-over").forEach((row) => {
+      row.classList.remove("dragging", "drag-over");
+    });
+    draggedId = null;
+  }
+
+  function beginPointerDrag(event, id) {
+    if (event.pointerType === "mouse") return;
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    pointerDrag = { id, pointerId: event.pointerId, lastTarget: null };
+    const row = handle.closest(".block-row");
+    row?.classList.add("dragging");
+    handle.addEventListener("pointermove", movePointerDrag);
+    handle.addEventListener("pointerup", endPointerDrag, { once: true });
+    handle.addEventListener("pointercancel", endPointerDrag, { once: true });
+    event.preventDefault();
+  }
+
+  function movePointerDrag(event) {
+    if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".block-row");
+    const targetId = target?.dataset.id;
+    if (!targetId || targetId === pointerDrag.id) return;
+    const rect = target.getBoundingClientRect();
+    const placeAfter = event.clientY > rect.top + rect.height / 2;
+    const targetKey = `${targetId}:${placeAfter ? "after" : "before"}`;
+    if (targetKey === pointerDrag.lastTarget) return;
+    pointerDrag.lastTarget = targetKey;
+
+    reorderBlock(pointerDrag.id, targetId, placeAfter, false);
+    const draggingRow = document.querySelector(
+      `.block-row[data-id="${CSS.escape(pointerDrag.id)}"]`,
+    );
+    if (draggingRow) {
+      if (placeAfter) target.after(draggingRow);
+      else target.before(draggingRow);
+    }
+  }
+
+  function endPointerDrag(event) {
+    event.currentTarget.removeEventListener("pointermove", movePointerDrag);
+    document.querySelectorAll(".block-row.dragging").forEach((row) => row.classList.remove("dragging"));
+    if (pointerDrag?.id) renderBlocks(pointerDrag.id);
+    pointerDrag = null;
+  }
+
+  function toggleDone(id) {
+    const block = currentJournal().blocks.find((item) => item.id === id);
+    if (!block) return;
+    const parsed = parseBlock(block, state.settings);
+    if (parsed.type !== "task") return;
+
+    if (parsed.done) {
+      block.text = block.text
+        .replace(/^\s*(DONE|CANCELED|CANCELLED)\b\s*/i, "TODO ")
+        .replace(/(^|\s)d\d{1,2}(?::\d{1,2})?(?=$|\s|[),.;])/g, "$1")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+    } else {
+      const now = new Date();
+      const stamp = `d${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const withoutMarker = block.text.replace(
+        /^\s*(TODO|DOING|NOW|LATER|WAITING)\b\s*/i,
+        "",
+      );
+      block.text = `DONE ${withoutMarker} ${stamp}`.trim();
+    }
+    emitTodoEvent(block, parsed.done ? "uncompleted" : "completed");
+    saveState();
+    renderBlocks(id);
+    renderSchedule();
+  }
+
+  function advanceProgress(id) {
+    const block = currentJournal().blocks.find((item) => item.id === id);
+    if (!block) return;
+    const parsed = parseBlock(block, state.settings);
+    if (parsed.type !== "task" || parsed.done) return;
+    const next = Math.min(100, parsed.progress + 10);
+    if (next >= 100) {
+      toggleDone(id);
+      showToast(t("completedToast"));
+      return;
+    }
+    emitTodoEvent(block, "started");
+    const pattern = /(^|\s)d\d{1,3}%(?=$|\s|[),.;])/;
+    block.text = pattern.test(block.text)
+      ? block.text.replace(pattern, `$1d${next}%`)
+      : `${block.text.trim()} d${next}%`;
+    saveState();
+    renderBlocks(id);
+    renderSchedule();
+    showToast(t("progressToast", { progress: next }));
+  }
+
+  function scheduleRender() {
+    cancelAnimationFrame(scheduleRender.frame);
+    scheduleRender.frame = requestAnimationFrame(renderSchedule);
+  }
+
+  function svgElement(name, attributes = {}, text = null) {
+    const node = document.createElementNS(SVG_NS, name);
+    for (const [key, value] of Object.entries(attributes)) {
+      node.setAttribute(key, String(value));
+    }
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function polarPoint(minute, radius, startMinute) {
+    const angle = ((minute - startMinute) * 0.5 - 90) * (Math.PI / 180);
+    return {
+      x: CENTER.x + Math.cos(angle) * radius,
+      y: CENTER.y + Math.sin(angle) * radius,
+    };
+  }
+
+  function outerRadius(minute, settings) {
+    const span = Math.max(1, settings.workdayEnd - settings.workdayStart);
+    const progress = clamp((minute - settings.workdayStart) / span, 0, 1);
+    return 236 - progress * 126;
+  }
+
+  function spiralSlicePath(start, end, settings, inset = 0) {
+    const points = [];
+    const duration = Math.max(1, end - start);
+    const steps = Math.max(2, Math.ceil(duration / 5));
+    const thickness = 31;
+    for (let i = 0; i <= steps; i += 1) {
+      const minute = start + (duration * i) / steps;
+      points.push(polarPoint(minute, outerRadius(minute, settings) - inset, settings.workdayStart));
+    }
+    for (let i = steps; i >= 0; i -= 1) {
+      const minute = start + (duration * i) / steps;
+      points.push(
+        polarPoint(
+          minute,
+          Math.max(48, outerRadius(minute, settings) - thickness + inset),
+          settings.workdayStart,
+        ),
+      );
+    }
+    return `${points
+      .map((point, index) => `${index ? "L" : "M"}${point.x.toFixed(2)},${point.y.toFixed(2)}`)
+      .join(" ")} Z`;
+  }
+
+  function truncate(value, length = 25) {
+    return value.length > length ? `${value.slice(0, length - 1)}…` : value;
+  }
+
+  function drawBlueprint(svg, settings) {
+    const start = settings.workdayStart;
+    const end = settings.workdayEnd;
+    for (let minute = start; minute < end; minute += 60) {
+      const sliceEnd = Math.min(minute + 60, end);
+      svg.append(
+        svgElement("path", {
+          d: spiralSlicePath(minute, sliceEnd, settings),
+          class: "hour-ring",
+        }),
+      );
+      const point = polarPoint(minute, outerRadius(minute, settings) + 13, start);
+      const tick = svgElement(
+        "text",
+        {
+          x: point.x,
+          y: point.y + 3,
+          class: "hour-tick",
+          "text-anchor": point.x < CENTER.x ? "end" : "start",
+        },
+        formatClock(minute),
+      );
+      svg.append(tick);
+    }
+  }
+
+  function drawEventSlice(svg, event, settings, className, labelIndex) {
+    const start = Math.max(settings.workdayStart, event.start);
+    const end = Math.min(settings.workdayEnd, event.end);
+    if (!(end > start)) return;
+    const group = svgElement("g", {
+      class: "event-group",
+      "data-id": event.id || "",
+    });
+    const path = svgElement("path", {
+      d: spiralSlicePath(start, end, settings),
+      class: `slice ${className}`,
+      "data-id": event.id || "",
+      tabindex: event.todo && !event.done ? "0" : "-1",
+      role: event.todo && !event.done ? "button" : "img",
+      "aria-label": `${event.description}, ${formatClock(start)}–${formatClock(end)}`,
+    });
+    const title = svgElement(
+      "title",
+      {},
+      `${event.description} · ${formatClock(start)}–${formatClock(end)}`,
+    );
+    path.append(title);
+    if (event.todo && !event.done) {
+      path.addEventListener("click", () => advanceProgress(event.id));
+      path.addEventListener("keydown", (keyEvent) => {
+        if (keyEvent.key === "Enter" || keyEvent.key === " ") {
+          keyEvent.preventDefault();
+          advanceProgress(event.id);
+        }
+      });
+    }
+    group.append(path);
+
+    if (event.todo && event.progress > 0 && !event.done) {
+      const progressEnd = start + (end - start) * (event.progress / 100);
+      if (progressEnd > start + 0.5) {
+        group.append(
+          svgElement("path", {
+            d: spiralSlicePath(start, progressEnd, settings, 5),
+            class: `progress-slice ${event.urgent ? "urgent-progress" : ""}`,
+          }),
+        );
+      }
+    }
+
+    const midpoint = (start + end) / 2;
+    const sidePoint = polarPoint(
+      midpoint,
+      outerRadius(midpoint, settings) + 33 + (labelIndex % 3) * 8,
+      settings.workdayStart,
+    );
+    const edgePoint = polarPoint(
+      midpoint,
+      outerRadius(midpoint, settings) + 3,
+      settings.workdayStart,
+    );
+    const onLeft = sidePoint.x < CENTER.x;
+    const labelX = sidePoint.x + (onLeft ? -8 : 8);
+    group.append(
+      svgElement("path", {
+        d: `M${edgePoint.x.toFixed(1)},${edgePoint.y.toFixed(1)} L${sidePoint.x.toFixed(1)},${sidePoint.y.toFixed(1)} L${labelX.toFixed(1)},${sidePoint.y.toFixed(1)}`,
+        class: "label-line",
+      }),
+    );
+    group.append(
+      svgElement(
+        "text",
+        {
+          x: labelX + (onLeft ? -3 : 3),
+          y: sidePoint.y - 2,
+          class: "slice-label",
+          "text-anchor": onLeft ? "end" : "start",
+        },
+        truncate(event.description),
+      ),
+    );
+    group.append(
+      svgElement(
+        "text",
+        {
+          x: labelX + (onLeft ? -3 : 3),
+          y: sidePoint.y + 10,
+          class: "slice-time",
+          "text-anchor": onLeft ? "end" : "start",
+        },
+        `${formatClock(start)}–${formatClock(end)}`,
+      ),
+    );
+    svg.append(group);
+  }
+
+  function drawNowHand(svg, settings, now) {
+    if (
+      state.selectedDate !== localDateKey() ||
+      now < settings.workdayStart ||
+      now > settings.workdayEnd
+    ) {
+      return;
+    }
+    const edge = polarPoint(now, outerRadius(now, settings) + 12, settings.workdayStart);
+    const inner = polarPoint(
+      now,
+      Math.max(52, outerRadius(now, settings) - 41),
+      settings.workdayStart,
+    );
+    svg.append(
+      svgElement("line", {
+        x1: inner.x,
+        y1: inner.y,
+        x2: edge.x,
+        y2: edge.y,
+        class: "now-hand",
+      }),
+      svgElement("circle", {
+        cx: edge.x,
+        cy: edge.y,
+        r: 4.4,
+        class: "now-dot",
+      }),
+    );
+  }
+
+  function drawCenter(svg, now) {
+    svg.append(
+      svgElement("circle", {
+        cx: CENTER.x,
+        cy: CENTER.y,
+        r: 48,
+        class: "center-disc",
+      }),
+      svgElement(
+        "text",
+        { x: CENTER.x, y: CENTER.y + 6, class: "center-time" },
+        state.selectedDate === localDateKey()
+          ? formatClock(now)
+          : state.selectedDate.slice(5).replace("-", "/"),
+      ),
+    );
+  }
+
+  function renderSchedule() {
+    if (!state || !document.getElementById("spiral")) return;
+    const settings = state.settings;
+    const now = currentMinute();
+    const schedule = populateSchedule(
+      currentJournal().blocks,
+      planFromForSelectedDay(settings),
+      settings,
+    );
+    const svg = document.getElementById("spiral");
+    svg.replaceChildren();
+    drawBlueprint(svg, settings);
+
+    schedule.scheduled
+      .filter((event) => event.freetime)
+      .forEach((event) => {
+        if (event.end <= event.start) return;
+        svg.append(
+          svgElement("path", {
+            d: spiralSlicePath(event.start, event.end, settings),
+            class: "free-slice",
+          }),
+        );
+      });
+
+    let labelIndex = 0;
+    schedule.scheduled
+      .filter((event) => !event.freetime)
+      .forEach((event) => {
+        const className = event.meeting
+          ? "event-slice"
+          : event.urgent
+            ? "task-slice urgent-slice"
+            : "task-slice";
+        drawEventSlice(svg, event, settings, className, labelIndex);
+        labelIndex += 1;
+      });
+
+    if (settings.showDone) {
+      schedule.done.forEach((event) => {
+        drawEventSlice(svg, event, settings, "done-slice", labelIndex);
+        labelIndex += 1;
+      });
+    }
+    drawNowHand(svg, settings, now);
+    drawCenter(svg, now);
+
+    const hasContent = schedule.parsed.length > 0;
+    document.getElementById("empty-spiral").hidden = hasContent;
+    renderOverflow(schedule.overflow);
+    renderNowSummary(schedule.scheduled, now);
+  }
+
+  function renderOverflow(overflow) {
+    const card = document.getElementById("overflow-card");
+    const list = document.getElementById("overflow-list");
+    card.hidden = overflow.length === 0;
+    list.replaceChildren();
+    if (!overflow.length) return;
+    const total = overflow.reduce((sum, event) => sum + event.duration, 0);
+    document.getElementById("overflow-copy").textContent = t("overflowCopy", {
+      count: overflow.length,
+      minutes: total,
+    });
+    overflow.forEach((event) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = event.description;
+      button.addEventListener("click", () => {
+        const input = document.querySelector(
+          `.block-input[data-id="${CSS.escape(event.id)}"]`,
+        );
+        input?.focus();
+        input?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      list.append(button);
+    });
+  }
+
+  function renderNowSummary(events, now) {
+    const current = events.find(
+      (event) => !event.freetime && event.start <= now && event.end > now,
+    );
+    const task = document.getElementById("now-task");
+    const range = document.getElementById("now-range");
+    if (state.selectedDate !== localDateKey()) {
+      task.textContent = t("historyView");
+      range.textContent = formatDateLabel(state.selectedDate);
+      return;
+    }
+    if (current) {
+      task.textContent = current.description;
+      range.textContent = `${formatClock(current.start)}–${formatClock(current.end)}`;
+      return;
+    }
+    const upcoming = events.find((event) => !event.freetime && event.start > now);
+    task.textContent = upcoming
+      ? t("nextTask", { task: upcoming.description })
+      : t("noCurrentTask");
+    range.textContent = upcoming ? formatClock(upcoming.start) : "";
+  }
+
+  function renderPage(focusId = null) {
+    const journal = currentJournal();
+    if (!journal.titleCustomized) journal.title = defaultJournalTitle(state.selectedDate);
+    document.getElementById("journal-date").value = state.selectedDate;
+    document.getElementById("date-label").textContent =
+      state.selectedDate === localDateKey() ? t("todayShort") : formatDateLabel(state.selectedDate);
+    document.getElementById("date-label").hidden = false;
+    document.getElementById("page-date-heading").textContent = formatDateHeading(
+      state.selectedDate,
+    );
+    document.getElementById("work-notes-input").value = journal.notes || "";
+    document.getElementById("syntax-card").hidden = state.hintDismissed;
+    renderBlocks(focusId);
+    renderSchedule();
+  }
+
+  function switchJournal(key, options = {}) {
+    const result = ensureJournal(key, { rollover: options.rollover });
+    state.selectedDate = key;
+    saveState(true);
+    renderPage();
+    if (result.carried) {
+      showToast(
+        t("carryToast", {
+          date: formatDateLabel(result.sourceKey),
+          count: result.carried,
+        }),
+      );
+    }
+  }
+
+  function applyTheme() {
+    const mode = state.settings.theme;
+    const resolved =
+      mode === "system"
+        ? matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light"
+        : mode;
+    document.documentElement.dataset.theme = resolved;
+  }
+
+  function openSettings() {
+    const drawer = document.getElementById("settings-drawer");
+    const settings = state.settings;
+    document.getElementById("workday-start").value = timeInputValue(settings.workdayStart);
+    document.getElementById("workday-end").value = timeInputValue(settings.workdayEnd);
+    document.getElementById("default-duration").value = settings.defaultDuration;
+    document.getElementById("urgent-tag").value = settings.urgentTag;
+    document.getElementById("theme-mode").value = settings.theme;
+    document.getElementById("language-mode").value = settings.language;
+    document.getElementById("auto-postpone").checked = settings.autoPostpone;
+    document.getElementById("show-done").checked = settings.showDone;
+    drawer.classList.add("open");
+    drawer.setAttribute("aria-hidden", "false");
+    document.getElementById("settings-button").setAttribute("aria-expanded", "true");
+    document.getElementById("workday-start").focus();
+  }
+
+  function closeSettings() {
+    const drawer = document.getElementById("settings-drawer");
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
+    document.getElementById("settings-button").setAttribute("aria-expanded", "false");
+    document.getElementById("settings-button").focus();
+  }
+
+  function commitSettings() {
+    const previousDefaultTitle = defaultJournalTitle(state.selectedDate);
+    const journalUsedDefaultTitle =
+      !currentJournal().titleCustomized ||
+      currentJournal().title === previousDefaultTitle;
+    const start = timeInputMinutes(
+      document.getElementById("workday-start").value,
+      state.settings.workdayStart,
+    );
+    const end = timeInputMinutes(
+      document.getElementById("workday-end").value,
+      state.settings.workdayEnd,
+    );
+    if (end <= start + 30) {
+      showToast(t("invalidWorkday"));
+      return;
+    }
+    state.settings = {
+      workdayStart: start,
+      workdayEnd: end,
+      defaultDuration: clamp(
+        Number(document.getElementById("default-duration").value) || 15,
+        5,
+        240,
+      ),
+      urgentTag: document.getElementById("urgent-tag").value.trim() || "!!!",
+      theme: document.getElementById("theme-mode").value,
+      language: document.getElementById("language-mode").value,
+      autoPostpone: document.getElementById("auto-postpone").checked,
+      showDone: document.getElementById("show-done").checked,
+    };
+    applyTranslations();
+    if (journalUsedDefaultTitle) {
+      currentJournal().title = defaultJournalTitle(state.selectedDate);
+      currentJournal().titleCustomized = false;
+    }
+    applyTheme();
+    saveState(true);
+    renderPage();
+    closeSettings();
+  }
+
+  function buildDaySummary() {
+    const completed = [];
+    const continuing = [];
+    for (const block of currentJournal().blocks) {
+      const parsed = parseBlock(block, state.settings);
+      if (parsed.type !== "task" || !parsed.description) continue;
+      if (parsed.done) {
+        completed.push(
+          parsed.doneAt == null
+            ? parsed.description
+            : `${parsed.description} — ${formatClock(parsed.doneAt)}`,
+        );
+      } else {
+        continuing.push(
+          `${parsed.description} — ${parsed.duration} ${t("minutes")}`,
+        );
+      }
+    }
+    const notes = String(currentJournal().notes || "").trim();
+    const date = formatDateHeading(state.selectedDate);
+    const section = (title, items) =>
+      `${title}\n${items.length ? items.map((item) => `• ${item}`).join("\n") : `• ${t("summaryNone")}`}`;
+    const plainText = [
+      `Nautilus — ${t("summaryTitle")}`,
+      date,
+      "",
+      section(t("summaryCompleted"), completed),
+      "",
+      section(t("summaryContinue"), continuing),
+      "",
+      `${t("summaryNotes")}\n${notes || t("summaryNone")}`,
+    ].join("\n");
+    return { date, completed, continuing, notes, plainText };
+  }
+
+  function escapeSummaryHtml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.addEventListener("load", () => resolve(reader.result), { once: true });
+      reader.addEventListener("error", () => reject(reader.error), { once: true });
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function loadImage(source) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.addEventListener("load", () => resolve(image), { once: true });
+      image.addEventListener("error", reject, { once: true });
+      image.src = source;
+    });
+  }
+
+  async function exportedSpiralImage() {
+    const original = document.getElementById("spiral");
+    const clone = original.cloneNode(true);
+    clone.setAttribute("xmlns", SVG_NS);
+    clone.setAttribute("width", "680");
+    clone.setAttribute("height", "620");
+    const style = document.createElementNS(SVG_NS, "style");
+    style.textContent = `
+      .hour-ring{fill:none;stroke:#d9d8d1;stroke-width:1}
+      .hour-tick{fill:#737f7a;font:600 10px ui-monospace,monospace}
+      .slice{stroke:#fff;stroke-width:1.4}
+      .free-slice{fill:#f7f5ef;stroke:#e2e0d9;stroke-width:.75}
+      .task-slice{fill:#4e8ccf}.event-slice{fill:#efc94f}
+      .urgent-slice{fill:#db5b52}.done-slice{fill:#cfd3d0}
+      .progress-slice{fill:#2e6da9}.urgent-progress{fill:#ae3d36}
+      .label-line{fill:none;stroke:#a8aca8;stroke-width:.8}
+      .slice-label{fill:#304641;font:650 11px Inter,sans-serif}
+      .slice-time{fill:#7e8984;font:8.5px ui-monospace,monospace}
+      .now-hand{stroke:#cc3f39;stroke-linecap:round;stroke-width:2}
+      .now-dot{fill:#cc3f39;stroke:#fff;stroke-width:2}
+      .center-disc{fill:#fffdf8;stroke:#deddd6;stroke-width:1}
+      .center-time{fill:#162522;font:650 18px serif;text-anchor:middle}
+    `;
+    clone.prepend(style);
+    const source = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(clone)], {
+        type: "image/svg+xml;charset=utf-8",
+      }),
+    );
+    try {
+      const image = await loadImage(source);
+      return {
+        image,
+        release() {
+          URL.revokeObjectURL(source);
+        },
+      };
+    } catch (error) {
+      URL.revokeObjectURL(source);
+      throw error;
+    }
+  }
+
+  function wrapCanvasText(context, text, maxWidth) {
+    const lines = [];
+    for (const paragraph of String(text).split(/\r?\n/)) {
+      if (!paragraph) {
+        lines.push("");
+        continue;
+      }
+      let line = "";
+      for (const character of paragraph) {
+        const candidate = line + character;
+        if (line && context.measureText(candidate).width > maxWidth) {
+          lines.push(line.trimEnd());
+          line = character.trimStart();
+        } else {
+          line = candidate;
+        }
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
+
+  function canvasToBlob(canvas) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("Canvas export failed"))),
+        "image/png",
+      );
+    });
+  }
+
+  async function createSummaryPng(summary) {
+    const width = 1200;
+    const sidePadding = 70;
+    const contentWidth = width - sidePadding * 2;
+    const scratch = document.createElement("canvas").getContext("2d");
+    scratch.font = '30px Inter, "Noto Sans TC", sans-serif';
+    const sections = [
+      {
+        title: t("summaryCompleted"),
+        lines: summary.completed.length ? summary.completed : [t("summaryNone")],
+      },
+      {
+        title: t("summaryContinue"),
+        lines: summary.continuing.length ? summary.continuing : [t("summaryNone")],
+      },
+      {
+        title: t("summaryNotes"),
+        lines: [summary.notes || t("summaryNone")],
+      },
+    ].map((section) => ({
+      ...section,
+      wrapped: section.lines.flatMap((line) =>
+        wrapCanvasText(scratch, `• ${line}`, contentWidth - 20),
+      ),
+    }));
+    const textHeight = sections.reduce(
+      (sum, section) => sum + 58 + Math.max(1, section.wrapped.length) * 42 + 28,
+      0,
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = 820 + textHeight;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#f7f4ed";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+
+    context.fillStyle = "#15302b";
+    context.font = '700 48px Iowan Old Style, "Noto Serif TC", serif';
+    context.fillText(`Nautilus — ${t("summaryTitle")}`, sidePadding, 76);
+    context.fillStyle = "#6d7a75";
+    context.font = '600 27px Inter, "Noto Sans TC", sans-serif';
+    context.fillText(summary.date, sidePadding, 120);
+
+    try {
+      const spiral = await exportedSpiralImage();
+      try {
+        context.drawImage(spiral.image, 260, 142, 680, 620);
+      } finally {
+        spiral.release();
+      }
+    } catch (error) {
+      console.warn("Nautilus could not render the spiral into the summary.", error);
+    }
+
+    let y = 825;
+    for (const section of sections) {
+      context.fillStyle = "#0d6f69";
+      context.font = '700 34px Inter, "Noto Sans TC", sans-serif';
+      context.fillText(section.title, sidePadding, y);
+      y += 50;
+      context.fillStyle = "#243b36";
+      context.font = '30px Inter, "Noto Sans TC", sans-serif';
+      for (const line of section.wrapped) {
+        context.fillText(line, sidePadding + 8, y);
+        y += 42;
+      }
+      y += 28;
+    }
+    context.fillStyle = "#87908c";
+    context.font = '22px Inter, "Noto Sans TC", sans-serif';
+    context.fillText("Created with Nautilus · Local-first day planner", sidePadding, canvas.height - 34);
+    return canvasToBlob(canvas);
+  }
+
+  function summaryHtml(summary, imageDataUrl) {
+    const list = (items) =>
+      `<ul>${(items.length ? items : [t("summaryNone")])
+        .map((item) => `<li>${escapeSummaryHtml(item)}</li>`)
+        .join("")}</ul>`;
+    return (
+      `<article style="max-width:760px;font-family:Arial,sans-serif;color:#15302b">` +
+      `<h1>Nautilus — ${escapeSummaryHtml(t("summaryTitle"))}</h1>` +
+      `<p>${escapeSummaryHtml(summary.date)}</p>` +
+      `<img src="${imageDataUrl}" alt="${escapeSummaryHtml(t("summaryTitle"))}" ` +
+      `style="max-width:100%;height:auto">` +
+      `<h2>${escapeSummaryHtml(t("summaryCompleted"))}</h2>${list(summary.completed)}` +
+      `<h2>${escapeSummaryHtml(t("summaryContinue"))}</h2>${list(summary.continuing)}` +
+      `<h2>${escapeSummaryHtml(t("summaryNotes"))}</h2>` +
+      `<p style="white-space:pre-wrap">${escapeSummaryHtml(summary.notes || t("summaryNone"))}</p>` +
+      `</article>`
+    );
+  }
+
+  async function requestClipboardWritePermission() {
+    if (
+      location.protocol !== "chrome-extension:" ||
+      !globalThis.chrome?.permissions
+    ) {
+      return true;
+    }
+    const permission = { permissions: ["clipboardWrite"] };
+    if (await chrome.permissions.contains(permission)) return true;
+    return chrome.permissions.request(permission);
+  }
+
+  function legacyCopyText(text) {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.append(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    return copied;
+  }
+
+  async function copyEndOfDaySummary() {
+    const button = document.getElementById("copy-summary");
+    const label = document.getElementById("copy-summary-label");
+    const summary = buildDaySummary();
+    button.disabled = true;
+    label.textContent = t("preparingSummary");
+    const pngPromise = createSummaryPng(summary);
+    try {
+      const permissionGranted = await requestClipboardWritePermission();
+      if (!permissionGranted) throw new Error("Clipboard permission was not granted");
+      if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+        throw new Error("Rich clipboard is unavailable");
+      }
+      const htmlPromise = pngPromise.then(async (png) =>
+        new Blob([summaryHtml(summary, await blobToDataUrl(png))], {
+          type: "text/html",
+        }),
+      );
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/plain": new Blob([summary.plainText], { type: "text/plain" }),
+          "text/html": htmlPromise,
+          "image/png": pngPromise,
+        }),
+      ]);
+      showToast(t("summaryCopied"));
+    } catch (error) {
+      console.warn("Nautilus could not write the rich summary to the clipboard.", error);
+      let copied = false;
+      try {
+        copied = navigator.clipboard?.writeText
+          ? Boolean(await navigator.clipboard.writeText(summary.plainText).then(() => true))
+          : legacyCopyText(summary.plainText);
+      } catch {
+        copied = legacyCopyText(summary.plainText);
+      }
+      const png = await pngPromise;
+      downloadBlob(png, `nautilus-summary-${state.selectedDate}.png`);
+      showToast(t(copied ? "summaryFallback" : "summaryCopyFailed"));
+    } finally {
+      button.disabled = false;
+      label.textContent = t("copySummary");
+    }
+  }
+
+  function exportBackup() {
+    saveState(true);
+    const payload = {
+      app: "Nautilus Static",
+      exportedAt: new Date().toISOString(),
+      ...state,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    downloadBlob(blob, `nautilus-backup-${localDateKey()}.json`);
+    showToast(t("backupToast"));
+  }
+
+  function downloadBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = name;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function parseMarkdown(text) {
+    return text
+      .split(/\r?\n/)
+      .filter((line) => line.trim() && !line.trim().startsWith("#"))
+      .map((line) => {
+        const match = line.match(/^(\s*)[-*+]\s+(.*)$/);
+        const id = createId();
+        if (match) {
+          return {
+            id,
+            lineageId: id,
+            indent: Math.min(6, Math.floor(match[1].replace(/\t/g, "  ").length / 2)),
+            text: match[2],
+          };
+        }
+        return { id, lineageId: id, indent: 0, text: line.trim() };
+      });
+  }
+
+  async function importFile(file) {
+    const text = await file.text();
+    if (file.name.toLowerCase().endsWith(".json")) {
+      try {
+        const imported = normalizeState(JSON.parse(text));
+        const journalCount = Object.keys(imported.journals).length;
+        if (!journalCount) throw new Error("No journals in backup");
+        state = imported;
+        activeLocale = requestedLocale(state.settings);
+        state.selectedDate = state.journals[localDateKey()]
+          ? localDateKey()
+          : Object.keys(state.journals).sort().at(-1);
+        ensureJournal(state.selectedDate);
+        applyTranslations();
+        applyTheme();
+        saveState(true);
+        renderPage();
+        showToast(t("restoredBackup", { count: journalCount }));
+        return;
+      } catch (error) {
+        console.warn(error);
+        showToast(t("invalidBackup"));
+        return;
+      }
+    }
+    const blocks = parseMarkdown(text);
+    if (!blocks.length) {
+      showToast(t("emptyImport"));
+      return;
+    }
+    currentJournal().blocks.push(...blocks);
+    saveState(true);
+    renderPage(blocks[0].id);
+    showToast(t("importedBlocks", { count: blocks.length }));
+  }
+
+  function resetCurrentDay() {
+    const journal = currentJournal();
+    journal.title = defaultJournalTitle(state.selectedDate);
+    journal.titleCustomized = false;
+    journal.blocks = cloneSampleBlocks();
+    saveState(true);
+    renderPage();
+    showToast(t("restoredSample"));
+    closeSettings();
+  }
+
+  function showToast(message) {
+    const toast = document.getElementById("toast");
+    toast.textContent = message;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
+  }
+
+  function bindEvents() {
+    document.getElementById("add-block").addEventListener("click", () => addBlock());
+    document.getElementById("work-notes-input").addEventListener("input", (event) => {
+      currentJournal().notes = event.currentTarget.value;
+      saveState();
+    });
+    document.getElementById("copy-summary").addEventListener("click", copyEndOfDaySummary);
+    document.getElementById("settings-button").addEventListener("click", openSettings);
+    document.getElementById("mobile-settings-button").addEventListener("click", openSettings);
+    document.getElementById("close-settings").addEventListener("click", closeSettings);
+    document.getElementById("drawer-backdrop").addEventListener("click", closeSettings);
+    document.getElementById("save-settings").addEventListener("click", commitSettings);
+    document.getElementById("reset-data").addEventListener("click", resetCurrentDay);
+    document.getElementById("export-button").addEventListener("click", exportBackup);
+    document.getElementById("drawer-export").addEventListener("click", exportBackup);
+    document.getElementById("import-button").addEventListener("click", () => {
+      document.getElementById("file-input").click();
+    });
+    document.getElementById("drawer-import").addEventListener("click", () => {
+      document.getElementById("file-input").click();
+    });
+    document.getElementById("file-input").addEventListener("change", async (event) => {
+      const [file] = event.target.files;
+      if (file) await importFile(file);
+      event.target.value = "";
+    });
+    document.getElementById("today-button").addEventListener("click", () => {
+      switchJournal(localDateKey());
+    });
+    document.getElementById("previous-day").addEventListener("click", () => {
+      switchJournal(shiftDateKey(state.selectedDate, -1), { rollover: false });
+    });
+    document.getElementById("next-day").addEventListener("click", () => {
+      switchJournal(shiftDateKey(state.selectedDate, 1), { rollover: false });
+    });
+    document.getElementById("journal-date").addEventListener("change", (event) => {
+      if (event.target.value) switchJournal(event.target.value, { rollover: false });
+    });
+    document.getElementById("dismiss-hint").addEventListener("click", () => {
+      state.hintDismissed = true;
+      document.getElementById("syntax-card").hidden = true;
+      saveState();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && document.getElementById("settings-drawer").classList.contains("open")) {
+        closeSettings();
+      }
+    });
+    const themeQuery = matchMedia("(prefers-color-scheme: dark)");
+    const themeListener = () => {
+      if (state.settings.theme === "system") applyTheme();
+    };
+    if (typeof themeQuery.addEventListener === "function") {
+      themeQuery.addEventListener("change", themeListener);
+    } else {
+      themeQuery.addListener(themeListener);
+    }
+    window.addEventListener("storage", (event) => {
+      if (event.key !== STORAGE_KEY || !event.newValue) return;
+      try {
+        state = normalizeState(JSON.parse(event.newValue));
+        activeLocale = requestedLocale(state.settings);
+        ensureJournal(state.selectedDate);
+        applyTranslations();
+        applyTheme();
+        renderPage();
+        showToast(t("syncedTabs"));
+      } catch {
+        // Ignore incomplete writes from other tabs.
+      }
+    });
+    window.addEventListener("beforeunload", () => saveState(true));
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "rpg-nautilus-cards" && Array.isArray(data.cards)) {
+        rpgCards = new Map(
+          data.cards
+            .filter((card) => card && card.id)
+            .map((card) => [
+              card.id,
+              {
+                id: card.id,
+                kind: card.kind,
+                title: String(card.title || ""),
+                archived: card.archived === true,
+              },
+            ]),
+        );
+        if (state && document.getElementById("block-list")) {
+          // Refresh chip titles/archived without stealing the caret.
+          const active = document.activeElement;
+          const focusId = active?.classList?.contains("block-input")
+            ? active.dataset.id
+            : null;
+          const selection = focusId
+            ? [active.selectionStart, active.selectionEnd]
+            : null;
+          renderBlocks();
+          if (focusId) {
+            requestAnimationFrame(() => {
+              const input = document.querySelector(
+                `textarea[data-id="${CSS.escape(focusId)}"]`,
+              );
+              if (!input) return;
+              input.focus();
+              input.setSelectionRange(selection[0], selection[1]);
+            });
+          }
+        }
+      } else if (data.type === "rpg-nautilus-map" && data.card?.id) {
+        applyRpgMap(data.blockId, data.card);
+      } else if (data.type === "rpg-nautilus-unmap") {
+        unmapBlock(data.blockId);
+      }
+    });
+    postToParent({ type: "rpg-nautilus-ready" });
+  }
+
+  function init() {
+    state = loadState();
+    activeLocale = requestedLocale(state.settings);
+    const today = localDateKey();
+    const hadAnyJournal = Object.keys(state.journals).length > 0;
+    const result = ensureJournal(today, { rollover: true });
+    if (!hadAnyJournal && result.created && !result.carried) {
+      state.journals[today].blocks = cloneSampleBlocks();
+    }
+    state.selectedDate = today;
+    observedToday = today;
+    applyTranslations();
+    applyTheme();
+    bindEvents();
+    saveState(true);
+    renderPage();
+    if (result.carried) {
+      showToast(t("newDayCarryToast", { count: result.carried }));
+    }
+    setInterval(() => {
+      const actualToday = localDateKey();
+      if (actualToday !== observedToday) {
+        const wasViewingToday = state.selectedDate === observedToday;
+        observedToday = actualToday;
+        const rollover = ensureJournal(actualToday, { rollover: true });
+        if (wasViewingToday) state.selectedDate = actualToday;
+        saveState(true);
+        renderPage();
+        if (rollover.carried) {
+          showToast(t("newDayCarryToast", { count: rollover.carried }));
+        }
+        return;
+      }
+      if (new Date().getSeconds() < 2) renderSchedule();
+    }, 1000);
+  }
+
+  const api = {
+    DEFAULT_SETTINGS,
+    addStartAfter,
+    carryOverBlocks,
+    fillDay,
+    formatClock,
+    applyMappingRule,
+    linkChip,
+    localDateKey,
+    normalizeBlock,
+    normalizeState,
+    parseBlock,
+    parseMarkdown,
+    parseTimeRange,
+    populateSchedule,
+    reorderItems,
+    rpgMappingSignature,
+    shiftDateKey,
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+  }
+})();

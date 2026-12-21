@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Nautilus standalone time-blocking planner — a local-first block editor with a live spiral schedule."
+    />
+    <title>Nautilus — 今日時間螺旋</title>
+    <!-- Original Nautilus (github.com/kuanding/Nautilus html/), embedded in
+         RPG Deck Today. Only addition: a per-todo link chip to a
+         Role/Purpose/Game card, bridged to the parent via postMessage. -->
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./translations.js" defer></script>
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Nautilus home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48">
+              <path d="M39 25.5C38.2 14 28.3 7.2 18.8 11.1c-8.3 3.5-10.9 14.3-5.4 21 4.6 5.6 13.5 5.2 17.1.1 3.1-4.4.9-11.1-3.8-12.5-4.2-1.2-8.5 1.6-8.3 5.3.2 3.2 4 5.1 6.6 3.5 1.8-1.1 2-3.9.5-5" />
+            </svg>
+          </span>
+          <span>
+            <strong>Nautilus</strong>
+            <small id="brand-tagline">local-first day planner</small>
+          </span>
+        </a>
+
+        <div class="topbar-actions">
+          <button class="button ghost" id="today-button" type="button" title="把日期切回今天">
+            今天
+          </button>
+          <button class="button ghost" id="import-button" type="button">匯入</button>
+          <button class="button ghost" id="export-button" type="button" title="備份所有日期與設定">
+            備份
+          </button>
+          <button
+            class="icon-button"
+            id="settings-button"
+            type="button"
+            aria-label="開啟設定"
+            aria-controls="settings-drawer"
+            aria-expanded="false"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" />
+              <path d="M19.4 15a1.8 1.8 0 0 0 .36 1.98l.06.06-2.12 2.12-.06-.06a1.8 1.8 0 0 0-1.98-.36 1.8 1.8 0 0 0-1.1 1.65v.1h-3v-.1a1.8 1.8 0 0 0-1.1-1.65 1.8 1.8 0 0 0-1.98.36l-.06.06-2.12-2.12.06-.06A1.8 1.8 0 0 0 6.72 15a1.8 1.8 0 0 0-1.65-1.1H5v-3h.07a1.8 1.8 0 0 0 1.65-1.1 1.8 1.8 0 0 0-.36-1.98l-.06-.06 2.12-2.12.06.06a1.8 1.8 0 0 0 1.98.36 1.8 1.8 0 0 0 1.1-1.65v-.1h3v.1a1.8 1.8 0 0 0 1.1 1.65 1.8 1.8 0 0 0 1.98-.36l.06-.06 2.12 2.12-.06.06a1.8 1.8 0 0 0-.36 1.98 1.8 1.8 0 0 0 1.65 1.1H21v3h-.07A1.8 1.8 0 0 0 19.4 15Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="editor-panel" aria-labelledby="page-date-heading">
+          <div class="page-heading">
+            <div>
+              <div class="date-nav">
+                <button id="previous-day" type="button" aria-label="前一天">←</button>
+                <label>
+                  <span class="sr-only">選擇日期</span>
+                  <input id="journal-date" type="date" />
+                </label>
+                <button id="next-day" type="button" aria-label="後一天">→</button>
+                <span class="today-pill" id="date-label">TODAY</span>
+                <button
+                  class="mobile-settings-button"
+                  id="mobile-settings-button"
+                  type="button"
+                  aria-label="開啟設定"
+                >
+                  ⚙
+                </button>
+              </div>
+              <h1 id="page-date-heading">2026年7月27日 星期一</h1>
+            </div>
+            <div class="save-state" id="save-state" aria-live="polite">
+              <span></span>
+              <b id="save-state-copy">已儲存在此瀏覽器</b>
+            </div>
+          </div>
+
+          <div class="syntax-card" id="syntax-card">
+            <span class="syntax-dot"></span>
+            <p id="syntax-copy">
+              輸入 <code>25m</code> 設定長度、<code>13:30-14:00</code>
+              固定事件、<code>d50%</code> 進度、<code>!!!</code> 緊急。
+            </p>
+            <button id="dismiss-hint" type="button" aria-label="關閉提示">×</button>
+          </div>
+
+          <div class="block-list" id="block-list" role="list" aria-label="今日區塊"></div>
+
+          <button class="add-block" id="add-block" type="button">
+            <span>＋</span>
+            <b id="add-block-label">新增區塊</b>
+          </button>
+
+          <section class="completed-blocks" id="completed-blocks" hidden>
+            <h2 id="completed-blocks-title">完成</h2>
+            <div
+              class="completed-block-list"
+              id="completed-block-list"
+              role="list"
+              aria-label="已完成區塊"
+            ></div>
+          </section>
+
+          <div class="overflow-card" id="overflow-card" hidden>
+            <div class="overflow-icon">!</div>
+            <div>
+              <strong id="overflow-title">今天放不下了</strong>
+              <p id="overflow-copy"></p>
+              <div id="overflow-list" class="overflow-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="visual-panel" aria-labelledby="now-label">
+          <div class="now-summary" id="now-summary">
+            <span class="pulse"></span>
+            <div>
+              <small id="now-label">現在進行</small>
+              <strong id="now-task">尚未排入任務</strong>
+            </div>
+            <time id="now-range"></time>
+          </div>
+
+          <div class="spiral-wrap">
+            <svg
+              id="spiral"
+              class="spiral"
+              viewBox="0 0 680 620"
+              role="img"
+              aria-labelledby="spiral-svg-title spiral-svg-description"
+            >
+              <title id="spiral-svg-title">今日時間螺旋排程</title>
+              <desc id="spiral-svg-description">
+                黃色為固定事件，藍色為彈性任務，紅色為緊急任務，灰色為完成紀錄。
+              </desc>
+            </svg>
+            <div class="empty-spiral" id="empty-spiral" hidden>
+              <strong id="empty-title">先寫下一件事</strong>
+              <span id="empty-copy">區塊會立即出現在螺旋上</span>
+            </div>
+          </div>
+
+          <div class="legend">
+            <span><i class="swatch task"></i><b id="legend-task">彈性任務</b></span>
+            <span><i class="swatch event"></i><b id="legend-event">固定事件</b></span>
+            <span><i class="swatch urgent"></i><b id="legend-urgent">緊急</b></span>
+            <span><i class="swatch done"></i><b id="legend-done">完成</b></span>
+          </div>
+
+          <p class="interaction-note" id="interaction-note">
+            點擊螺旋上的任務可增加 10% 進度；拖曳左側區塊即可重排優先順序。
+          </p>
+
+          <section class="work-notes" aria-labelledby="work-notes-title">
+            <div class="work-notes-heading">
+              <div>
+                <h3 id="work-notes-title">工作筆記</h3>
+                <p id="work-notes-hint">自動儲存在今天；不會排入時間表。</p>
+              </div>
+              <button class="copy-summary" id="copy-summary" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="8" y="8" width="11" height="11" rx="2"></rect>
+                  <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
+                </svg>
+                <span id="copy-summary-label">複製收工摘要</span>
+              </button>
+            </div>
+            <textarea
+              id="work-notes-input"
+              rows="4"
+              maxlength="10000"
+              placeholder="記下決策、問題、交接事項或明天要接續的內容…"
+            ></textarea>
+            <p class="copy-summary-hint" id="copy-summary-hint">
+              複製螺旋圖片及文字清單，方便貼到郵件、筆記或聊天工具。
+            </p>
+          </section>
+
+          <footer class="site-credit" id="site-credit">
+            <span>
+              Original concept by
+              <a href="https://github.com/tombarys/roam-depot-nautilus" target="_blank" rel="noopener">
+                Tom Barys
+              </a>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Static &amp; Logseq adaptation by
+              <a href="https://github.com/kuanding" target="_blank" rel="noopener">
+                Mick Huang
+              </a>
+            </span>
+          </footer>
+          <nav class="edition-nav" aria-labelledby="other-editions-label">
+            <span id="other-editions-label">其他版本</span>
+            <a
+              id="logseq-edition-link"
+              href="https://github.com/kuanding/Nautilus"
+              target="_blank"
+              rel="noopener"
+            >Logseq 外掛</a>
+            <a
+              id="chrome-edition-link"
+              href="https://github.com/kuanding/Nautilus/tree/main/chrome-extension"
+              target="_blank"
+              rel="noopener"
+            >Chrome 側邊欄</a>
+          </nav>
+        </section>
+      </main>
+    </div>
+
+    <aside class="settings-drawer" id="settings-drawer" aria-hidden="true">
+      <div class="drawer-backdrop" id="drawer-backdrop"></div>
+      <section class="drawer-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="drawer-heading">
+          <div>
+            <p class="eyebrow" id="preferences-label">PREFERENCES</p>
+            <h2 id="settings-title">排程設定</h2>
+          </div>
+          <button class="icon-button" id="close-settings" type="button" aria-label="關閉設定">×</button>
+        </div>
+
+        <div class="storage-actions">
+          <button class="button ghost" id="drawer-import" type="button">匯入／還原</button>
+          <button class="button ghost" id="drawer-export" type="button">下載完整備份</button>
+        </div>
+
+        <label class="field">
+          <span id="workday-start-label">工作日開始</span>
+          <input id="workday-start" type="time" step="600" />
+        </label>
+        <label class="field">
+          <span id="workday-end-label">工作日結束</span>
+          <input id="workday-end" type="time" step="600" />
+        </label>
+        <label class="field">
+          <span id="default-duration-label">預設任務長度</span>
+          <span class="number-field">
+            <input id="default-duration" type="number" min="5" max="240" step="5" />
+            <em id="minutes-label">分鐘</em>
+          </span>
+        </label>
+        <label class="field">
+          <span id="urgent-tag-label">緊急標記</span>
+          <input id="urgent-tag" type="text" maxlength="20" />
+        </label>
+        <label class="field">
+          <span id="appearance-label">外觀</span>
+          <select id="theme-mode">
+            <option id="theme-system-option" value="system">跟隨系統</option>
+            <option id="theme-light-option" value="light">淺色</option>
+            <option id="theme-dark-option" value="dark">深色</option>
+          </select>
+        </label>
+        <label class="field">
+          <span id="language-label">語言</span>
+          <select id="language-mode">
+            <option id="language-system-option" value="system">跟隨系統</option>
+            <option id="language-en-option" value="en">English</option>
+            <option id="language-zh-option" value="zh-TW">繁體中文</option>
+            <option id="language-ja-option" value="ja">日本語</option>
+            <option id="language-ko-option" value="ko">한국어</option>
+            <option id="language-th-option" value="th">ไทย</option>
+          </select>
+        </label>
+        <label class="toggle-field">
+          <span>
+            <strong id="auto-postpone-label">依現在時間自動順延</strong>
+            <small id="auto-postpone-copy">未完成任務只排入剩餘時段</small>
+          </span>
+          <input id="auto-postpone" type="checkbox" />
+          <i aria-hidden="true"></i>
+        </label>
+        <label class="toggle-field">
+          <span>
+            <strong id="show-done-label">顯示完成紀錄</strong>
+            <small id="show-done-copy">在螺旋保留灰色完成區段</small>
+          </span>
+          <input id="show-done" type="checkbox" />
+          <i aria-hidden="true"></i>
+        </label>
+
+        <div class="drawer-actions">
+          <button class="button danger-ghost" id="reset-data" type="button">恢復範例資料</button>
+          <button class="button primary" id="save-settings" type="button">完成</button>
+        </div>
+      </section>
+    </aside>
+
+    <input id="file-input" type="file" accept=".md,.markdown,.txt,.json" hidden />
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <noscript>
+      <div class="noscript">Nautilus 需要 JavaScript 才能進行即時排程。</div>
+    </noscript>
+  </body>
+</html>

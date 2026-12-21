@@ -1,6 +1,6 @@
 /* RPG Deck service worker: cache-first app shell for offline use.
    Bump CACHE when shipping changes so users get the new version. */
-const CACHE = 'rpg-deck-v3-24-0';
+const CACHE = 'rpg-deck-v3-25-0';
 const ASSETS = [
   './',
   'index.html',
@@ -16,6 +16,10 @@ const ASSETS = [
   'locales/ja.json',
   'locales/ko.json',
   'locales/th.json',
+  'nautilus/index.html',
+  'nautilus/app.js',
+  'nautilus/styles.css',
+  'nautilus/translations.js',
 ];
 
 self.addEventListener('install', (event) => {

@@ -1064,41 +1064,131 @@ input.is-default-value::placeholder,textarea.is-default-value::placeholder{
   .default-legend{display:none !important}
 }
 
-/* Nautilus Today */
-#nautilus-today{margin:8px 0 20px}
-.nau-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-.nau-head .row{gap:6px}
-.nau-head button{min-height:44px;padding:8px 12px}
-.nau-date-wrap input{width:auto;min-height:44px}
-.nau-summary{margin:0}
-.nau-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,.85fr);gap:20px;align-items:start}
-@media(max-width:760px){.nau-layout{grid-template-columns:1fr}}
-.nau-add{display:flex;gap:8px;margin-top:10px}
-.nau-add label{flex:1}
-.nau-filters{margin:10px 0}
-.nau-filter{min-height:40px;padding:6px 12px;border-radius:999px}
-.nau-filter.selected{background:var(--accent-bg);border-color:var(--accent);font-weight:700}
-.nau-blocks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.nau-block{display:flex;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:6px 8px}
-.nau-block.mapped{border-left:4px solid var(--accent)}
-.nau-block.urgent{border-color:var(--danger)}
-.nau-block.done{opacity:.6}
-.nau-block.done .nau-block-text{text-decoration:line-through}
-.nau-block input[type=checkbox]{width:22px;height:22px;flex:none}
-.nau-block-text{flex:1;min-width:0;min-height:40px;border:0;background:transparent;padding:6px 4px}
-.nau-meta{white-space:nowrap}
-.nau-chip{min-height:36px;padding:4px 10px;border-radius:999px;font-size:.85rem;white-space:nowrap}
-.nau-chip.mapped{background:var(--accent-bg);border-color:var(--accent)}
-.nau-chip-wrap{display:inline-flex;align-items:center;gap:2px}
-.nau-chip-x,.nau-del{min-height:36px;min-width:32px;padding:2px 6px;border:0;background:transparent;color:var(--muted)}
-.nau-spiral{width:100%;max-width:340px;height:auto;display:block;margin:0 auto}
-.nau-tick{fill:var(--muted);font-size:10px}
-.nau-legend{list-style:none;display:flex;flex-wrap:wrap;gap:8px 14px;padding:0;margin:8px 0;font-size:.85rem}
-.nau-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid var(--border)}
-.nau-tools{margin-top:10px}
+/* ---------- v3.25: Nautilus visual system across the whole app ----------
+   Colours, typography, panels and buttons follow Mick's Nautilus
+   (nautilus/styles.css): canvas/paper/ink, teal accent, serif headings,
+   22px radii, soft shadow. RPG layout, functions and data are unchanged;
+   only the theme variables and component styling are remapped, with
+   muted/accent tones darkened where needed for text contrast. */
+:root{
+  --bg:#f4f1ea; --surface:#fffdf8; --surface-2:#eceae4; --text:#162522;
+  --muted:#55665f; --border:#dfded7; --accent:#0d6f69; --accent-bg:#e2f2ef;
+  --on-accent:#07534e; --danger:#b23a34;
+  --shadow:0 16px 44px rgba(31,47,44,.09); --radius:22px;
+  --default-text:#6b4a00; --default-bg:#fdf3d7; --default-border:#b8860b;
+  --font-sans:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",
+    "Noto Sans TC","Noto Sans JP","Noto Sans KR","Noto Sans Thai",sans-serif;
+  --font-serif:Iowan Old Style,"Palatino Linotype","Noto Serif TC",serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#111816; --surface:#17211e; --surface-2:#1d2925; --text:#edf3ef;
+    --muted:#a7b5ae; --border:#30403a; --accent:#63c7ba; --accent-bg:#203d38;
+    --on-accent:#8ddbd1; --danger:#ff9d94;
+    --shadow:0 16px 44px rgba(0,0,0,.28);
+    --default-text:#f2c96d; --default-bg:#3a2d12; --default-border:#c99a3c;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111816; --surface:#17211e; --surface-2:#1d2925; --text:#edf3ef;
+  --muted:#a7b5ae; --border:#30403a; --accent:#63c7ba; --accent-bg:#203d38;
+  --on-accent:#8ddbd1; --danger:#ff9d94;
+  --shadow:0 16px 44px rgba(0,0,0,.28);
+  --default-text:#f2c96d; --default-bg:#3a2d12; --default-border:#c99a3c;
+}
+body{
+  font-family:var(--font-sans);
+  background:radial-gradient(circle at 12% -10%,rgba(255,255,255,.92),transparent 34%),var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+:root[data-theme="dark"] body{
+  background:radial-gradient(circle at 12% -10%,rgba(54,78,70,.32),transparent 34%),var(--bg);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) body{
+    background:radial-gradient(circle at 12% -10%,rgba(54,78,70,.32),transparent 34%),var(--bg);
+  }
+}
+h2,h3,.brand h1,.card-face h3{font-family:var(--font-serif);font-weight:600;letter-spacing:-.02em}
+.brand p{font-size:.68rem;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
+.app-header{
+  background:rgba(244,241,234,.88);border-bottom:1px solid rgba(211,211,203,.78);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+}
+:root[data-theme="dark"] .app-header{
+  background:rgba(17,24,22,.88);border-bottom-color:rgba(55,74,67,.8);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .app-header{
+    background:rgba(17,24,22,.88);border-bottom-color:rgba(55,74,67,.8);
+  }
+}
+.tabs button{border-radius:12px 12px 0 0;transition:background 150ms ease,color 150ms ease}
+.tabs button:hover{background:var(--accent-bg);color:var(--on-accent)}
+.tabs button[aria-selected="true"]{color:var(--on-accent);border-bottom-color:var(--accent)}
+.panel,.roles-left,.deck-item,.attention-item,dialog{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+}
+.panel{box-shadow:0 1px 2px rgba(31,47,44,.04)}
+dialog{box-shadow:var(--shadow)}
+button,.file-btn{border-radius:12px;transition:background 150ms ease,border-color 150ms ease,transform 150ms ease}
+button:hover,.file-btn:hover{border-color:var(--accent);background:var(--accent-bg)}
+button:active,.file-btn:active{transform:translateY(1px)}
+button.primary,.file-btn.primary{
+  background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;
+}
+button.primary:hover{background:var(--on-accent);border-color:var(--on-accent)}
+:root[data-theme="dark"] button.primary{color:#0c2420}
+:root[data-theme="dark"] button.primary:hover{background:var(--on-accent);color:#0c2420}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) button.primary{color:#0c2420}
+  :root:not([data-theme="light"]) button.primary:hover{background:var(--on-accent);color:#0c2420}
+}
+select,input,textarea{border-radius:12px;background:var(--surface)}
+select:focus,input:focus,textarea:focus{border-color:var(--accent)}
+.card-face{border-radius:22px;box-shadow:var(--shadow)}
+.card-kicker{color:var(--accent)}
+.badge{background:var(--accent-bg);color:var(--on-accent)}
+.self-rating-btn.selected,.nau-rate.selected{
+  background:var(--accent);border-color:var(--accent);color:#fff;
+}
+:root[data-theme="dark"] .self-rating-btn.selected,
+:root[data-theme="dark"] .nau-rate.selected{color:#0c2420}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .self-rating-btn.selected,
+  :root:not([data-theme="light"]) .nau-rate.selected{color:#0c2420}
+}
+.rating-feedback span{background:var(--accent);color:#fff}
+.picker-group{
+  margin:10px 0 0;font-family:var(--font-sans);font-size:.72rem;font-weight:800;
+  letter-spacing:.11em;text-transform:uppercase;color:var(--accent);
+}
+.picker-group:first-child{margin-top:0}
+@media (min-width:1100px){
+  main,.brand,.tabs{max-width:1240px}
+}
+
+/* Today: original Nautilus in an iframe, evening strip + card session below */
+#nautilus-today{margin:8px 0 14px}
+#nautilus-frame{
+  display:block;width:100%;height:calc(100dvh - 230px);min-height:640px;
+  border:1px solid var(--border);border-radius:22px;
+  background:var(--surface);box-shadow:var(--shadow);
+}
+@media (max-width:699px){
+  #nautilus-frame{height:calc(100dvh - 190px);min-height:640px;border-radius:16px}
+}
 .nau-evening-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--border)}
 .nau-rate-row{display:inline-flex;gap:3px;flex-wrap:wrap}
 .nau-rate{min-height:38px;min-width:34px;padding:4px 6px;border-radius:9px}
-.nau-rate.selected{background:var(--accent-bg);border-color:var(--accent);font-weight:800}
 #today-card-session{padding:10px 18px}
 #today-card-session>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+@media (min-height:620px){
+  /* Today scrolls inside its own view (page stays no-scroll): Nautilus
+     first, then evening strip, then the collapsed card session. */
+  #view-today{display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;padding-right:2px}
+  #view-today[hidden]{display:none}
+  .today-head,#nautilus-today,#today-card-session,#today-empty{flex:none}
+  #today-card-session[open] #today-stage{min-height:min(74dvh,780px)}
+}
+@media print{#nautilus-today{display:none !important}}

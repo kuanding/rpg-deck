@@ -1,5 +1,5 @@
 'use strict';
-/* RPG Deck v3.24.0 — local-first open-ended index-card sessions.
+/* RPG Deck v3.25.0 — local-first open-ended index-card sessions.
    No importance rating: only daily self-rating + journal drive ordering.
    Structure limits: max 8 Roles, 4 Purposes per Role, 2 Games per Purpose.
    Legacy card.rating is preserved in storage/export but never shown or used.
@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.24.0';
+const APP_VERSION = '3.25.0';
 const SUPPORTED = ['en', 'zh-TW', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -138,6 +138,7 @@ async function save() {
   try { await storageSet(state); }
   catch { ok = false; toast(t('error.storage')); }
   renderStorageInfo();
+  sendCardsToNautilus(); // no-op unless a card title/kind/archived changed
   return ok;
 }
 function formatSavedTime(iso) {
@@ -206,6 +207,7 @@ async function applyLanguage() {
     $('setting-auto-advance').checked = autoAdvance();
   }
   if (guide) renderGuideStep();
+  if (state) sendCardsToNautilus(true);
 }
 
 /* ---------- theme ---------- */
@@ -1414,7 +1416,7 @@ function sessionProgressText(stats) {
     (reviewCooling ? ' · ' + t('session.reviewCoolingMode') : '');
 }
 function renderToday() {
-  renderNautilus();
+  renderNautilusFrame();
   $('today-date').textContent = new Intl.DateTimeFormat(localeCode,
     { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   const session = ensureSession();
@@ -2768,7 +2770,8 @@ function pickerParent() {
 }
 function pickerLinked(option) {
   if (pickerContext?.relation === 'todo-map') {
-    return nauBlockById(pickerContext.parentId)?.rpg?.cardId === option.id;
+    return option.id === pickerContext.currentCardId ||
+      nauBlockById(pickerContext.parentId)?.rpg?.cardId === option.id;
   }
   const parent = pickerParent();
   if (!parent) return false;
@@ -2814,7 +2817,8 @@ function pickerOptions(query = '') {
   const q = query.trim().toLowerCase();
   const rank = (c) => pickerLinked(c) ? 1 : 0;
   const targets = pickerContext.relation === 'todo-map'
-    ? ['game', 'purpose'] : [cfg.target];
+    ? ['game', 'purpose', 'role'] : [cfg.target];
+  const kindOrder = { game: 0, purpose: 1, role: 2 };
   return state.cards.filter((c) => !c.archived && targets.includes(categoryKind(c)))
     .filter((c) => {
       if (!q) return true;
@@ -2823,7 +2827,7 @@ function pickerOptions(query = '') {
         .some((x) => String(x || '').toLowerCase().includes(q));
     })
     .sort((a, b) => rank(a) - rank(b) ||
-      (categoryKind(a) === categoryKind(b) ? 0 : categoryKind(a) === 'game' ? -1 : 1) ||
+      ((kindOrder[categoryKind(a)] ?? 3) - (kindOrder[categoryKind(b)] ?? 3)) ||
       compareRoles(a, b, 'attention'));
 }
 function renderPickerList() {
@@ -2838,13 +2842,21 @@ function renderPickerList() {
     : pickerParentFull()
     ? limitMessage(pickerContext.relation === 'purpose-game' ? 'gameFull' : 'purposeFull')
     : t('picker.existingHint');
+  $('btn-picker-unmap').hidden = !(pickerContext.relation === 'todo-map' &&
+    pickerContext.currentCardId);
+  let lastKind = '';
   $('picker-list').innerHTML = options.length ? options.map((c) => {
+    const kind = categoryKind(c);
+    const group = pickerContext.relation === 'todo-map' && kind !== lastKind
+      ? `<h4 class="picker-group">${esc(t(kind === 'role' ? 'nau.kindRole'
+          : kind === 'purpose' ? 'nau.kindPurpose' : 'nau.kindGame'))}</h4>` : '';
+    lastKind = kind;
     const f = displayText(c).fields;
     const linked = pickerLinked(c);
     const disabled = pickerOptionDisabled(c);
     const stateLabel = linked ? t('picker.linked')
       : disabled ? t('picker.full') : t('hierarchy.attach');
-    return `<button type="button" class="picker-option" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}"
+    return group + `<button type="button" class="picker-option" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}"
       ${disabled ? 'disabled' : ''}>
       <span class="picker-option-main"><strong class="${isDefaultField(c, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</strong>
       ${f.whyMatters ? `<span class="muted small${defaultValueClass(c, 'whyMatters', f.whyMatters)}">${esc(f.whyMatters)}</span>` : ''}
@@ -2853,9 +2865,9 @@ function renderPickerList() {
     </button>`;
   }).join('') : `<p class="muted">${esc(t('picker.noResults'))}</p>`;
 }
-function openPicker(relation, parentId = '') {
+function openPicker(relation, parentId = '', extra = {}) {
   if (!PICKER_CONFIG[relation]) return;
-  pickerContext = { relation, parentId };
+  pickerContext = { relation, parentId, ...extra };
   $('picker-title').textContent = t(PICKER_CONFIG[relation].title);
   $('picker-search').value = '';
   renderPickerList();
@@ -2875,11 +2887,11 @@ async function pickerChoose(optionId) {
   const scrollState = captureScrollState();
   closePicker();
   if (ctx.relation === 'todo-map') {
-    const block = nauBlockById(ctx.parentId);
-    if (block && nauMapBlock(block, option)) {
-      await save(); renderNautilus(); renderDeck(); renderRoles();
-      toast(t('nau.mapped', { title: displayText(option).fields.title }));
-    }
+    // The embedded Nautilus applies the link, remembers the rule,
+    // journals the evidence and mirrors its state back.
+    postToNautilus({ type: 'rpg-nautilus-map', blockId: ctx.parentId,
+      card: nauCardPayload(option) });
+    toast(t('nau.mapped', { title: displayText(option).fields.title }));
     return;
   }
   if (!parent) { gotoCard(option); return; }
@@ -2901,7 +2913,8 @@ function pickerAddNew() {
   const parent = pickerParent();
   closePicker();
   if (ctx.relation === 'todo-map') {
-    pendingTodoMap = { dateKey: nau().selectedDate, blockId: ctx.parentId };
+    pendingTodoMap = { dateKey: ctx.selectedDate || nau().selectedDate,
+      blockId: ctx.parentId };
     openEditor(null, { fields: { category: 'Game' } });
   } else if (ctx.relation === 'role-purpose' || ctx.relation === 'standalone-purpose') {
     openEditor(null, { fields: { category: 'Purpose' },
@@ -2914,6 +2927,13 @@ function pickerAddNew() {
   } else if (ctx.relation === 'game-purpose') {
     openEditor(null, { fields: { category: 'Purpose' }, linkGameIds: [parent.id] });
   }
+}
+function pickerUnmap() {
+  const ctx = pickerContext;
+  if (!ctx || ctx.relation !== 'todo-map') return;
+  closePicker();
+  postToNautilus({ type: 'rpg-nautilus-unmap', blockId: ctx.parentId });
+  toast(t('nau.unlinked'));
 }
 /* ---------- Roles view: toggle Roles, drill Purpose -> Games ---------- */
 function compareRoles(a, b, mode) {
@@ -3707,9 +3727,9 @@ async function submitCard(ev) {
       state.session.queueIds.push(card.id);
     }
     if (pendingTodoMap) {
-      const blk = nau().journals[pendingTodoMap.dateKey]?.blocks
-        .find((b) => b.id === pendingTodoMap.blockId);
-      if (blk) nauMapBlock(blk, card);
+      sendCardsToNautilus(true);
+      postToNautilus({ type: 'rpg-nautilus-map',
+        blockId: pendingTodoMap.blockId, card: nauCardPayload(card) });
       pendingTodoMap = null;
     }
   }
@@ -3722,22 +3742,34 @@ async function submitCard(ev) {
   focusNextWaiting(scrollState, kind === 'game' ? 'game' : 'purpose');
 }
 
-/* ---------- Nautilus Today: day plan + todo -> Purpose/Game mapping ----------
-   Clean-room reimplementation of the Nautilus day-planner behaviour
-   (blocks parsed from text, spiral day view, carry-over) merged into the
-   RPG Deck Today tab. A todo may map to one Game (preferred) or Purpose;
-   mapped flexible todos are scheduled/ranked above unmapped ones, fixed
-   events keep their time. Unmapped is a first-class state. Mapping a todo
-   remembers a rule by description signature so the same todo auto-maps
-   next time. Mapped todo add/start and completion append journal entries
-   to the mapped card (deduped by lineage + event), so copy-as-Markdown
-   carries the evidence. */
+/* ---------- Nautilus Today: original Nautilus + todo -> card link ----------
+   Today embeds Mick's original Nautilus (nautilus/, copied from
+   github.com/kuanding/Nautilus html/ with permission) in a same-origin
+   iframe. The only addition inside Nautilus is a per-todo link chip to
+   one Role/Purpose/Game card; everything else is bridged here:
+   - chip click -> {rpg-nautilus-open-picker} -> this picker (Add new on
+     top, search below, Games/Purposes/Roles grouped) -> {rpg-nautilus-map
+     / -unmap} back to Nautilus, which applies it, remembers a
+     description-signature rule (same todo auto-links next time, chip
+     shows "auto"; unlink deletes the rule) and ranks linked flexible
+     todos above unlinked ones in its schedule/overflow (fixed events
+     keep their time; the block list keeps the user's drag order).
+   - {rpg-nautilus-cards} keeps chip titles/archived correct after
+     renames (memory only in Nautilus).
+   - {rpg-nautilus-todo-event} add/start/complete appends journal
+     evidence to the linked card, deduped by lineage + event.
+   - {rpg-nautilus-state} mirrors Nautilus into state.nautilus so the
+     RPG backup carries it. Nautilus localStorage (nautilus-static-v1)
+     is the live store: existing standalone data wins on first load and
+     mirrors in; an empty store is seeded from state.nautilus. */
 const NAU_DEFAULTS = { workdayStart: 480, workdayEnd: 1320, defaultDuration: 30,
-  urgentTag: '!!!', autoPostpone: true };
-const NAU_ROLE_COLORS = ['#2e6da9', '#c2571b', '#2e7d4f', '#7b3fa0',
-  '#b03a5b', '#0f7a7a', '#8a6d1b', '#4455aa'];
+  urgentTag: '!!!', autoPostpone: true, showDone: true,
+  theme: 'system', language: 'system' };
+const NAU_LS_KEY = 'nautilus-static-v1';
+let nauFrameSeeded = false;
+let nauCardsSig = '';
+let nauMirrorTimer = null;
 let pendingTodoMap = null; // {dateKey, blockId} while creating a card to map
-let nauSaveTimer = null;
 
 function nauClamp(v, lo, hi, fallback) {
   const n = Number(v);
@@ -3748,7 +3780,8 @@ function normalizeNauBlock(raw) {
   const rpg = raw.rpg && typeof raw.rpg === 'object' &&
     typeof raw.rpg.cardId === 'string' && raw.rpg.cardId
     ? { cardId: raw.rpg.cardId.slice(0, 120),
-        kind: raw.rpg.kind === 'purpose' ? 'purpose' : 'game',
+        kind: ['role', 'purpose', 'game'].includes(raw.rpg.kind)
+          ? raw.rpg.kind : 'game',
         auto: raw.rpg.auto === true } : null;
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 120) : uid(),
@@ -3764,8 +3797,9 @@ function normalizeNauBlock(raw) {
   };
 }
 function normalizeNautilus(raw) {
-  const out = { selectedDate: todayKey(), settings: { ...NAU_DEFAULTS },
-    journals: {}, mappingRules: {}, filter: 'all' };
+  const out = { version: 1, selectedDate: todayKey(),
+    settings: { ...NAU_DEFAULTS }, journals: {}, mappingRules: {},
+    filter: 'all', hintDismissed: false };
   if (!raw || typeof raw !== 'object') return out;
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw.selectedDate || '')) out.selectedDate = raw.selectedDate;
   const s = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
@@ -3776,6 +3810,12 @@ function normalizeNautilus(raw) {
   out.settings.defaultDuration = nauClamp(s.defaultDuration, 5, 240, NAU_DEFAULTS.defaultDuration);
   out.settings.urgentTag = String(s.urgentTag || '!!!').slice(0, 20) || '!!!';
   out.settings.autoPostpone = s.autoPostpone !== false;
+  out.settings.showDone = s.showDone !== false;
+  out.settings.theme = ['system', 'light', 'dark'].includes(s.theme)
+    ? s.theme : 'system';
+  out.settings.language = ['system', ...SUPPORTED].includes(s.language)
+    ? s.language : 'system';
+  out.hintDismissed = raw.hintDismissed === true;
   if (['all', 'mapped', 'unmapped'].includes(raw.filter)) out.filter = raw.filter;
   if (raw.journals && typeof raw.journals === 'object') {
     for (const [key, j] of Object.entries(raw.journals)) {
@@ -3786,6 +3826,9 @@ function normalizeNautilus(raw) {
         notes: String(j.notes || '').slice(0, 10000),
         rolledOverFrom: /^\d{4}-\d{2}-\d{2}$/.test(j.rolledOverFrom || '')
           ? j.rolledOverFrom : null,
+        titleCustomized: j.titleCustomized === true,
+        createdAt: String(j.createdAt || '').slice(0, 40) ||
+          new Date().toISOString(),
       };
       for (const b of out.journals[key].blocks) if (!b.lineageId) b.lineageId = b.id;
     }
@@ -3795,7 +3838,8 @@ function normalizeNautilus(raw) {
       if (rule && typeof rule.cardId === 'string' && rule.cardId) {
         out.mappingRules[String(sig).slice(0, 300)] = {
           cardId: rule.cardId.slice(0, 120),
-          kind: rule.kind === 'purpose' ? 'purpose' : 'game' };
+          kind: ['role', 'purpose', 'game'].includes(rule.kind)
+            ? rule.kind : 'game' };
       }
     }
   }
@@ -3806,10 +3850,6 @@ function nau() {
   return state.nautilus;
 }
 function nauEscapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
-function nauClock(min) {
-  const m = ((Math.round(min) % 1440) + 1440) % 1440;
-  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-}
 function nauParseTimeRange(text) {
   const re = /(^|\s)(\d{1,2}):(\d{2})\s*[-–~]\s*(\d{1,2}):(\d{2})(?=$|\s|[),.;])/;
   const m = text.match(re);
@@ -3913,122 +3953,10 @@ function ensureNauJournal(key) {
     rolledOverFrom: sourceKey };
   return n.journals[key];
 }
-/* Schedule: fixed events keep their time; flexible todos fill the gaps,
-   mapped first (urgent first within each group), then unmapped. */
-function nauSchedule(blocks, settings = nau().settings, planFrom = null) {
-  const parsed = blocks.map((b, i) => ({ ...parseNauBlock(b, settings), index: i }))
-    .filter((p) => p.description);
-  const rank = (p) => (p.mapped ? 0 : 2) + (p.urgent ? 0 : 1);
-  const todos = parsed.filter((p) => p.type === 'task' && !p.done)
-    .sort((a, b) => rank(a) - rank(b) || a.index - b.index);
-  const events = parsed.filter((p) => p.type === 'event')
-    .sort((a, b) => a.start - b.start || a.index - b.index);
-  const done = parsed.filter((p) => p.type === 'task' && p.done);
-  const start0 = settings.workdayStart, end0 = settings.workdayEnd;
-  let from = planFrom == null ? start0 : nauClamp(planFrom, start0, end0, start0);
-  const scheduled = [];
-  const queue = [...todos];
-  let time = start0;
-  const evQueue = [...events];
-  for (let guard = 0; guard < 10000; guard++) {
-    if (time >= end0) break;
-    const ev = evQueue[0];
-    if (ev && ev.start <= time) {
-      scheduled.push(ev); time = Math.max(time, ev.end); evQueue.shift(); continue;
-    }
-    const gapEnd = Math.min(ev ? ev.start : end0, end0);
-    if (time < from) {
-      const e = Math.min(gapEnd, from);
-      if (e > time) scheduled.push({ id: 'free-' + time, freetime: true,
-        description: '', start: time, end: e, duration: e - time });
-      time = e; continue;
-    }
-    const todo = queue[0];
-    if (!todo) {
-      if (gapEnd > time) scheduled.push({ id: 'free-' + time, freetime: true,
-        description: '', start: time, end: gapEnd, duration: gapEnd - time });
-      time = gapEnd; continue;
-    }
-    if (time + todo.duration <= gapEnd) {
-      scheduled.push({ ...todo, start: time, end: time + todo.duration });
-      time += todo.duration; queue.shift(); continue;
-    }
-    if (gapEnd > time) {
-      scheduled.push({ id: 'free-' + time, freetime: true, description: '',
-        start: time, end: gapEnd, duration: gapEnd - time });
-      time = gapEnd; continue;
-    }
-    if (ev) continue;
-    break;
-  }
-  while (evQueue.length) scheduled.push(evQueue.shift());
-  scheduled.sort((a, b) => a.start - b.start);
-  return { parsed, scheduled, overflow: queue, done };
-}
-function nauAncestorRole(card) {
-  if (!card) return null;
-  const kind = categoryKind(card);
-  if (kind === 'role') return card;
-  if (kind === 'purpose') return rolesForPurpose(card)[0] || null;
-  if (kind === 'game') {
-    for (const p of (card.links.purposeIds || []).map(cardById).filter(Boolean)) {
-      const r = rolesForPurpose(p)[0];
-      if (r) return r;
-    }
-  }
-  return null;
-}
-function nauRoleColor(role) {
-  if (!role) return '#5b8cc0';
-  const roles = liveCards().filter(isRoleCard);
-  const i = roles.findIndex((r) => r.id === role.id);
-  return NAU_ROLE_COLORS[(i >= 0 ? i : 0) % NAU_ROLE_COLORS.length];
-}
-function nauSegmentColor(seg) {
-  if (seg.freetime) return 'var(--surface-2)';
-  if (seg.done) return '#b9beb9';
-  if (seg.type === 'event') return '#e3b505';
-  if (seg.mappedCard) return nauRoleColor(nauAncestorRole(seg.mappedCard));
-  return '#5b8cc0';
-}
-function nauSpiralSvg(schedule, settings) {
-  const span = Math.max(1, settings.workdayEnd - settings.workdayStart);
-  const cx = 150, cy = 150;
-  const point = (min, r) => {
-    const a = -Math.PI / 2 + ((min - settings.workdayStart) / span) * Math.PI * 2;
-    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-  };
-  const radius = (min) => 138 - 78 * ((min - settings.workdayStart) / span);
-  const arc = (seg) => {
-    const steps = Math.max(2, Math.ceil((seg.end - seg.start) / 10));
-    const outer = [], inner = [];
-    for (let i = 0; i <= steps; i++) {
-      const m = seg.start + ((seg.end - seg.start) * i) / steps;
-      outer.push(point(m, radius(m)).map((v) => v.toFixed(1)).join(','));
-      inner.unshift(point(m, Math.max(18, radius(m) - 26))
-        .map((v) => v.toFixed(1)).join(','));
-    }
-    const label = seg.freetime ? t('nau.free')
-      : `${nauClock(seg.start)}–${nauClock(seg.end)} ${seg.description}`;
-    return `<polygon points="${outer.join(' ')} ${inner.join(' ')}"
-      fill="${nauSegmentColor(seg)}" fill-opacity="${seg.done ? 0.45 : 0.9}"
-      stroke="${seg.urgent ? '#c0392b' : 'var(--bg)'}" stroke-width="${seg.urgent ? 2.5 : 1}">
-      <title>${esc(label)}</title></polygon>`;
-  };
-  const ticks = [];
-  for (let m = Math.ceil(settings.workdayStart / 60) * 60;
-       m <= settings.workdayEnd; m += 60) {
-    const [x, y] = point(m, radius(m) + 10);
-    ticks.push(`<text x="${x.toFixed(0)}" y="${y.toFixed(0)}" class="nau-tick"
-      text-anchor="middle">${Math.floor(m / 60)}</text>`);
-  }
-  return `<svg class="nau-spiral" viewBox="0 0 300 300" role="img"
-    aria-label="${esc(t('nau.spiralLabel'))}">${schedule.scheduled.map(arc).join('')}${ticks.join('')}</svg>`;
-}
 /* Journal evidence on the mapped card. Deduped per lineage + event via
    block.todoJournal flags carried across days, plus a text scan fallback. */
-function nauTodoJournal(block, event) {
-  const card = block.rpg?.cardId ? cardById(block.rpg.cardId) : null;
+function nauTodoJournal(block, event, { cardId = '', dateKey = '', allowRepeat = false } = {}) {
+  const card = cardById(cardId || block.rpg?.cardId);
   if (!card) return false;
   block.todoJournal = block.todoJournal || {};
   if (block.todoJournal[event]) return false;
@@ -4042,7 +3970,7 @@ function nauTodoJournal(block, event) {
         minutes: parsed.plannedDuration })
     : t(event === 'started' ? 'nau.journalStarted' : 'nau.journalAdded',
         { when, task: parsed.description });
-  const dup = (card.journal || []).some((e) => e.kind === 'todo' &&
+  const dup = !allowRepeat && (card.journal || []).some((e) => e.kind === 'todo' &&
     e.todoLineage === (block.lineageId || block.id) && e.todoEvent === event);
   block.todoJournal[event] = true;
   if (dup) return false;
@@ -4050,7 +3978,9 @@ function nauTodoJournal(block, event) {
   card.journal.unshift({
     id: uid(), createdAt: stamp, updatedAt: stamp, sourceLocale: localeCode,
     texts: { [localeCode]: { text, origin: 'original', stale: false, updatedAt: stamp } },
-    kind: 'todo', dateKey: nau().selectedDate, selfRating: null,
+    kind: 'todo',
+    dateKey: /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : nau().selectedDate,
+    selfRating: null,
     todoLineage: block.lineageId || block.id, todoEvent: event,
   });
   touchCard(card, stamp);
@@ -4077,50 +4007,17 @@ function nauBlockById(id) {
   const j = nau().journals[nau().selectedDate];
   return j?.blocks.find((b) => b.id === id) || null;
 }
-function nauPlanFrom() {
-  const n = nau();
-  if (!n.settings.autoPostpone || n.selectedDate !== todayKey())
-    return n.settings.workdayStart;
-  const d = new Date();
-  return Math.ceil((d.getHours() * 60 + d.getMinutes()) / 10) * 10;
-}
-function nauSortedBlocks(journal, schedule) {
-  const schedById = new Map(schedule.scheduled.filter((s) => s.block)
-    .map((s) => [s.id, s]));
-  const rows = journal.blocks.map((b, i) => ({ block: b, index: i,
-    parsed: parseNauBlock(b), sched: schedById.get(b.id) || null }));
-  const rank = (r) => r.parsed.done ? 4
-    : r.parsed.type === 'event' ? 3
-    : r.parsed.mapped ? 0 : 1;
-  // Mapped flexible todos rank on top, then unmapped; fixed events keep
-  // time order after them in the list (the spiral shows true chronology).
-  return rows.sort((a, b) => rank(a) - rank(b) ||
-    (a.parsed.type === 'event' && b.parsed.type === 'event'
-      ? a.parsed.start - b.parsed.start : 0) ||
-    ((b.parsed.urgent ? 1 : 0) - (a.parsed.urgent ? 1 : 0)) ||
-    a.index - b.index);
-}
-function nauChipHtml(row) {
-  const { block, parsed } = row;
-  if (parsed.type === 'event') return '';
-  if (parsed.mappedCard) {
-    const kindLabel = t(categoryKind(parsed.mappedCard) === 'purpose'
-      ? 'nau.kindPurpose' : 'nau.kindGame');
-    const archived = parsed.mappedCard.archived
-      ? ' · ' + t('nau.archived') : '';
-    const auto = block.rpg?.auto ? ' · ' + t('nau.auto') : '';
-    return `<span class="nau-chip-wrap">
-      <button type="button" class="nau-chip mapped" data-nau-map="${esc(block.id)}"
-        data-tip="tip.nauMap" title="${esc(t('nau.changeMapping'))}">${esc(kindLabel)} · ${esc(displayText(parsed.mappedCard).fields.title)}${esc(archived)}${esc(auto)}</button>
-      <button type="button" class="nau-chip-x" data-nau-unmap="${esc(block.id)}"
-        aria-label="${esc(t('nau.unmap'))}" title="${esc(t('nau.unmap'))}">×</button></span>`;
-  }
-  return `<button type="button" class="nau-chip" data-nau-map="${esc(block.id)}"
-    data-tip="tip.nauMap">${esc(t('nau.map'))}</button>`;
-}
 function nauEveningStripHtml(journal) {
-  const mappedGameIds = new Set(journal.blocks
-    .filter((b) => b.rpg?.kind === 'game').map((b) => b.rpg.cardId));
+  const mappedGameIds = new Set();
+  for (const b of journal.blocks) {
+    if (!b.rpg?.cardId) continue;
+    if (b.rpg.kind === 'game') mappedGameIds.add(b.rpg.cardId);
+    else if (b.rpg.kind === 'purpose')
+      gamesForPurpose(b.rpg.cardId).forEach((g) => mappedGameIds.add(g.id));
+    else if (b.rpg.kind === 'role')
+      purposesForRole(b.rpg.cardId).forEach((p) =>
+        gamesForPurpose(p.id).forEach((g) => mappedGameIds.add(g.id)));
+  }
   const memo = new Map();
   const games = liveCards().filter(isGameCard)
     .map((c) => attentionInfo(c, new Date(), memo))
@@ -4134,8 +4031,13 @@ function nauEveningStripHtml(journal) {
     <p class="muted small">${esc(t('nau.eveningHelp'))}</p>
     ${games.map((g) => {
       const record = selfRatingRecord(g.id);
-      const doneToday = journal.blocks.filter((b) =>
-        b.rpg?.cardId === g.id && parseNauBlock(b).done).length;
+      const doneToday = journal.blocks.filter((b) => b.rpg?.cardId &&
+        (b.rpg.cardId === g.id ||
+          (b.rpg.kind === 'purpose' &&
+            (g.links.purposeIds || []).includes(b.rpg.cardId)) ||
+          (b.rpg.kind === 'role' && purposesForGame(g)
+            .some((p) => (p.links.roleIds || []).includes(b.rpg.cardId)))) &&
+        parseNauBlock(b).done).length;
       return `<div class="nau-evening-row">
         <span class="nau-evening-title">${esc(displayText(g).fields.title)}
           ${doneToday ? `<span class="badge">✓ ${doneToday}</span>` : ''}</span>
@@ -4148,219 +4050,159 @@ function nauEveningStripHtml(journal) {
     }).join('')}
   </section>`;
 }
-function renderNautilus() {
-  const host = $('nautilus-today');
-  if (!host || !state) return;
-  const active = document.activeElement;
-  if (active && host.contains(active) && active.dataset?.nauField &&
-      active.dataset.nauField !== 'add') return; // don't clobber typing
-  const n = nau();
-  if (!n.journals[n.selectedDate]) ensureNauJournal(n.selectedDate);
-  const journal = n.journals[n.selectedDate];
-  let changed = false;
-  for (const b of journal.blocks) if (nauApplyRule(b)) changed = true;
-  if (changed) save();
-  const schedule = nauSchedule(journal.blocks, n.settings, nauPlanFrom());
-  const rows = nauSortedBlocks(journal, schedule);
-  const tasks = rows.filter((r) => r.parsed.type === 'task' && r.parsed.description);
-  const mapped = tasks.filter((r) => r.parsed.mapped);
-  const unmapped = tasks.filter((r) => !r.parsed.mapped && !r.parsed.done);
-  const visible = rows.filter((r) => n.filter === 'all' ? true
-    : n.filter === 'mapped' ? r.parsed.mapped
-    : r.parsed.type === 'task' && !r.parsed.mapped && !r.parsed.done);
-  const mins = (list) => list.reduce((s, r) => s + r.parsed.plannedDuration, 0);
-  const rolesToday = [...new Map(schedule.scheduled
-    .filter((s) => s.mappedCard).map((s) => {
-      const role = nauAncestorRole(s.mappedCard);
-      return role ? [role.id, role] : null;
-    }).filter(Boolean)).values()];
-  const filterBtn = (value, label, count) =>
-    `<button type="button" class="nau-filter${n.filter === value ? ' selected' : ''}"
-      data-nau-filter="${value}" aria-pressed="${n.filter === value}">${esc(label)} (${count})</button>`;
-  host.innerHTML = `
-  <div class="nau-head">
-    <div class="row wrap">
-      <button type="button" data-nau-day="-1" aria-label="${esc(t('nau.prevDay'))}">←</button>
-      <label class="nau-date-wrap"><span class="sr-only">${esc(t('nau.date'))}</span>
-        <input type="date" id="nau-date" data-nau-field="date" value="${esc(n.selectedDate)}"></label>
-      <button type="button" data-nau-day="1" aria-label="${esc(t('nau.nextDay'))}">→</button>
-      <button type="button" data-nau-today>${esc(t('nav.today'))}</button>
-    </div>
-    <p class="muted small nau-summary">${esc(t('nau.summary', {
-      mapped: mapped.length, mappedMin: mins(mapped),
-      unmapped: unmapped.length, unmappedMin: mins(unmapped) }))}</p>
-  </div>
-  <div class="nau-layout">
-    <div class="nau-left">
-      <form id="nau-add-form" class="nau-add">
-        <label data-tip="tip.nauAdd"><span class="sr-only">${esc(t('nau.add'))}</span>
-          <input id="nau-add-input" data-nau-field="add" maxlength="500"
-            placeholder="${esc(t('nau.addPlaceholder'))}"></label>
-        <button type="submit" class="primary">${esc(t('nau.add'))}</button>
-      </form>
-      <p class="muted small">${esc(t('nau.syntaxHelp'))}</p>
-      <div class="row wrap nau-filters" role="group" aria-label="${esc(t('nau.filter'))}">
-        ${filterBtn('all', t('nau.filterAll'), tasks.length)}
-        ${filterBtn('mapped', t('nau.filterMapped'), mapped.length)}
-        ${filterBtn('unmapped', t('nau.filterUnmapped'), unmapped.length)}
-      </div>
-      <ol class="nau-blocks">
-      ${visible.map((r) => {
-        const p = r.parsed;
-        const meta = p.type === 'event'
-          ? `${nauClock(p.start)}–${nauClock(p.end)}`
-          : p.done ? '✓' + (p.doneAt != null ? ' ' + nauClock(p.doneAt) : '')
-          : r.sched ? `${nauClock(r.sched.start)} · ${p.plannedDuration}m`
-          : `${p.plannedDuration}m · ${t('nau.overflow')}`;
-        return `<li class="nau-block${p.done ? ' done' : ''}${p.urgent ? ' urgent' : ''}${p.mapped ? ' mapped' : ''}"
-            style="margin-left:${(r.block.indent || 0) * 18}px">
-          <input type="checkbox" data-nau-done="${esc(r.block.id)}"
-            ${p.done ? 'checked' : ''} aria-label="${esc(t('nau.done'))}">
-          <input class="nau-block-text" data-nau-field="block" data-nau-block="${esc(r.block.id)}"
-            value="${esc(r.block.text)}" maxlength="500"
-            aria-label="${esc(p.description || t('nau.task'))}">
-          <span class="nau-meta muted small">${esc(meta)}</span>
-          ${nauChipHtml(r)}
-          <button type="button" class="nau-del" data-nau-del="${esc(r.block.id)}"
-            aria-label="${esc(t('nau.remove'))}" title="${esc(t('nau.remove'))}">×</button>
-        </li>`;
-      }).join('') || `<li class="muted">${esc(t('nau.empty'))}</li>`}
-      </ol>
-      ${schedule.overflow.length ? `<p class="muted small">${esc(t('nau.overflowList', {
-        count: schedule.overflow.length,
-        minutes: schedule.overflow.reduce((s, x) => s + x.duration, 0) }))}</p>` : ''}
-      <label data-tip="tip.nauNotes"><span>${esc(t('nau.notes'))}</span>
-        <textarea id="nau-notes" data-nau-field="notes" rows="3"
-          placeholder="${esc(t('nau.notesPlaceholder'))}">${esc(journal.notes)}</textarea></label>
-      <div class="row wrap nau-tools">
-        <label class="file-btn" data-tip="tip.nauImport"><span>${esc(t('nau.import'))}</span>
-          <input type="file" id="nau-import-file" accept="application/json,.json" hidden></label>
-        <button type="button" data-nau-copy-summary>${esc(t('nau.copySummary'))}</button>
-      </div>
-    </div>
-    <div class="nau-right">
-      ${nauSpiralSvg(schedule, n.settings)}
-      <ul class="nau-legend">
-        ${rolesToday.map((r) => `<li><span class="nau-swatch"
-          style="background:${nauRoleColor(r)}"></span>${esc(displayText(r).fields.title)}</li>`).join('')}
-        <li><span class="nau-swatch" style="background:#e3b505"></span>${esc(t('nau.event'))}</li>
-        <li><span class="nau-swatch" style="background:#5b8cc0"></span>${esc(t('nau.unmapped'))}</li>
-        <li><span class="nau-swatch" style="background:var(--surface-2)"></span>${esc(t('nau.free'))}</li>
-      </ul>
-    </div>
-  </div>
-  ${nauEveningStripHtml(journal)}`;
-  wireNautilus(host);
-}
 function nauShiftDate(key, delta) {
   const d = new Date(key + 'T12:00:00');
   d.setDate(d.getDate() + delta);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
     '-' + String(d.getDate()).padStart(2, '0');
 }
-async function nauRefresh() { await save(); renderNautilus(); }
-function wireNautilus(host) {
-  host.querySelectorAll('[data-nau-day]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      nau().selectedDate = nauShiftDate(nau().selectedDate, Number(b.dataset.nauDay));
-      ensureNauJournal(nau().selectedDate);
-      await nauRefresh();
-    }));
-  host.querySelector('[data-nau-today]')?.addEventListener('click', async () => {
-    nau().selectedDate = todayKey();
-    ensureNauJournal(nau().selectedDate);
-    await nauRefresh();
-  });
-  $('nau-date')?.addEventListener('change', async (e) => {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
-      nau().selectedDate = e.target.value;
-      ensureNauJournal(nau().selectedDate);
-      await nauRefresh();
-    }
-  });
-  $('nau-add-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = $('nau-add-input');
-    const text = input.value.trim();
-    if (!text) return;
-    const block = normalizeNauBlock({ id: uid(), text });
-    block.lineageId = block.id;
-    nauApplyRule(block);
-    if (block.rpg) nauTodoJournal(block, 'added');
-    nau().journals[nau().selectedDate].blocks.push(block);
-    input.value = '';
-    await nauRefresh();
-    $('nau-add-input')?.focus();
-  });
-  host.querySelectorAll('[data-nau-filter]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      nau().filter = b.dataset.nauFilter;
-      await nauRefresh();
-    }));
-  host.querySelectorAll('[data-nau-done]').forEach((box) =>
-    box.addEventListener('change', async () => {
-      const block = nauBlockById(box.dataset.nauDone);
-      if (!block) return;
-      const p = parseNauBlock(block);
-      if (box.checked && !p.done) {
-        const d = new Date();
-        block.text = ('DONE ' + block.text.replace(/^\s*TODO\b\s*/i, '') +
-          ' d' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')).trim();
-        nauTodoJournal(block, 'completed');
-      } else if (!box.checked && p.done) {
-        block.text = block.text.replace(/^\s*(DONE|CANCELED|CANCELLED)\b\s*/i, 'TODO ')
-          .replace(/(^|\s)d\d{1,2}(?::\d{1,2})?(?=$|\s|[),.;])/g, '$1').trim();
-        if (block.todoJournal) block.todoJournal.completed = false;
-      }
-      await nauRefresh();
-    }));
-  host.querySelectorAll('[data-nau-block]').forEach((input) => {
-    input.addEventListener('change', async () => {
-      const block = nauBlockById(input.dataset.nauBlock);
-      if (!block) return;
-      const wasDone = parseNauBlock(block).done;
-      block.text = input.value.trim();
-      if (!block.rpg) nauApplyRule(block);
-      const now = parseNauBlock(block);
-      if (now.done && !wasDone) nauTodoJournal(block, 'completed');
-      else if (block.rpg && /^\s*DOING\b/i.test(block.text))
-        nauTodoJournal(block, 'started');
-      await nauRefresh();
-    });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
-    });
-  });
-  host.querySelectorAll('[data-nau-map]').forEach((b) =>
-    b.addEventListener('click', () => openPicker('todo-map', b.dataset.nauMap)));
-  host.querySelectorAll('[data-nau-unmap]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      nauUnmapBlock(nauBlockById(b.dataset.nauUnmap));
-      await nauRefresh();
-    }));
-  host.querySelectorAll('[data-nau-del]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      const j = nau().journals[nau().selectedDate];
-      j.blocks = j.blocks.filter((x) => x.id !== b.dataset.nauDel);
-      await nauRefresh();
-    }));
-  $('nau-notes')?.addEventListener('input', (e) => {
-    nau().journals[nau().selectedDate].notes = e.target.value;
-    clearTimeout(nauSaveTimer);
-    nauSaveTimer = setTimeout(save, 400);
-  });
-  $('nau-import-file')?.addEventListener('change', async (e) => {
-    if (e.target.files[0]) await importNautilusBackup(e.target.files[0]);
-  });
-  host.querySelector('[data-nau-copy-summary]')?.addEventListener('click',
-    copyNauSummary);
+/* ---------- Nautilus iframe bridge ---------- */
+function nauCardPayload(card) {
+  return { id: card.id, kind: categoryKind(card),
+    title: displayText(card).fields.title, archived: !!card.archived };
+}
+function nauCardsIndex() {
+  return (state?.cards || [])
+    .filter((c) => ['role', 'purpose', 'game'].includes(categoryKind(c)))
+    .map(nauCardPayload);
+}
+function postToNautilus(message) {
+  const target = $('nautilus-frame')?.contentWindow;
+  if (target) target.postMessage(message, window.location?.origin || '*');
+}
+function sendCardsToNautilus(force = false) {
+  if (!state) return;
+  const cards = nauCardsIndex();
+  const sig = JSON.stringify(cards);
+  if (!force && sig === nauCardsSig) return;
+  if (!$('nautilus-frame')?.contentWindow) return; // sent on frame load
+  nauCardsSig = sig;
+  postToNautilus({ type: 'rpg-nautilus-cards', cards });
+}
+function readNautilusStorage() {
+  try {
+    const raw = localStorage.getItem(NAU_LS_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch { return null; }
+}
+function refreshNautilusMirrorFromStorage() {
+  const stored = readNautilusStorage();
+  if (stored?.journals && Object.keys(stored.journals).length)
+    state.nautilus = normalizeNautilus(stored);
+}
+function syncNautilusStorageFromState() {
+  try {
+    localStorage.setItem(NAU_LS_KEY, JSON.stringify(state.nautilus));
+    nauFrameSeeded = true;
+  } catch { /* storage unavailable: mirror still in RPG backup */ }
+}
+/* First load: existing standalone Nautilus data (same origin) wins and
+   mirrors into RPG; only an empty store is seeded from state.nautilus
+   (e.g. a restored RPG backup on a fresh browser). Runs before the
+   iframe src is set so Nautilus reads the seeded store. */
+function seedNautilusStorage() {
+  if (nauFrameSeeded || !state) return;
+  nauFrameSeeded = true;
+  const stored = readNautilusStorage();
+  const storedDays = stored?.journals ? Object.keys(stored.journals).length : 0;
+  const mirrorDays = Object.keys(state.nautilus?.journals || {}).length;
+  if (storedDays) {
+    state.nautilus = normalizeNautilus(stored);
+    save();
+  } else if (mirrorDays) {
+    syncNautilusStorageFromState();
+  } else if (stored) {
+    state.nautilus = normalizeNautilus(stored);
+  }
+}
+function renderNautilusFrame() {
+  const frame = $('nautilus-frame');
+  if (!frame || !state) return;
+  seedNautilusStorage();
+  frame.title = t('nau.frameTitle');
+  if (!frame.src) frame.src = 'nautilus/index.html';
+  renderNautilusEvening();
+}
+function reloadNautilusFrame() {
+  const frame = $('nautilus-frame');
+  if (!frame) return;
+  nauCardsSig = '';
+  if (frame.src) frame.src = 'nautilus/index.html?r=' + Date.now();
+  else renderNautilusFrame();
+}
+function renderNautilusEvening() {
+  const host = $('nautilus-evening');
+  if (!host || !state) return;
+  const journal = nau().journals[nau().selectedDate] ||
+    nau().journals[todayKey()] || { blocks: [] };
+  host.innerHTML = nauEveningStripHtml(journal);
   host.querySelectorAll('[data-nau-rate]').forEach((b) =>
     b.addEventListener('click', async () => {
       const card = cardById(b.dataset.nauRate);
       if (!card) return;
       await persistDraftRating(card, Number(b.dataset.rating));
-      renderNautilus();
+      renderToday();
     }));
+}
+function nauBlockIn(dateKey, blockId) {
+  return nau().journals[dateKey]?.blocks.find((b) => b.id === blockId) || null;
+}
+async function handleNauTodoEvent(data) {
+  const block = normalizeNauBlock(data.block);
+  if (!block?.rpg?.cardId) return;
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(data.selectedDate || '')
+    ? data.selectedDate : todayKey();
+  const mirror = nauBlockIn(dateKey, block.id);
+  const mirrorWasCompleted = mirror?.todoJournal?.completed === true;
+  if (mirror) { mirror.rpg = block.rpg; mirror.todoJournal = block.todoJournal; }
+  if (data.event === 'uncompleted') {
+    if (mirror?.todoJournal) mirror.todoJournal.completed = false;
+    await save();
+    return;
+  }
+  if (!['added', 'started', 'completed'].includes(data.event)) return;
+  // Nautilus sets the dedupe flag before posting the snapshot, so the
+  // event itself is the proof; clear it here and let the journal scan
+  // dedupe. A completion after an un-complete (mirror flag was cleared)
+  // is new evidence and journals again.
+  block.todoJournal = block.todoJournal || {};
+  block.todoJournal[data.event] = false;
+  const card = cardById(block.rpg.cardId);
+  const allowRepeat = data.event === 'completed' && !!mirror &&
+    !mirrorWasCompleted && (card?.journal || []).some((e) =>
+      e.kind === 'todo' && e.todoEvent === 'completed' &&
+      e.todoLineage === (block.lineageId || block.id));
+  const wrote = nauTodoJournal(block, data.event,
+    { cardId: block.rpg.cardId, dateKey, allowRepeat });
+  if (mirror) mirror.todoJournal = block.todoJournal;
+  await save();
+  if (wrote) {
+    renderDeck(); renderRoles(); renderNautilusEvening();
+  }
+}
+function onNautilusMessage(event) {
+  if (event.origin !== window.location?.origin) return;
+  const frame = $('nautilus-frame');
+  if (frame && event.source !== frame.contentWindow) return;
+  const data = event.data;
+  if (!data || typeof data !== 'object' || !state) return;
+  if (data.type === 'rpg-nautilus-ready') {
+    sendCardsToNautilus(true);
+  } else if (data.type === 'rpg-nautilus-open-picker') {
+    const block = nauBlockIn(data.selectedDate, data.blockId);
+    openPicker('todo-map', data.blockId, {
+      selectedDate: data.selectedDate,
+      currentCardId: block?.rpg?.cardId || '',
+      text: data.text || '',
+    });
+  } else if (data.type === 'rpg-nautilus-state') {
+    state.nautilus = normalizeNautilus(data.state);
+    clearTimeout(nauMirrorTimer);
+    nauMirrorTimer = setTimeout(() => { save(); renderNautilusEvening(); }, 250);
+  } else if (data.type === 'rpg-nautilus-todo-event') {
+    handleNauTodoEvent(data);
+  }
 }
 async function importNautilusBackup(file) {
   let data;
@@ -4385,31 +4227,13 @@ async function importNautilusBackup(file) {
   Object.assign(n.mappingRules, incoming.mappingRules);
   if (data?.settings && !data?.cards) n.settings = incoming.settings;
   ensureNauJournal(n.selectedDate);
-  await nauRefresh();
+  await save();
+  syncNautilusStorageFromState();
+  reloadNautilusFrame();
+  renderNautilusEvening();
   toast(t('nau.imported', { count: added }));
   return true;
 }
-async function copyNauSummary() {
-  const n = nau();
-  const journal = n.journals[n.selectedDate];
-  const rows = nauSortedBlocks(journal,
-    nauSchedule(journal.blocks, n.settings, nauPlanFrom()));
-  const lines = ['# ' + n.selectedDate, ''];
-  for (const r of rows) {
-    if (!r.parsed.description) continue;
-    const map = r.parsed.mappedCard
-      ? ' → ' + displayText(r.parsed.mappedCard).fields.title : '';
-    lines.push('- [' + (r.parsed.done ? 'x' : ' ') + '] ' +
-      r.parsed.description + ' (' + r.parsed.plannedDuration + 'm)' + map);
-  }
-  if (journal.notes.trim()) lines.push('', journal.notes.trim());
-  try {
-    await navigator.clipboard.writeText(lines.join('\n'));
-    toast(t('nau.copied'));
-  } catch { toast(t('error.import')); }
-}
-
-
 /* ---------- print ---------- */
 const LAYOUTS = { wallet: { perPage: 8, cols: 2 }, notebook: { perPage: 4, cols: 2 }, a6: { perPage: 4, cols: 2 } };
 function printCards() {
@@ -4467,6 +4291,7 @@ function buildPrintArea() {
 
 /* ---------- export / import ---------- */
 function exportBackup() {
+  refreshNautilusMirrorFromStorage();
   const payload = {
     app: 'rpg-deck', schemaVersion: 16, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
@@ -4580,6 +4405,14 @@ async function importBackup(file, mode) {
   cancelPendingAdvance(); reviewingSummary = false; sessionResumePending = true;
   currentIndex = state.session?.index || 0; flipped = false; editing = null; selfDrafts.clear();
   await save();
+  // A backup carrying Nautilus replaces the embedded planner's store;
+  // one without it leaves the standalone Nautilus days untouched (they
+  // mirror back into state.nautilus on the next Nautilus save).
+  if (data.nautilus) {
+    syncNautilusStorageFromState();
+    reloadNautilusFrame();
+  }
+  sendCardsToNautilus(true);
   // Over-limit imports are kept whole and flagged, never trimmed.
   toast(hasOverLimit() ? t('limits.overLimitImported') : t('toast.imported'));
  
@@ -4972,6 +4805,9 @@ function wire() {
   $('btn-add-purpose').addEventListener('click', () => openPicker('standalone-purpose'));
   $('btn-add-game').addEventListener('click', () => openPicker('standalone-game'));
   $('btn-picker-add-new').addEventListener('click', pickerAddNew);
+  $('btn-picker-unmap').addEventListener('click', pickerUnmap);
+  window.addEventListener('message', onNautilusMessage);
+  $('nautilus-frame')?.addEventListener('load', () => sendCardsToNautilus(true));
   $('btn-picker-cancel').addEventListener('click', closePicker);
   $('picker-search').addEventListener('input', renderPickerList);
   $('picker-list').addEventListener('click', (e) => {
@@ -5201,6 +5037,9 @@ function wire() {
     if (!confirm(t('settings.confirmClear'))) return;
     await storageClear();
     localStorage.removeItem(LS_GUIDE);
+    try { localStorage.removeItem(NAU_LS_KEY); } catch { /* ignore */ }
+    nauFrameSeeded = true; // do not re-seed from the cleared state
+    reloadNautilusFrame();
     cancelPendingAdvance(); reviewingSummary = false;
     state = emptyState(); currentIndex = 0; flipped = false; editing = null; selfDrafts.clear();
     toast(t('toast.cleared'));

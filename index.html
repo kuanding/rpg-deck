@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
 <meta name="description" content="A local-first open-ended index-card deck for your Role, Purpose and Games. Your data stays in your browser.">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5f0">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181c">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f1ea">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111816">
 <title>RPG Deck</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -76,7 +76,10 @@
     <div id="today-empty" class="panel" hidden>
       <p data-i18n="today.empty">No cards yet. Add cards in the RPG tab, then go through as many as you like.</p>
     </div>
-    <section id="nautilus-today" aria-label="Nautilus"></section>
+    <section id="nautilus-today" aria-label="Nautilus">
+      <iframe id="nautilus-frame" title="Nautilus day planner" loading="eager"></iframe>
+      <div id="nautilus-evening"></div>
+    </section>
     <details id="today-card-session" class="panel">
       <summary data-i18n="nau.cardSession">Card session</summary>
     <div id="today-stage">
@@ -346,7 +349,7 @@
       </div>
     </div>
     <p class="muted small" data-i18n="settings.privacy"></p>
-    <p class="muted small" data-i18n="app.version">Version 3.24.0</p>
+    <p class="muted small" data-i18n="app.version">Version 3.25.0</p>
   </section>
 </main>
 
@@ -401,7 +404,7 @@
     <input type="search" id="picker-search" data-i18n-placeholder="picker.search" placeholder="Search existing"></label>
   <p id="picker-note" class="muted small" aria-live="polite"></p>
   <div id="picker-list" class="picker-list"></div>
-  <div class="row"><button type="button" id="btn-picker-cancel" data-i18n="common.cancel">Cancel</button></div>
+  <div class="row"><button type="button" id="btn-picker-unmap" data-i18n="nau.unlink" hidden>Unlink</button><button type="button" id="btn-picker-cancel" data-i18n="common.cancel">Cancel</button></div>
 </dialog>
 
 <div id="guide" class="guide" hidden>

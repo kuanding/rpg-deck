@@ -25,7 +25,10 @@ browser**. No account, no server, no analytics, no build step.
   score anywhere. Only **daily self-rating + journal** drive ordering.
   A legacy `rating` field on old cards is preserved in storage/export
   but never shown or used.
-- **Today (Nautilus day plan + mapping)** — see Version 3.24.0 below: mapped todos rank on top, unmapped below, fixed events keep their time, spiral coloured by Role, evening self-rating strip.
+- **Today (original Nautilus + card link)** — see Version 3.25.0 below:
+  Mick's original Nautilus day planner embedded in Today, each todo
+  linkable to a Role/Purpose/Game; linked todos rank on top, evening
+  self-rating strip and collapsed card session below.
 - **Card session (open-ended)** — no fixed daily set. A session starts
   with **Games only** by default, ordered by **Needs Attention**; choose
   instead Role → Purpose → Game hierarchy or Shuffle, and
@@ -189,6 +192,9 @@ css/styles.css          responsive layout, themes, print styles
 js/app.js               app logic (vanilla JS, no dependencies)
 js/theme-init.js        applies saved theme/language before first paint
 locales/*.json          UI strings + example deck per language
+nautilus/               original Nautilus day planner (embedded in Today;
+                        copied from github.com/kuanding/Nautilus html/,
+                        plus a per-todo Role/Purpose/Game link chip)
 manifest.webmanifest    PWA manifest
 sw.js                   service worker (offline cache)
 icons/                  app icons
@@ -977,3 +983,51 @@ MIT — do what you like with it.
   `rpg-deck-v3-24-0`. `tests/nautilus-today-regression.mjs` covers
   parsing/scheduling order, picker, rules, carry lineage, journal
   dedupe, filters, spiral/legend rendering, and round-trip.
+
+## Version 3.25.0 changes
+
+- **Today is the original Nautilus**, not the 3.24 clean-room planner:
+  `nautilus/` is Mick's Nautilus `html/` (index/app/styles/translations,
+  canonical/og removed, credit kept) embedded as a same-origin iframe
+  in Today, with the evening self-rating strip and the collapsed card
+  session below it. The only addition inside Nautilus is a per-todo
+  **link chip** (`+ Link`, or `Role/Purpose/Game · title ×` when
+  linked; task blocks only, and only when embedded — standalone
+  Nautilus is unchanged).
+- **Todo → Role/Purpose/Game link.** Chip click opens the RPG picker
+  (**Add new on top**, search below, Games/Purposes/Roles grouped,
+  Unlink when linked; Add new creates a Game and links it). Linking
+  remembers a description-signature rule (`description|duration|urgent`)
+  so the same todo auto-links next time (chip shows “auto”; unlink
+  deletes the rule), including carried-over todos (stable `lineageId`,
+  link and journal flags carry). **Linked flexible todos schedule and
+  overflow above unlinked ones** (urgent first within each group);
+  fixed events keep their time. The block list itself keeps the user's
+  drag order — ranking applies to the schedule/overflow, not list order.
+- **Journal evidence.** Linking/adding a linked todo, starting it
+  (`DOING` typed, or spiral progress advance), and completing it
+  (toggle, progress to 100%, or `DONE` typed) each append a dated
+  journal entry to the linked card, deduped per lineage + event across
+  carry-over. Un-completing clears the completed flag, so completing
+  again journals again. Entries are in copy-as-Markdown and backups.
+- **Data bridge.** Nautilus keeps its own `nautilus-static-v1`
+  localStorage store and mirrors into `state.nautilus` (schema 16,
+  incl. mapping rules and Nautilus theme/language/showDone settings)
+  for the RPG export/import backup. On first load, existing standalone
+  Nautilus data on the same origin wins and mirrors in; an empty store
+  is seeded from `state.nautilus` before the iframe loads. Importing a
+  backup that carries Nautilus writes the store and reloads the frame;
+  a backup without it leaves Nautilus days untouched. Chip titles stay
+  correct after card renames/archives via a cards index sent to
+  Nautilus (memory only there).
+- **Nautilus visual system across the whole app**: canvas/paper/ink
+  colours, teal accent, serif headings, 22px panel radii and soft
+  shadow from `nautilus/styles.css` adapted into `css/styles.css`
+  (light + dark variables, contrast-checked). RPG layout, functions
+  and data are unchanged; Today scrolls inside its own view so the
+  page itself stays no-scroll on ordinary viewports.
+- Service-worker cache `rpg-deck-v3-25-0`, precaching the `nautilus/`
+  files. `tests/nautilus-today-regression.mjs` covers the iframe/CSP,
+  child normalize/carry/schedule ranking, Role rules, grouped picker,
+  postMessage bridge, seed vs standalone-wins, journal dedupe and
+  re-complete, evening strip, and locale parity.
