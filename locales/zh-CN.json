@@ -3,12 +3,264 @@
   "nav.today": "今天",
   "nav.cards": "卡片",
   "nav.settings": "设置",
-  "onboarding.title": "你的 RPG 卡片，你的设备",
-  "onboarding.body": "在 Nautilus 排今天，把待办链接到它们服务的 Games 与 Purposes，晚上评 Games：你想成为谁、为什么重要、你正在玩的游戏。你写的一切只保存在这个浏览器——无账号、无服务器、无跟踪。",
-  "onboarding.template": "从示例 RPG 卡片开始",
+  "onboarding.title": "每天一点点，活成你想成为的人",
+  "onboarding.body": "把你想要的生活，变成今天就能做的小事。这里有三种卡片：",
+  "onboarding.template": "先看看示例卡片",
   "onboarding.blank": "从空白开始",
-  "onboarding.import": "导入备份（JSON）",
-  "onboarding.note": "小提醒：偶尔导出备份。清除网站数据或换设备，不会自动把 RPG 卡片带过去。",
+  "onboarding.import": "打开备份文件",
+  "onboarding.note": "你写的一切只保存在这个浏览器里。不用账号，没有跟踪。清除浏览器数据会删掉卡片，记得偶尔到“设置”保存一份备份。",
+  "onboarding.roleWhat": "你想成为谁",
+  "onboarding.purposeWhat": "为什么重要",
+  "onboarding.gameWhat": "你会一再去做的事",
+  "onboarding.guided": "找到我的",
+  "onboarding.guidedNote": "4 个小问题，都有点子可以选。每个答案以后都能改。",
+  "onboarding.other": "其他开始方式",
+  "start.open": "帮我找到我的角色",
+  "start.own": "或者用自己的话写",
+  "start.existing": "你已经有的",
+  "start.add": "添加",
+  "start.needAnswer": "先点一个点子，或写下自己的答案。",
+  "start.tooMany": "已经选了 {max} 个。先点一个取消，再选别的。",
+  "start.role.title": "你想成为怎样的人？",
+  "start.role.hint": "你希望生活里多一点什么？点最接近的一个。以后还可以添加别的角色。",
+  "start.role.placeholder": "例如：有耐心的爸爸",
+  "start.unsure": "还不确定？想想这几个问题",
+  "start.unsure1": "谁需要你？或者，你想陪在谁身边？",
+  "start.unsure2": "你上一次为自己的表现感到骄傲，是什么时候？",
+  "start.unsure3": "十年后，你希望好朋友怎么形容你？",
+  "start.unsureNote": "写下第一个想到的答案就好，不必完美。",
+  "start.purpose.title": "这对你为什么重要？",
+  "start.purpose.hint": "你的角色：“{role}”。你这样生活时，谁会过得更好？什么会变好？这就是你的目的，难熬的日子里，它会帮你坚持下去。",
+  "start.purpose.placeholder": "例如：孩子觉得安心",
+  "start.game.title": "有什么事，你可以一做再做？",
+  "start.game.hint": "最多选 {max} 个，一个就够。我们叫它“游戏”，因为没有终点：明天可以再玩一次。",
+  "start.game.placeholder": "例如：午饭后散步",
+  "start.step.title": "今天可以迈出哪一小步？",
+  "start.step.hint": "小到状态很差的日子也做得到。它会放进今天的计划。",
+  "start.step.placeholder": "例如：穿上走路的鞋",
+  "start.minutes": "要多久",
+  "start.minutesValue": "{count} 分钟",
+  "start.countsFor": "属于哪个游戏",
+  "start.skipStep": "今天先不要",
+  "start.make": "做成我的卡片",
+  "start.done.title": "这些是你的了",
+  "start.done.how": "一天怎么过",
+  "start.done.how1": "做完那一小步，在“今天”打勾。",
+  "start.done.how1blank": "在“今天”写下一小步，然后去做。",
+  "start.done.how2": "晚上给每个游戏打 0 到 9 分：今天活出了多少？",
+  "start.done.how3": "分数低也没关系，它只是告诉你哪里需要多一点照顾。",
+  "start.done.change": "每张卡片随时都能改。黄色的地方只是还没填，想到再写。",
+  "start.done.go": "前往今天",
+  "start.done.again": "再加一个角色",
+  "start.examples": "还留着的示例卡片：{count} 张",
+  "start.examplesArchive": "把示例收起来",
+  "start.examplesDone": "示例已归档，可以在“设置”恢复。",
+  "start.undo": "撤销",
+  "onboarding.roleExample": "真正陪在家人身边的人",
+  "onboarding.purposeExample": "家里每个人都觉得有人听",
+  "onboarding.gameExample": "吃晚饭不看手机",
+  "start.areas": [
+    {
+      "want": "多一点活力",
+      "role": "好好照顾身体的人",
+      "purposes": [
+        "我有力气陪我爱的人",
+        "年纪大了也一样硬朗"
+      ],
+      "games": [
+        [
+          "每天动一动",
+          "在家附近走一圈",
+          10
+        ],
+        [
+          "按时睡觉",
+          "把手机放到卧室外面",
+          5
+        ],
+        [
+          "吃真正的食物",
+          "吃一份水果",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "多陪家人",
+      "role": "真正陪在家人身边的人",
+      "purposes": [
+        "家里每个人都觉得有人听",
+        "我们一起留下美好回忆"
+      ],
+      "games": [
+        [
+          "吃晚饭不看手机",
+          "晚饭前把手机放进抽屉",
+          5
+        ],
+        [
+          "认真听",
+          "问问家人今天过得怎么样",
+          10
+        ],
+        [
+          "一起做开心的事",
+          "想好周末要一起做的一件事",
+          10
+        ]
+      ]
+    },
+    {
+      "want": "更亲的朋友",
+      "role": "会主动联系的朋友",
+      "purposes": [
+        "我在乎的人不会觉得被忘记",
+        "我有可以做自己的朋友"
+      ],
+      "games": [
+        [
+          "先开口联系",
+          "给一位朋友发消息",
+          5
+        ],
+        [
+          "见面聊聊",
+          "约一个见面的日子",
+          5
+        ],
+        [
+          "记得他们在乎的事",
+          "写下朋友说过的一件事",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "学新东西",
+      "role": "一直在学习的人",
+      "purposes": [
+        "不管几岁都在成长",
+        "我能做到以前做不到的事"
+      ],
+      "games": [
+        [
+          "每天读一点",
+          "打开书读一页",
+          10
+        ],
+        [
+          "练一项本领",
+          "先练最简单的部分",
+          10
+        ],
+        [
+          "保持好奇",
+          "查一件我好奇的事",
+          10
+        ]
+      ]
+    },
+    {
+      "want": "动手创作",
+      "role": "喜欢动手做东西的人",
+      "purposes": [
+        "我的点子变成真的",
+        "别人喜欢我做的东西"
+      ],
+      "games": [
+        [
+          "做一个小东西",
+          "做其中一小部分",
+          20
+        ],
+        [
+          "把作品给人看",
+          "给一个人看我做的东西",
+          5
+        ],
+        [
+          "收集点子",
+          "写下三个点子",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "让我骄傲的工作",
+      "role": "工作上让人放心的人",
+      "purposes": [
+        "我的工作真的帮到人",
+        "我和家人过得安心"
+      ],
+      "games": [
+        [
+          "最重要的事先做",
+          "开始做最重要的那件事",
+          30
+        ],
+        [
+          "说到做到",
+          "回复一位在等我的人",
+          10
+        ],
+        [
+          "准时下班",
+          "决定今天几点收工",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "多一点平静",
+      "role": "心平气和的人",
+      "purposes": [
+        "我享受每一天，不再赶个不停",
+        "出错时我依然温和"
+      ],
+      "games": [
+        [
+          "停一下，深呼吸",
+          "慢慢呼吸十次",
+          5
+        ],
+        [
+          "留一点空间",
+          "清出一个小角落",
+          10
+        ],
+        [
+          "看见好事",
+          "写下今天的一件好事",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "帮助别人",
+      "role": "愿意帮忙的人",
+      "purposes": [
+        "有人因为我，今天轻松一点",
+        "我住的地方更有人情味"
+      ],
+      "games": [
+        [
+          "每天一件好事",
+          "做一件贴心的小事",
+          10
+        ],
+        [
+          "付出一点时间",
+          "找一个需要帮忙的地方",
+          10
+        ],
+        [
+          "分享我会的",
+          "主动帮一个人",
+          5
+        ]
+      ]
+    }
+  ],
   "deck.edit": "编辑卡片",
   "deck.new": "新卡片",
   "card.title": "标题",
@@ -60,7 +312,7 @@
   "toast.cleared": "全部数据已删除",
   "error.import": "这个文件不是有效的 RPG 卡片备份。",
   "error.storage": "无法保存到浏览器存储空间。",
-  "app.version": "版本 3.49.0",
+  "app.version": "版本 3.50.0",
   "about.title": "关于与致谢",
   "about.body": "RPG Deck 是本地优先的 Role、Purpose、Game 卡片牌组，今天使用 Nautilus 日计划。你的数据只留在自己的浏览器。",
   "about.nautilusConcept": "Nautilus 原始概念：",
@@ -76,10 +328,6 @@
   "guide.back": "上一步",
   "guide.next": "下一步",
   "guide.finish": "知道了",
-  "guide.language.title": "语言跟着你走",
-  "guide.language.body": "界面跟随系统语言（English、繁体中文、简体中文、日语、한국어、ไทย），可在设置更改。你的卡片与 记录文字永远不翻译——保持你写的原样。",
-  "guide.print.title": "打印出来随身带",
-  "guide.print.body": "打印现在在“设置”里：把 RPG 卡片排在 A4 上——钱包卡、笔记本插页或大卡——裁下来随身带着。",
   "guide.replay": "重新播放新手引导",
   "guide.helpTitle": "说明",
   "guide.needCard": "先添加一张卡，引导就能带你看 Today。",
@@ -90,7 +338,7 @@
   "tip.language": "为什么：菜单语言和你写的字是分开的。\n怎么用：这里只换菜单和说明，你写的卡片不会被翻译。\n例子：菜单用日文，你的英文卡片还是英文。",
   "tip.addRole": "为什么：Role 是你想成为的人。\n怎么用：最多放 9 个 Role，再把理由（Purpose）连上去。\n例子：“有耐心的爸爸”。",
   "roles.add": "+ 添加角色",
-  "roles.empty": "还没有 Role 卡片。添加一个，或把卡片类别改成“Role”。",
+  "roles.empty": "还没有角色卡片。角色就是你想成为的人。",
   "hierarchy.addPurpose": "+ 添加目的",
   "hierarchy.addGame": "+ 添加游戏",
   "hierarchy.purposesOf": "“{title}”的目的",
@@ -122,8 +370,8 @@
   "journal.search": "搜索记录",
   "journal.afterSave": "先保存卡片，之后就能给它添加记录。",
   "tip.journalAdd": "为什么：写下来，才知道真的发生了什么。\n怎么用：写一句今天做了什么；写了就不能改或删。\n例子：“晚餐后走了 20 分钟，精神变好。”",
-  "guide.journal.title": "自我评分与记录",
-  "guide.journal.body": "在 Game 标签页或今天的晚间评分栏评 Games：“我今天活出多少？”0–9，并把证据写进记录。Purpose 与 Role 分数由它的 Games 算出；偶尔用它们的记录反思。编辑会自动保存。",
+  "guide.journal.title": "今天活出了多少？",
+  "guide.journal.body": "打开一个游戏，打 0 到 9 分，想写的话再记一句。目的和角色的分数由游戏算出来。内容会自动保存。",
   "tip.selfRating": "为什么：诚实打分，才看得出自己做得如何。\n怎么用：今天做到多少就打 0–9 分；打完这张卡会休息 2 天。\n例子：只走平常一半的路，打 5 分。",
   "self.badge": "自我 ★ {rating}",
   "self.badgeTitle": "最近每日自评：{rating} / 9，{date}。",
@@ -293,8 +541,8 @@
   "attention.cooling": "休息中",
   "self.derivedBadge": "平均 ★ {rating}",
   "self.derivedBadgeTitle": "由 {count} 张卡算出：{rating} / 9。请评其下的 Games。",
-  "guide.rpg.title": "Role、Purpose、Game 卡片",
-  "guide.rpg.body": "Role、Purpose、Game 各有自己的标签页。链接标签可以在卡片间跳转，链接可从任一边编辑：Role 选 Purposes、Purpose 选 Roles 与 Games、Game 选 Purposes。上限为 9 Roles、每 Role 3 Purposes、每 Purpose 3 Games。",
+  "guide.rpg.title": "你的卡片",
+  "guide.rpg.body": "角色是你想成为的人，目的是为什么，游戏是你一再去做的事。最多 9 个角色，每个角色 3 个目的，每个目的 3 个游戏。",
   "attention.waiting": "等待中",
   "deck.restore": "恢复",
   "deck.unattached": "未链接",
@@ -393,8 +641,8 @@
   "edit.langNote": "卡片文字保持原样——只有界面语言会变。",
   "self.ratingLabel": "今天的自我评分",
   "print.gamesOnly": "仅 Games",
-  "guide.today.title": "今天就是 Nautilus",
-  "guide.today.body": "在这里排一天：输入待办，加上 45m 这类时长或 14:00-15:00 固定时间；若它服务某 Game、Purpose 或 Role 就链接——已链接的待办优先。晚上在下方评 Games 0–9。把鼠标悬停、聚焦或长按任何控件，都会显示为什么／怎么用／例子。",
+  "guide.today.title": "在这里安排今天",
+  "guide.today.body": "写下想做的事。加上 45m 表示要多久，或 14:00-15:00 表示固定时间。链接到卡片，就会优先安排进今天的时间。晚上在下面给游戏打 0 到 9 分。",
   "tip.nauEvening": "为什么：晚上花 30 秒回想今天，不用责怪自己。\n怎么用：每个 Game 今天做到多少，就打 0–9 分。\n例子：陪孩子玩 20 分钟，打 6 分。",
   "tip.nauUnlink": "为什么：连错卡，这件事会写进错的记录。\n怎么用：点取消链接；待办和卡片都还在。\n例子：工作电话连到家庭卡，就取消。",
   "tip.pickerCancel": "为什么：不想选了，可以直接离开。\n怎么用：点取消，什么都不会改。\n例子：不小心打开，就点取消。",
@@ -402,8 +650,8 @@
   "hierarchy.linkGamesToPurpose": "链接到此 Purpose 的 Games",
   "hierarchy.linkPurposes": "此 Game 服务的 Purposes",
   "hierarchy.linkRoles": "此 Purpose 服务的 Roles",
-  "tip.onboardingTemplate": "为什么：示例卡能让你马上看懂怎么用。\n怎么用：先看示例，再把黄色的地方改成自己的话。\n例子：把示例 Role 改成你想成为的人。",
-  "tip.onboardingBlank": "为什么：从空白开始，就不用删示例。\n怎么用：先做一个 Role，再加理由和 Game。\n例子：从“有耐心的爸爸”开始。",
+  "tip.onboardingTemplate": "为什么：看示例，很快就懂三种卡片怎么搭配。\n怎么用：先逛逛，再把黄色的地方改成自己的话。\n例子：把示例角色改成你想成为的人。",
+  "tip.onboardingBlank": "为什么：已经知道要写什么时，最快。\n怎么用：先添加一个角色，再加目的和游戏。\n例子：从“有耐心的爸爸”开始。",
   "tip.dialogSave": "为什么：点保存，这张卡才会保存到浏览器。\n怎么用：改好后点保存；你写的字不会被翻译。\n例子：改好名字点保存，清单马上更新。",
   "tip.dialogCancel": "为什么：不想改了，就不要保存。\n怎么用：点取消关掉；刚才改的都不算。\n例子：开错卡，点取消。",
   "cardTodo.label": "加入今天的待办",
@@ -451,5 +699,8 @@
   "hierarchy.unlinkTitle": "将“{title}”与“{owner}”取消链接",
   "hierarchy.unlinked": "已取消“{title}”的链接。",
   "hotkeys.unlink": "取消聚焦／第一个链接",
-  "tip.fieldUnlink": "为什么：连错了，在这里就能拿掉。\n怎么用：点卡片旁的 ×；两张卡都还在，记录也会写下来。\n例子：一个理由连了 4 个 Game，把不合的拿掉。"
+  "tip.fieldUnlink": "为什么：连错了，在这里就能拿掉。\n怎么用：点卡片旁的 ×；两张卡都还在，记录也会写下来。\n例子：一个理由连了 4 个 Game，把不合的拿掉。",
+  "guide.settings.title": "其他都在这里",
+  "guide.settings.body": "更改语言、打印卡片、保存备份，或让它帮你再找一个角色。",
+  "tip.findRole": "为什么：面对空白，很难开始。\n怎么用：回答 4 个小问题，新卡片会加进你现有的卡片里。\n例子：选“多一点平静”，就有角色、目的和游戏可以试。"
 }

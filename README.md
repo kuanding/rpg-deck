@@ -18,6 +18,12 @@ browser**. No account, no server, no analytics, no build step.
   Mick Huang), version with localized last-updated date, and
   MIT License.
 
+- **Guided start** — new users answer four short questions (who do you
+  want to be, why does it matter, what could you do again and again,
+  what is one small step today) with ideas to tap or their own words.
+  The answers become linked Role, Purpose and Game cards plus one todo
+  on Today. Open it again any time from Settings → Help.
+
 - **Structure limits 9 / 3 / 3** — at most **9 Roles**, **3 Purposes per
   Role**, and **3 Games per Purpose**. Counters show everywhere
   (Roles 6/9, Purposes 2/3, Games 3/3); Add/Attach controls disable when
@@ -1463,3 +1469,25 @@ MIT — do what you like with it.
 - Service-worker cache `rpg-deck-v3-49-0`;
   `tests/zh-tooltip-plain-regression.mjs` now guards mainland
   vocabulary across both zh-CN dictionaries.
+
+## Version 3.50.0 changes
+
+- **Guided start for new users** — the welcome screen explains Role,
+  Purpose and Game in plain words with one example, has a language
+  selector, and leads with "Find mine": four short questions with ideas
+  from 8 life areas (`start.areas` in every locale), or your own words.
+  Unsure users get three questions to think about.
+- The answers become linked cards and one small todo for today, followed
+  by a summary and how a day works. Cards are added to the deck, never
+  replacing it; a card with the same title is reused; 9/3/3 applies.
+- Unfinished answers survive a refresh (`rpg-deck:start-draft` in
+  localStorage, not part of backups).
+- After the guided start or "Start empty", Today holds only your own
+  todos, not Nautilus's demo ones. Existing Nautilus plans always win.
+- "Help me find my role" is in Settings → Help and on an empty Role tab.
+  Untouched example cards can then be archived in one tap, with Undo.
+- The tour is 4 plain steps instead of 5. Tabs and shortcuts are off
+  during the first steps, and hover tips wait for a real pointer
+  movement after a view change (app and Nautilus).
+- Service-worker cache `rpg-deck-v3-50-0`;
+  `tests/onboarding-regression.mjs` guards the flow.

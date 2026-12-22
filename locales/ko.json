@@ -3,12 +3,264 @@
   "nav.today": "오늘",
   "nav.cards": "카드",
   "nav.settings": "설정",
-  "onboarding.title": "내 Purpose/Game 카드, 내 기기",
-  "onboarding.body": "Nautilus에서 오늘을 계획하고, 할 일을 돕는 Game과 Purpose에 연결하고, 저녁에 Game을 평가하세요. 되고 싶은 나, 중요한 이유, 지금 하는 게임. 작성한 모든 내용은 이 브라우저에만 저장됩니다. 계정도 서버도 추적도 없습니다.",
-  "onboarding.template": "예시 Purpose/Game 카드으로 시작",
-  "onboarding.blank": "빈 Purpose/Game 카드으로 시작",
-  "onboarding.import": "백업 가져오기 (JSON)",
-  "onboarding.note": "팁: 가끔 백업을 내보내세요. 사이트 데이터를 지우거나 기기를 바꿔도 Purpose/Game 카드이 자동으로 옮겨지지 않습니다.",
+  "onboarding.title": "되고 싶은 나로, 매일 조금씩",
+  "onboarding.body": "바라는 삶을 오늘 할 수 있는 작은 일로 바꿔 보세요. 카드는 세 가지입니다.",
+  "onboarding.template": "예시 카드 둘러보기",
+  "onboarding.blank": "빈 상태로 시작",
+  "onboarding.import": "백업 파일 열기",
+  "onboarding.note": "쓴 내용은 이 브라우저에만 저장됩니다. 계정도 추적도 없습니다. 브라우저 데이터를 지우면 카드도 사라지니 가끔 설정에서 백업을 저장하세요.",
+  "onboarding.roleWhat": "되고 싶은 나",
+  "onboarding.purposeWhat": "그것이 중요한 이유",
+  "onboarding.gameWhat": "계속 되풀이하는 일",
+  "onboarding.guided": "내 카드 찾기",
+  "onboarding.guidedNote": "짧은 질문 4개. 고를 수 있는 아이디어도 있어요. 답은 나중에 바꿀 수 있습니다.",
+  "onboarding.other": "다른 시작 방법",
+  "start.open": "내 역할 찾기",
+  "start.own": "또는 내 말로 쓰기",
+  "start.existing": "이미 있는 카드",
+  "start.add": "추가",
+  "start.needAnswer": "먼저 아이디어를 고르거나 직접 써 주세요.",
+  "start.tooMany": "{max}개를 골랐어요. 먼저 하나를 빼 주세요.",
+  "start.role.title": "어떤 사람이 되고 싶나요?",
+  "start.role.hint": "삶에서 무엇이 더 많아지면 좋겠나요? 가장 가까운 것을 고르세요. 다른 역할은 나중에 추가할 수 있어요.",
+  "start.role.placeholder": "예: 참을성 있는 부모",
+  "start.unsure": "잘 모르겠다면 이 질문을 생각해 보세요",
+  "start.unsure1": "누가 당신을 의지하나요? 누구 곁에 있어 주고 싶나요?",
+  "start.unsure2": "최근에 자신이 자랑스러웠던 때는 언제인가요?",
+  "start.unsure3": "10년 뒤, 친한 친구가 당신을 어떤 사람이라고 말해 주면 좋겠나요?",
+  "start.unsureNote": "가장 먼저 떠오른 답을 쓰세요. 완벽하지 않아도 됩니다.",
+  "start.purpose.title": "그것이 왜 중요한가요?",
+  "start.purpose.hint": "당신의 역할: “{role}”. 이렇게 살면 누가, 무엇이 더 좋아지나요? 그것이 당신의 목적입니다. 힘든 날에 버틸 힘이 됩니다.",
+  "start.purpose.placeholder": "예: 아이가 안심한다",
+  "start.game.title": "계속 되풀이할 수 있는 일은 무엇인가요?",
+  "start.game.hint": "{max}개까지 고를 수 있어요. 하나면 충분합니다. 끝이 없고 내일 또 할 수 있어서 게임이라고 부릅니다.",
+  "start.game.placeholder": "예: 점심 먹고 걷기",
+  "start.step.title": "오늘 할 수 있는 작은 한 걸음은?",
+  "start.step.hint": "힘든 날에도 할 수 있을 만큼 작게 정하세요. 오늘 계획에 들어갑니다.",
+  "start.step.placeholder": "예: 운동화 신기",
+  "start.minutes": "걸리는 시간",
+  "start.minutesValue": "{count}분",
+  "start.countsFor": "어떤 게임을 위한 일인가요",
+  "start.skipStep": "오늘은 넘어가기",
+  "start.make": "내 카드 만들기",
+  "start.done.title": "이제 당신의 카드입니다",
+  "start.done.how": "하루를 쓰는 법",
+  "start.done.how1": "작은 한 걸음을 하고 ‘오늘’에서 체크하세요.",
+  "start.done.how1blank": "‘오늘’에 작은 한 걸음을 쓰고 해 보세요.",
+  "start.done.how2": "저녁에 게임마다 0~9점을 주세요. 오늘 얼마나 그렇게 살았나요?",
+  "start.done.how3": "점수가 낮아도 괜찮아요. 어디에 마음을 더 써야 할지 알려 줄 뿐입니다.",
+  "start.done.change": "카드는 언제든 바꿀 수 있어요. 노란 부분은 아직 빈칸일 뿐이니 생각날 때 채우세요.",
+  "start.done.go": "오늘로 가기",
+  "start.done.again": "역할 하나 더 추가",
+  "start.examples": "남아 있는 예시 카드: {count}장",
+  "start.examplesArchive": "예시 치우기",
+  "start.examplesDone": "예시를 보관했습니다. 설정에서 되돌릴 수 있어요.",
+  "start.undo": "되돌리기",
+  "onboarding.roleExample": "가족 곁에 진짜로 있어 주는 사람",
+  "onboarding.purposeExample": "집에 있는 모두가 존중받는다고 느낀다",
+  "onboarding.gameExample": "저녁 먹을 때 휴대폰 치우기",
+  "start.areas": [
+    {
+      "want": "활력",
+      "role": "몸을 잘 돌보는 사람",
+      "purposes": [
+        "사랑하는 사람들과 함께할 힘이 있다",
+        "나이가 들어도 튼튼하다"
+      ],
+      "games": [
+        [
+          "매일 움직이기",
+          "동네 한 바퀴 걷기",
+          10
+        ],
+        [
+          "제시간에 자기",
+          "휴대폰을 침실 밖에 두기",
+          5
+        ],
+        [
+          "몸에 좋은 음식 먹기",
+          "과일 하나 먹기",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "가족과의 시간",
+      "role": "가족 곁에 진짜로 있어 주는 사람",
+      "purposes": [
+        "집에 있는 모두가 존중받는다고 느낀다",
+        "함께 좋은 추억을 만든다"
+      ],
+      "games": [
+        [
+          "저녁 먹을 때 휴대폰 치우기",
+          "저녁 전에 휴대폰을 서랍에 넣기",
+          5
+        ],
+        [
+          "제대로 들어 주기",
+          "가족에게 오늘 하루가 어땠는지 묻기",
+          10
+        ],
+        [
+          "함께 즐거운 일 하기",
+          "주말에 함께 할 일 하나 정하기",
+          10
+        ]
+      ]
+    },
+    {
+      "want": "더 가까운 친구",
+      "role": "먼저 연락하는 친구",
+      "purposes": [
+        "소중한 사람이 잊혔다고 느끼지 않는다",
+        "나답게 있을 수 있는 사람들이 있다"
+      ],
+      "games": [
+        [
+          "먼저 연락하기",
+          "친구 한 명에게 메시지 보내기",
+          5
+        ],
+        [
+          "직접 만나기",
+          "만날 날짜 제안하기",
+          5
+        ],
+        [
+          "친구에게 중요한 일 기억하기",
+          "친구가 한 말 하나 적어 두기",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "배움",
+      "role": "계속 배우는 사람",
+      "purposes": [
+        "몇 살이든 계속 성장한다",
+        "전에 못 하던 일을 할 수 있다"
+      ],
+      "games": [
+        [
+          "매일 조금씩 읽기",
+          "책을 펴고 한 쪽 읽기",
+          10
+        ],
+        [
+          "한 가지 기술 연습하기",
+          "가장 쉬운 부분 연습하기",
+          10
+        ],
+        [
+          "궁금해하기",
+          "궁금했던 것 하나 찾아보기",
+          10
+        ]
+      ]
+    },
+    {
+      "want": "만들기",
+      "role": "무언가를 만드는 사람",
+      "purposes": [
+        "내 생각이 현실이 된다",
+        "내가 만든 것을 사람들이 즐긴다"
+      ],
+      "games": [
+        [
+          "작은 것 만들기",
+          "작은 부분 하나 작업하기",
+          20
+        ],
+        [
+          "만든 것 보여 주기",
+          "한 사람에게 만든 것 보여 주기",
+          5
+        ],
+        [
+          "아이디어 모으기",
+          "아이디어 세 개 적기",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "자랑스러운 일",
+      "role": "일에서 믿을 수 있는 사람",
+      "purposes": [
+        "내 일이 누군가에게 정말 도움이 된다",
+        "나와 가족이 안심하고 산다"
+      ],
+      "games": [
+        [
+          "가장 중요한 일 먼저",
+          "가장 중요한 일 시작하기",
+          30
+        ],
+        [
+          "약속 지키기",
+          "기다리는 한 사람에게 답하기",
+          10
+        ],
+        [
+          "제시간에 마치기",
+          "오늘 일을 끝낼 시각 정하기",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "평온함",
+      "role": "차분한 사람",
+      "purposes": [
+        "서두르지 않고 하루를 즐긴다",
+        "일이 잘 안 풀려도 다정하다"
+      ],
+      "games": [
+        [
+          "멈추고 숨 쉬기",
+          "천천히 열 번 숨 쉬기",
+          5
+        ],
+        [
+          "여백 만들기",
+          "작은 자리 하나 치우기",
+          10
+        ],
+        [
+          "좋은 일 알아차리기",
+          "오늘 좋았던 일 하나 적기",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "다른 사람 돕기",
+      "role": "다른 사람을 돕는 사람",
+      "purposes": [
+        "나 덕분에 누군가의 하루가 가벼워진다",
+        "우리 동네가 더 따뜻한 곳이 된다"
+      ],
+      "games": [
+        [
+          "하루에 친절 하나",
+          "작은 친절 하나 베풀기",
+          10
+        ],
+        [
+          "시간 나누기",
+          "도움이 필요한 곳 하나 찾기",
+          10
+        ],
+        [
+          "아는 것 나누기",
+          "한 사람에게 돕겠다고 말하기",
+          5
+        ]
+      ]
+    }
+  ],
   "deck.edit": "카드 편집",
   "deck.new": "새 카드",
   "card.title": "제목",
@@ -60,7 +312,7 @@
   "toast.cleared": "모든 데이터 삭제됨",
   "error.import": "이 파일은 유효한 RPG Purpose/Game 카드 백업이 아닙니다.",
   "error.storage": "브라우저 저장소에 저장할 수 없습니다.",
-  "app.version": "버전 3.49.0",
+  "app.version": "버전 3.50.0",
   "about.title": "정보 및 크레딧",
   "about.body": "RPG Deck는 Today에 Nautilus 하루 계획을 사용하는 로컬 우선 Role·Purpose·Game 카드 덱입니다. 데이터는 브라우저에 저장됩니다.",
   "about.nautilusConcept": "Nautilus 원작 구상:",
@@ -76,10 +328,6 @@
   "guide.back": "이전",
   "guide.next": "다음",
   "guide.finish": "알겠어요",
-  "guide.language.title": "언어가 당신을 따라갑니다",
-  "guide.language.body": "UI는 시스템 언어(English, 繁體中文, 簡體中文, 日本語, 한국어, ไทย)를 따르고 설정에서 바꿀 수 있습니다. 카드와 저널 글은 절대 번역되지 않고 쓴 그대로 남습니다.",
-  "guide.print.title": "인쇄해서 가지고 다니기",
-  "guide.print.body": "인쇄는 이제 설정 안에 있습니다. 카드를 A4에 배치해 지갑, 노트, 큰 카드로 잘라 가지고 다닐 수 있습니다.",
   "guide.replay": "가이드 투어 다시 보기",
   "guide.helpTitle": "도움말",
   "guide.needCard": "먼저 카드를 추가하면 투어를 볼 수 있습니다.",
@@ -90,7 +338,7 @@
   "tip.language": "왜: UI 언어와 카드 언어는 분리되어 당신의 말은 그대로입니다.\n사용법: 메뉴/툴팁만 바꾸고 카드/journal은 번역하지 않습니다.\n예: 일본어 UI에 영어 카드.",
   "tip.addRole": "왜: Role은 살고 싶은 정체성이고 나머지는 그 아래 달립니다.\n사용법: 최대 9개 만들고 Purpose를 연결하세요.\n예: “Supportive parent”.",
   "roles.add": "+ 역할 추가",
-  "roles.empty": "아직 Role 카드가 없습니다. 새로 추가하거나 카드 카테고리를 「Role」로 바꾸세요.",
+  "roles.empty": "아직 역할 카드가 없습니다. 역할은 되고 싶은 나입니다.",
   "hierarchy.addPurpose": "+ 목적 추가",
   "hierarchy.addGame": "+ 게임 추가",
   "hierarchy.purposesOf": "「{title}」의 목적",
@@ -122,8 +370,8 @@
   "journal.search": "저널 검색",
   "journal.afterSave": "카드를 먼저 저장하면 저널을 추가할 수 있습니다.",
   "tip.journalAdd": "왜: 저널은 장식이 아니라 증거입니다.\n사용법: 일어난 일이나 알아챈 것을 쓰세요. 추가만 가능합니다.\n예: “저녁 후 20분 걸었다. 기운이 난다.”",
-  "guide.journal.title": "자기 평가와 저널",
-  "guide.journal.body": "Game 탭이나 오늘의 저녁 줄에서 Game을 평가하세요. “오늘 얼마나 살았나” 0–9, 증거를 저널에 남기세요. Purpose와 Role 점수는 Game에서 파생되며 가끔 저널로 돌아봅니다. 편집은 자동 저장됩니다.",
+  "guide.journal.title": "오늘 얼마나 그렇게 살았나요?",
+  "guide.journal.body": "게임을 열어 0~9점을 주고, 원하면 한 줄 적으세요. 목적과 역할의 점수는 게임에서 계산됩니다. 모두 자동으로 저장됩니다.",
   "tip.selfRating": "왜: Game 평가가 증거가 되고 Purpose/Role은 거기서 파생됩니다.\n사용법: 오늘 이 Game을 얼마나 살았는지 0–9. 2일 쿨다운도 시작.\n예: 평소 절반만 걸으면 5.",
   "self.badge": "자기 ★ {rating}",
   "self.badgeTitle": "최근 매일 자기평가: {rating} / 9 ({date}).",
@@ -293,8 +541,8 @@
   "attention.cooling": "쿨다운 중",
   "self.derivedBadge": "도출 ★ {rating}",
   "self.derivedBadgeTitle": "하위 카드 {count}개에서 도출: {rating} / 9. 아래 Games를 평가하세요.",
-  "guide.rpg.title": "Role, Purpose, Game 카드",
-  "guide.rpg.body": "Role, Purpose, Game에는 각각 전용 탭이 있습니다. 연결 칩으로 카드 사이를 이동하고, 링크는 어느 쪽에서든 편집할 수 있습니다. Role은 Purpose, Purpose는 Role과 Game, Game은 Purpose를 선택합니다. 한도는 Role 9, Role당 Purpose 3, Purpose당 Game 3입니다.",
+  "guide.rpg.title": "당신의 카드",
+  "guide.rpg.body": "역할은 되고 싶은 나, 목적은 그 이유, 게임은 계속 되풀이하는 일입니다. 역할은 9개, 역할마다 목적 3개, 목적마다 게임 3개까지 만들 수 있습니다.",
   "attention.waiting": "대기 중",
   "deck.restore": "복원",
   "deck.unattached": "연결 안 됨",
@@ -393,8 +641,8 @@
   "edit.langNote": "카드 글은 쓴 그대로——UI 언어만 바뀝니다.",
   "self.ratingLabel": "오늘의 자기 평가",
   "print.gamesOnly": "Games만",
-  "guide.today.title": "오늘은 Nautilus입니다",
-  "guide.today.body": "여기서 하루를 계획하세요. 할 일을 입력하고 45m 같은 시간이나 14:00-15:00 같은 고정 시간을 붙이며, Game·Purpose·Role에 도움이 되면 연결하세요. 연결된 할 일이 먼저입니다. 저녁에는 아래에서 Game을 0–9로 평가하세요. 컨트롤에 마우스를 올리거나 포커스하거나 길게 누르면 왜/사용법/예가 나옵니다.",
+  "guide.today.title": "오늘 계획은 여기에",
+  "guide.today.body": "하고 싶은 일을 쓰세요. 45m은 걸리는 시간, 14:00-15:00은 정해진 시각입니다. 카드에 연결하면 하루 일정에 먼저 들어갑니다. 저녁에는 아래에서 게임에 0~9점을 주세요.",
   "tip.nauEvening": "왜: 30초 저녁 점검은 죄책감이 아닌 증거로 하루를 닫습니다.\n사용법: 나열된 Game을 오늘 얼마나 살았는지 0–9로 평가하세요. 연결된 Game과 기다리는 Game이 나옵니다.\n예: 아이들과 20분 놀았다면 6.",
   "tip.nauUnlink": "왜: 잘못된 연결은 우선순위와 저널 대상을 모두 틀리게 합니다.\n사용법: 연결 해제를 누르면 이 할 일의 연결만 제거됩니다. 할 일과 카드는 남습니다.\n예: 업무 전화가 가족 Game에 연결됨 — 해제하세요.",
   "tip.pickerCancel": "왜: 취소하면 할 일이 그대로 유지됩니다.\n사용법: 아무것도 연결하거나 만들지 않고 선택기를 닫습니다.\n예: 실수로 열었다면 취소.",
@@ -402,8 +650,8 @@
   "hierarchy.linkGamesToPurpose": "이 Purpose에 연결된 Game",
   "hierarchy.linkPurposes": "이 Game이 돕는 Purpose",
   "hierarchy.linkRoles": "이 Purpose가 돕는 Role",
-  "tip.onboardingTemplate": "왜: 예시 카드가 Role → Purpose → Game 모양을 바로 보여줍니다.\n사용법: 먼저 쓰고 각 칸을 자기 말로 바꾸세요. 호박색은 기본값.\n예: 예시 Role을 내 정체성으로 바꾸기.",
-  "tip.onboardingBlank": "왜: 빈 덱이면 나중에 예시를 지울 필요가 없습니다.\n사용법: 첫 Role을 만들고 Purpose와 Game을 만드세요.\n예: 이미 살고 있는 정체성부터.",
+  "tip.onboardingTemplate": "왜: 예시를 보면 세 가지 카드가 어떻게 이어지는지 알 수 있습니다.\n사용법: 둘러본 뒤 노란 부분을 내 말로 바꾸세요.\n예: 예시 역할을 되고 싶은 나로 바꾸기.",
+  "tip.onboardingBlank": "왜: 무엇을 쓸지 이미 안다면 가장 빠릅니다.\n사용법: 역할을 추가하고 목적과 게임을 추가하세요.\n예: “참을성 있는 부모”로 시작하기.",
   "tip.dialogSave": "왜: 저장하면 이 브라우저에 기록됩니다.\n사용법: 편집 후 저장. 카드 글은 번역되지 않습니다.\n예: 제목 고치고 저장하면 목록 갱신.",
   "tip.dialogCancel": "왜: 취소하면 대화상자 편집을 버립니다.\n사용법: 저장하지 않고 닫기. 상세 편집은 따로 자동 저장.\n예: 잘못 연 카드 — 취소.",
   "cardTodo.label": "오늘 할 일 추가",
@@ -451,5 +699,8 @@
   "hierarchy.unlinkTitle": "“{title}”을(를) “{owner}”에서 연결 해제",
   "hierarchy.unlinked": "“{title}” 연결을 해제했습니다.",
   "hotkeys.unlink": "포커스/첫 연결 해제",
-  "tip.fieldUnlink": "왜: 잘못되거나 한도를 넘은 연결은 보이는 곳에서 바로 해제할 수 있어야 합니다.\n사용법: 칩/행의 × 연결 해제를 누르세요. 확인 없이 두 카드 모두 남고 양쪽 저널에 기록됩니다.\n예: Purpose에 Game이 4개면 맞지 않는 것을 해제하세요."
+  "tip.fieldUnlink": "왜: 잘못되거나 한도를 넘은 연결은 보이는 곳에서 바로 해제할 수 있어야 합니다.\n사용법: 칩/행의 × 연결 해제를 누르세요. 확인 없이 두 카드 모두 남고 양쪽 저널에 기록됩니다.\n예: Purpose에 Game이 4개면 맞지 않는 것을 해제하세요.",
+  "guide.settings.title": "나머지는 여기에",
+  "guide.settings.body": "언어 바꾸기, 카드 인쇄, 백업 저장, 다른 역할 찾기를 할 수 있습니다.",
+  "tip.findRole": "왜: 빈 화면에서 시작하기는 어렵습니다.\n사용법: 짧은 질문 4개에 답하세요. 새 카드는 지금 카드에 추가됩니다.\n예: “평온함”을 고르면 역할, 목적, 게임 아이디어가 나옵니다."
 }

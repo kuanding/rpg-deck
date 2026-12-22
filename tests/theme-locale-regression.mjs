@@ -20,7 +20,7 @@ const loc = Object.fromEntries(codes.map((c) =>
 const keys = Object.keys(loc.en).sort().join(',');
 for (const c of codes) {
   if (Object.keys(loc[c]).sort().join(',') !== keys) fail(c + ' parity');
-  if (!loc[c]['app.version'].includes('3.49.0')) fail(c + ' version');
+  if (!loc[c]['app.version'].includes('3.50.0')) fail(c + ' version');
   for (const k of Object.keys(loc.en)) {
     const ph = (v) => [...String(v).matchAll(/\{(\w+)\}/g)]
       .map((m) => m[1]).sort().join(',');
@@ -66,6 +66,6 @@ for (const sheet of [css, nauCss])
   if (!sheet.includes('#111816') || !sheet.includes('#63c7ba'))
     fail('dark Nautilus palette missing');
 // Version / cache.
-if (!source.includes("const APP_VERSION = '3.49.0'")) fail('APP_VERSION');
-if (!sw.includes("const CACHE = 'rpg-deck-v3-49-0'")) fail('SW cache');
+if (!source.includes("const APP_VERSION = '3.50.0'")) fail('APP_VERSION');
+if (!sw.includes("const CACHE = 'rpg-deck-v3-50-0'")) fail('SW cache');
 console.log('theme-locale regression: PASS');

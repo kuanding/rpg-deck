@@ -2386,6 +2386,8 @@
      Mirrors RPG Deck: hovering or keyboard-focusing a control highlights
      it (and its block row) and shows help; touch shows it alongside the
      tap. No visible clutter until invoked; Escape/scroll/resize dismiss. */
+  // Hover tips wait for a real pointer movement after the page appears.
+  let tipsHeld = true, tipPointer = "";
   let tipTimer = null, tipHideTimer = null, tipDescribedEl = null, tipActiveEl = null;
   function positionTooltip(target) {
     const tip = document.getElementById("tooltip");
@@ -2452,10 +2454,21 @@
   function wireTooltips() {
     document.addEventListener("mouseover", (e) => {
       const el = e.target.closest?.("[data-tip]");
-      if (!el) return;
+      if (!el || tipsHeld) return;
       clearTimeout(tipTimer);
       tipTimer = setTimeout(() => showTooltip(el), 350);
     });
+    document.addEventListener("mousemove", (e) => {
+      const at = `${e.screenX},${e.screenY}`;
+      const moved = !!tipPointer && at !== tipPointer;
+      tipPointer = at;
+      if (!tipsHeld || !moved) return;
+      tipsHeld = false;
+      const el = e.target.closest?.("[data-tip]");
+      if (!el) return;
+      clearTimeout(tipTimer);
+      tipTimer = setTimeout(() => showTooltip(el), 350);
+    }, { passive: true });
     document.addEventListener("mouseout", (e) => {
       const el = e.target.closest?.("[data-tip]");
       if (el && !el.contains(e.relatedTarget)) hideTooltip();
@@ -2672,6 +2685,8 @@
         saveState(true);
         renderPage();
       } else if (data.type === "rpg-nautilus-shown") {
+        tipsHeld = true;
+        hideTooltip();
         requestAnimationFrame(() => {
           document.querySelectorAll(".block-input").forEach(resizeTextarea);
         });

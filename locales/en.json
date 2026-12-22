@@ -3,12 +3,264 @@
   "nav.today": "Today",
   "nav.cards": "Cards",
   "nav.settings": "Settings",
-  "onboarding.title": "Your deck, your device",
-  "onboarding.body": "Plan today in Nautilus, link todos to the Games and Purposes they serve, and rate your Games in the evening: who you want to be, why it matters, and the games you are playing. Everything you write is stored only in this browser — no account, no server, no tracking.",
-  "onboarding.template": "Start with the example deck",
-  "onboarding.blank": "Start blank",
-  "onboarding.import": "Import a backup (JSON)",
-  "onboarding.note": "Tip: export a backup now and then. Clearing site data or switching devices will not carry your deck over by itself.",
+  "onboarding.title": "Live who you want to be, a little every day",
+  "onboarding.body": "Turn the life you want into small things you can do today. There are three kinds of cards:",
+  "onboarding.template": "Look around with example cards",
+  "onboarding.blank": "Start empty",
+  "onboarding.import": "Open a backup file",
+  "onboarding.note": "Everything you write stays in this browser. No account, no tracking. Clearing your browser data removes your cards, so save a backup in Settings now and then.",
+  "onboarding.roleWhat": "Who you want to be",
+  "onboarding.purposeWhat": "Why it matters",
+  "onboarding.gameWhat": "What you do again and again",
+  "onboarding.guided": "Find mine",
+  "onboarding.guidedNote": "4 short questions, with ideas to choose from. You can change every answer later.",
+  "onboarding.other": "Other ways to start",
+  "start.open": "Help me find my role",
+  "start.own": "Or in your own words",
+  "start.existing": "Already in your deck",
+  "start.add": "Add",
+  "start.needAnswer": "Tap an idea or write your own first.",
+  "start.tooMany": "You have picked {max}. Tap one to remove it first.",
+  "start.role.title": "Who do you want to be?",
+  "start.role.hint": "What would you like more of? Tap the closest one. You can add other roles later.",
+  "start.role.placeholder": "For example: a patient parent",
+  "start.unsure": "Not sure? Try these questions",
+  "start.unsure1": "Who counts on you, or who would you like to be there for?",
+  "start.unsure2": "When were you last proud of how you acted?",
+  "start.unsure3": "What would you like a good friend to say about you in ten years?",
+  "start.unsureNote": "Write the first answer that comes to you. It does not have to be perfect.",
+  "start.purpose.title": "Why does this matter to you?",
+  "start.purpose.hint": "Your role: “{role}”. Who or what gets better when you live this way? This is your Purpose. It helps you keep going on hard days.",
+  "start.purpose.placeholder": "For example: my children feel safe",
+  "start.game.title": "What could you do again and again?",
+  "start.game.hint": "Pick up to {max}. One is enough. We call these Games because there is no finish line: you can play again tomorrow.",
+  "start.game.placeholder": "For example: a walk after lunch",
+  "start.step.title": "What is one small step for today?",
+  "start.step.hint": "Make it small enough for a bad day. It goes on your plan for today.",
+  "start.step.placeholder": "For example: put on my walking shoes",
+  "start.minutes": "How long",
+  "start.minutesValue": "{count} minutes",
+  "start.countsFor": "Which game is it for",
+  "start.skipStep": "Not today",
+  "start.make": "Make my cards",
+  "start.done.title": "These are yours now",
+  "start.done.how": "How a day works",
+  "start.done.how1": "Do your small step and tick it off in Today.",
+  "start.done.how1blank": "Write one small step in Today, and do it.",
+  "start.done.how2": "In the evening, give each Game 0 to 9: how much did you live it today?",
+  "start.done.how3": "A low number is fine. It only shows what needs some care.",
+  "start.done.change": "You can change any card at any time. Yellow parts are only blanks to fill in when you feel like it.",
+  "start.done.go": "Go to Today",
+  "start.done.again": "Add another role",
+  "start.examples": "Example cards still in your deck: {count}",
+  "start.examplesArchive": "Put the examples away",
+  "start.examplesDone": "Examples archived. You can restore them in Settings.",
+  "start.undo": "Undo",
+  "onboarding.roleExample": "Someone who is really there for family",
+  "onboarding.purposeExample": "Everyone at home feels heard",
+  "onboarding.gameExample": "Phones away at dinner",
+  "start.areas": [
+    {
+      "want": "More energy",
+      "role": "Someone who takes care of their body",
+      "purposes": [
+        "I have energy for the people I love",
+        "I stay strong as I get older"
+      ],
+      "games": [
+        [
+          "Move every day",
+          "Walk around the block",
+          10
+        ],
+        [
+          "Go to bed on time",
+          "Put my phone outside the bedroom",
+          5
+        ],
+        [
+          "Eat real food",
+          "Eat one piece of fruit",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "More family time",
+      "role": "Someone who is really there for family",
+      "purposes": [
+        "Everyone at home feels heard",
+        "We make good memories together"
+      ],
+      "games": [
+        [
+          "Phones away at dinner",
+          "Put my phone in a drawer before dinner",
+          5
+        ],
+        [
+          "Really listen",
+          "Ask someone at home about their day",
+          10
+        ],
+        [
+          "Do something fun together",
+          "Plan one thing for the weekend",
+          10
+        ]
+      ]
+    },
+    {
+      "want": "Closer friends",
+      "role": "A friend who keeps in touch",
+      "purposes": [
+        "No one I care about feels forgotten",
+        "I have people I can be myself with"
+      ],
+      "games": [
+        [
+          "Reach out first",
+          "Send one friend a message",
+          5
+        ],
+        [
+          "Meet in person",
+          "Suggest a day to meet",
+          5
+        ],
+        [
+          "Remember what matters to them",
+          "Write down one thing a friend told me",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "Learning",
+      "role": "Someone who keeps learning",
+      "purposes": [
+        "I keep growing at any age",
+        "I can do things I could not do before"
+      ],
+      "games": [
+        [
+          "Read a little every day",
+          "Open my book and read one page",
+          10
+        ],
+        [
+          "Practice one skill",
+          "Practice the easiest part",
+          10
+        ],
+        [
+          "Stay curious",
+          "Look up one thing I wondered about",
+          10
+        ]
+      ]
+    },
+    {
+      "want": "Making things",
+      "role": "Someone who makes things",
+      "purposes": [
+        "My ideas become real",
+        "Other people enjoy what I make"
+      ],
+      "games": [
+        [
+          "Make something small",
+          "Work on one small piece",
+          20
+        ],
+        [
+          "Show my work",
+          "Show one person what I made",
+          5
+        ],
+        [
+          "Collect ideas",
+          "Write down three ideas",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "Work I am proud of",
+      "role": "Someone people can count on at work",
+      "purposes": [
+        "My work really helps someone",
+        "My family and I feel secure"
+      ],
+      "games": [
+        [
+          "Most important thing first",
+          "Start the most important task",
+          30
+        ],
+        [
+          "Keep my promises",
+          "Answer one person who is waiting",
+          10
+        ],
+        [
+          "Stop on time",
+          "Choose when I stop work today",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "More calm",
+      "role": "Someone who stays calm",
+      "purposes": [
+        "I enjoy my days instead of rushing",
+        "I stay kind when things go wrong"
+      ],
+      "games": [
+        [
+          "Pause and breathe",
+          "Take ten slow breaths",
+          5
+        ],
+        [
+          "Make some space",
+          "Clear one small spot",
+          10
+        ],
+        [
+          "Notice good things",
+          "Write down one good thing from today",
+          5
+        ]
+      ]
+    },
+    {
+      "want": "Helping others",
+      "role": "Someone who helps others",
+      "purposes": [
+        "Someone has a lighter day because of me",
+        "My neighborhood is a kinder place"
+      ],
+      "games": [
+        [
+          "One kind thing a day",
+          "Do one small kind thing",
+          10
+        ],
+        [
+          "Give some time",
+          "Find one place that needs help",
+          10
+        ],
+        [
+          "Share what I know",
+          "Offer to help one person",
+          5
+        ]
+      ]
+    }
+  ],
   "deck.edit": "Edit card",
   "deck.new": "New card",
   "card.title": "Title",
@@ -60,7 +312,7 @@
   "toast.cleared": "All data deleted",
   "error.import": "That file is not a valid RPG Deck backup.",
   "error.storage": "Could not save to browser storage.",
-  "app.version": "Version 3.49.0",
+  "app.version": "Version 3.50.0",
   "about.title": "About & credits",
   "about.body": "RPG Deck is a local-first Role, Purpose and Game card deck with the Nautilus day planner as Today. Your data stays in your browser.",
   "about.nautilusConcept": "Nautilus original concept by",
@@ -76,10 +328,6 @@
   "guide.back": "Back",
   "guide.next": "Next",
   "guide.finish": "Got it",
-  "guide.language.title": "Language follows you",
-  "guide.language.body": "The UI follows your system language (English, 繁體中文, 簡體中文, 日本語, 한국어, ไทย) and can be changed in Settings. Your card and journal text is never translated — it stays exactly as you wrote it.",
-  "guide.print.title": "Print and carry it",
-  "guide.print.body": "Printing lives in Settings now: lay your deck out on A4 — wallet, notebook or large cards — to cut out and carry with you.",
   "guide.replay": "Replay guided tour",
   "guide.helpTitle": "Help",
   "guide.needCard": "Add a card first, then the tour can show you around Today.",
@@ -90,7 +338,7 @@
   "tip.language": "Why: Interface language and card language are separate, so your words stay yours.\nUse: Change menus/tooltips only; card and journal text is never translated.\nExample: Use a Japanese UI with English cards.",
   "tip.addRole": "Why: A Role is an identity you want to live by; everything else hangs from it.\nUse: Add up to 9 Roles, then link Purposes to each.\nExample: “Supportive parent”.",
   "roles.add": "+ Add role",
-  "roles.empty": "No Role cards yet. Add one, or set a card’s category to “Role”.",
+  "roles.empty": "No Role cards yet. A Role is who you want to be.",
   "hierarchy.addPurpose": "+ Add purpose",
   "hierarchy.addGame": "+ Add game",
   "hierarchy.purposesOf": "Purposes for {title}",
@@ -122,8 +370,8 @@
   "journal.search": "Search journal",
   "journal.afterSave": "Save the card first, then you can add journal entries to it.",
   "tip.journalAdd": "Why: Journal entries are evidence, not decoration.\nUse: Add what happened or what you noticed; entries are append-only.\nExample: “Walked 20 min after dinner; energy better.”",
-  "guide.journal.title": "Self-rate and journal",
-  "guide.journal.body": "Rate Games in the Game tab or the evening strip on Today: “How did I live this today?” 0–9, and journal the evidence. Purpose and Role scores derive from their Games; use their journals for occasional reflection. Edits autosave.",
+  "guide.journal.title": "How did you live it today?",
+  "guide.journal.body": "Open a Game, give it 0 to 9, and write a line about it if you like. The numbers for Purpose and Role come from their Games. Everything saves by itself.",
   "tip.selfRating": "Why: Rating Games gives honest evidence; Purpose/Role scores derive from them.\nUse: Score how fully you lived this Game today, 0–9. It also starts the 2-day cooldown.\nExample: Walked half the usual route: rate 5.",
   "self.badge": "Self ★ {rating}",
   "self.badgeTitle": "Latest daily self-rating: {rating} / 9 on {date}.",
@@ -293,8 +541,8 @@
   "attention.cooling": "Cooling down",
   "self.derivedBadge": "Derived ★ {rating}",
   "self.derivedBadgeTitle": "Derived from {count} child card(s): {rating} / 9. Rate the Games below it.",
-  "guide.rpg.title": "Role, Purpose, Game cards",
-  "guide.rpg.body": "Role, Purpose and Game each have their own tab. Linked chips jump between cards, and links can be edited from either side: a Role chooses Purposes, a Purpose chooses Roles and Games, a Game chooses Purposes. Limits are 9 Roles, 3 Purposes per Role, 3 Games per Purpose.",
+  "guide.rpg.title": "Your cards",
+  "guide.rpg.body": "A Role is who you want to be. A Purpose is why. A Game is what you do again and again. You can have 9 Roles, 3 Purposes for each Role, and 3 Games for each Purpose.",
   "attention.waiting": "Waiting",
   "deck.restore": "Restore",
   "deck.unattached": "Unattached",
@@ -393,8 +641,8 @@
   "edit.langNote": "Card text stays exactly as written — only the UI language changes.",
   "self.ratingLabel": "Today’s self-rating",
   "print.gamesOnly": "Games only",
-  "guide.today.title": "Today is Nautilus",
-  "guide.today.body": "Plan the day here: type a todo, add a duration like 45m or a fixed time like 14:00-15:00, and link it to a Game, Purpose or Role when it serves one — linked todos rank first. In the evening, rate the Games below 0–9. Hover, focus or tap-and-hold any control for a Why/Use/Example tip.",
+  "guide.today.title": "Plan your day here",
+  "guide.today.body": "Write what you want to do. Add 45m for how long, or 14:00-15:00 for a set time. Link it to a card and it gets time in your day first. In the evening, rate your Games below from 0 to 9.",
   "tip.nauEvening": "Why: A 30-second evening check closes the day with evidence, not guilt.\nUse: Rate each listed Game 0–9 for how fully you lived it today; mapped and waiting Games appear here.\nExample: Played with the kids 20 minutes: rate 6.",
   "tip.nauUnlink": "Why: A wrong link ranks the todo for the wrong reason and journals to the wrong card.\nUse: Tap Unlink to remove only this todo’s link; the todo and card stay.\nExample: A work call linked to a family Game — unlink it.",
   "tip.pickerCancel": "Why: Cancelling keeps the todo exactly as it was.\nUse: Close the picker without linking or creating anything.\nExample: You opened the picker by mistake — Cancel.",
@@ -402,8 +650,8 @@
   "hierarchy.linkGamesToPurpose": "Games linked to this Purpose",
   "hierarchy.linkPurposes": "Purposes this Game serves",
   "hierarchy.linkRoles": "Roles this Purpose serves",
-  "tip.onboardingTemplate": "Why: Example cards show the Role → Purpose → Game shape instantly.\nUse: Start with them, then edit each field to make them yours; amber fields are defaults.\nExample: Rename the example Role to your own identity.",
-  "tip.onboardingBlank": "Why: A blank deck avoids deleting examples later.\nUse: Create your first Role, then Purposes and Games.\nExample: Start with one Role you already live by.",
+  "tip.onboardingTemplate": "Why: Examples show how Role, Purpose and Game fit together.\nUse: Look around, then change the yellow parts into your own words.\nExample: Rename the example Role to who you want to be.",
+  "tip.onboardingBlank": "Why: Good if you already know what to write.\nUse: Add a Role, then a Purpose and a Game.\nExample: Start with “A patient parent”.",
   "tip.dialogSave": "Why: Saving writes this card to this browser.\nUse: Save after editing; card text is never translated.\nExample: Fix a title, Save, and the list updates.",
   "tip.dialogCancel": "Why: Cancelling discards dialog edits.\nUse: Close without saving; detail edits elsewhere autosave separately.\nExample: Opened the wrong card — Cancel.",
   "cardTodo.label": "Add today's todo",
@@ -451,5 +699,8 @@
   "hierarchy.unlinkTitle": "Unlink “{title}” from “{owner}”",
   "hierarchy.unlinked": "Unlinked “{title}”.",
   "hotkeys.unlink": "Unlink focused/first linked card",
-  "tip.fieldUnlink": "Why: A wrong or over-limit link should be removable where you see it, without hunting through checkboxes.\nUse: Tap × Unlink on the chip/row; no confirmation, both cards stay and the unlink is journaled on both.\nExample: Purpose has 4 Games — unlink the one that no longer fits."
+  "tip.fieldUnlink": "Why: A wrong or over-limit link should be removable where you see it, without hunting through checkboxes.\nUse: Tap × Unlink on the chip/row; no confirmation, both cards stay and the unlink is journaled on both.\nExample: Purpose has 4 Games — unlink the one that no longer fits.",
+  "guide.settings.title": "Everything else",
+  "guide.settings.body": "Change the language, print your cards, save a backup, or get help finding another role.",
+  "tip.findRole": "Why: It is hard to start from an empty page.\nUse: Answer 4 short questions. Your new cards are added to the deck you have.\nExample: Pick “More calm” and get a Role, a Purpose and Games to try."
 }

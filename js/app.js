@@ -9,8 +9,8 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.49.0';
-const APP_UPDATED = '2026-12-21'; // release date; bump with APP_VERSION each release
+const APP_VERSION = '3.50.0';
+const APP_UPDATED = '2026-12-22'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -236,6 +236,7 @@ async function applyLanguage() {
     updatedEl.textContent = t('about.updated', { date: dateText });
   }
   $('setting-language').value = localStorage.getItem(LS_LANG) || 'system';
+  if ($('start-language')) $('start-language').value = $('setting-language').value;
   if (state) {
   }
   if (guide) renderGuideStep();
@@ -897,6 +898,7 @@ function showView(name) {
     name = 'role';
   }
   currentView = name;
+  holdTooltips();
   if (RPG_MODES.includes(name)) setRpgMode(name);
   for (const v of ['onboarding', 'today', 'cards', 'role', 'purpose', 'game', 'settings']) {
     $('view-' + v).hidden = v !== name;
@@ -904,6 +906,7 @@ function showView(name) {
   document.querySelectorAll('.tabs [data-view]').forEach((b) => {
     b.setAttribute('aria-selected', String(b.dataset.view === name));
   });
+  if (name === 'onboarding') renderStart();
   if (name === 'today') {
     renderToday();
     // Frame may have re-rendered while hidden; let it re-measure
@@ -3589,13 +3592,478 @@ async function startWith(cards) {
   if (settings) state.settings = settings;
   state.cards = cards;
   state.onboarded = true;
+  clearStart();
   await save();
   showView(cards.length ? 'today' : 'role');
  
 }
 
 
+/* ---------- first steps: find a Role, a Purpose and a few Games ----------
+   Four short questions turn into real, linked cards plus one small todo
+   for today. Ideas come from locales (start.areas); any answer can be
+   the user's own words. Cards are always ADDED to the deck, a card with
+   the same title is reused, and the 9/3/3 limits apply. The unfinished
+   answers live in localStorage so a refresh loses nothing. */
+const LS_START = 'rpg-deck:start-draft';
+const START_STEPS = ['role', 'purpose', 'game', 'step'];
+const START_MINUTES = [5, 10, 15, 20, 30, 45, 60];
+let start = null;            // answers so far, or null = welcome screen
+let startDone = null;        // ids of the cards just made = summary screen
+let startIdeas = [];         // ideas shown on the current step
+let startBusy = false;
+let startReturnView = 'role';
+const startText = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+const startKey = (v) => startText(v).toLowerCase();
+const startAreas = (code = localeCode) => {
+  const areas = allLocales[code]?.['start.areas'];
+  return Array.isArray(areas) ? areas : [];
+};
+const blankStart = () => ({ step: 0, role: '', purpose: '', games: [],
+  todo: '', todoGame: '', minutes: 10 });
+function readStartDraft() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_START) || 'null');
+    if (!raw || typeof raw !== 'object') return null;
+    const d = { ...blankStart(),
+      role: startText(raw.role).slice(0, 120),
+      purpose: startText(raw.purpose).slice(0, 120),
+      games: (Array.isArray(raw.games) ? raw.games : [])
+        .map((g) => startText(g).slice(0, 120)).filter(Boolean)
+        .slice(0, MAX_GAMES_PER_PURPOSE),
+      todo: startText(raw.todo).slice(0, 200),
+      todoGame: startText(raw.todoGame).slice(0, 120),
+      minutes: START_MINUTES.includes(raw.minutes) ? raw.minutes : 10 };
+    if (!d.role) return null;
+    // Never open on a question whose earlier answers are missing.
+    const reachable = !d.purpose ? 1 : !d.games.length ? 2 : 3;
+    d.step = Math.min(reachable, Math.max(0, Number(raw.step) || 0));
+    return d;
+  } catch { return null; }
+}
+function saveStartDraft() {
+  try { localStorage.setItem(LS_START, JSON.stringify(start)); } catch { /* ignore */ }
+}
+function clearStart() {
+  start = null; startDone = null;
+  try { localStorage.removeItem(LS_START); } catch { /* ignore */ }
+}
+/* Which life area an answer came from, in any language; -1 = own words. */
+function startAreaIndex(kind, text) {
+  const key = startKey(text);
+  if (!key) return -1;
+  for (const code of SUPPORTED) {
+    const i = startAreas(code).findIndex((a) => (kind === 'role' ? [a.role]
+      : kind === 'purpose' ? a.purposes : a.games.map((g) => g[0]))
+      .some((x) => startKey(x) === key));
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+function startStepIdea(game) {
+  const key = startKey(game);
+  for (const code of SUPPORTED) for (const area of startAreas(code)) {
+    const hit = area.games.find((g) => startKey(g[0]) === key);
+    if (hit) return { text: hit[1], minutes: hit[2], game };
+  }
+  return { text: game, minutes: 10, game };
+}
+function startFind(kind, title) {
+  const key = startKey(title);
+  return liveCards().find((c) => categoryKind(c) === kind && titlesOf(c).includes(key)) || null;
+}
+/* Purposes/Games follow the chosen area; own words get one idea per area. */
+function startIdeasFor(step) {
+  const areas = startAreas();
+  if (step === 'role') return areas.map((a) => ({ text: a.role, want: a.want }));
+  if (step === 'purpose') {
+    const i = startAreaIndex('role', start.role);
+    return (areas[i] ? areas[i].purposes : areas.map((a) => a.purposes[0]))
+      .map((text) => ({ text }));
+  }
+  if (step === 'game') {
+    const byPurpose = startAreaIndex('purpose', start.purpose);
+    const i = byPurpose >= 0 ? byPurpose : startAreaIndex('role', start.role);
+    const ideas = areas[i] ? areas[i].games.map((g) => g[0])
+      : areas.map((a) => a.games[0][0]);
+    const own = start.games.filter((g) => !ideas.some((x) => startKey(x) === startKey(g)));
+    return [...ideas, ...own].map((text) => ({ text }));
+  }
+  return start.games.map(startStepIdea);
+}
+function startExisting(step) {
+  if (!state.onboarded) return [];
+  const role = step === 'purpose' ? startFind('role', start.role) : null;
+  const cards = step === 'role' ? roleCards()
+    : role ? purposesForRole(role.id) : [];
+  return cards.map((c) => ({ text: displayText(c).fields.title }));
+}
+/* Free game slots under the chosen Purpose (a new Purpose has all 3). */
+function startGameRoom() {
+  const purpose = startFind('purpose', start.purpose);
+  if (!purpose) return MAX_GAMES_PER_PURPOSE;
+  const linked = gamesForPurpose(purpose.id);
+  const reused = start.games.filter((g) => linked.some((c) => titlesOf(c).includes(startKey(g)))).length;
+  return Math.min(MAX_GAMES_PER_PURPOSE,
+    Math.max(0, MAX_GAMES_PER_PURPOSE - linked.length + reused));
+}
+function startProblem(step) {
+  if (step === 'role') {
+    if (!start.role) return t('start.needAnswer');
+    if (!startFind('role', start.role) && roleCount() >= MAX_ROLES) return limitMessage('roleFull');
+  } else if (step === 'purpose') {
+    if (!start.purpose) return t('start.needAnswer');
+    const role = startFind('role', start.role);
+    const purpose = startFind('purpose', start.purpose);
+    if (role && !purpose?.links.roleIds.includes(role.id) &&
+        purposeCountForRole(role.id) >= MAX_PURPOSES_PER_ROLE) return limitMessage('purposeFull');
+  } else if (step === 'game') {
+    if (!start.games.length) return t('start.needAnswer');
+    if (start.games.length > startGameRoom()) return limitMessage('gameFull');
+  }
+  return '';
+}
+function startError(message) {
+  const el = $('start-error');
+  if (!el) return;
+  el.textContent = message; el.hidden = !message;
+  if (message) el.scrollIntoView({ block: 'nearest' });
+}
+const startAnswer = (step) => step === 'role' ? start.role
+  : step === 'purpose' ? start.purpose : step === 'step' ? start.todo : '';
+const startPressed = (step, idea) => step === 'game'
+  ? start.games.some((g) => startKey(g) === startKey(idea.text))
+  : !!idea.text && startKey(startAnswer(step)) === startKey(idea.text);
+function startChipsHtml(step, ideas, offset) {
+  return `<div class="start-ideas${step === 'role' && !offset ? ' has-want' : ''}">` +
+    ideas.map((idea, i) => `<button type="button" class="start-idea" data-start-idea="${i + offset}"
+      aria-pressed="${startPressed(step, idea)}">${idea.want ? `<span class="start-want">${esc(idea.want)}</span>` : ''}<span>${esc(idea.text)}</span></button>`).join('') + '</div>';
+}
+function startFlowHtml() {
+  const step = START_STEPS[start.step];
+  const ideas = startIdeasFor(step), existing = startExisting(step);
+  startIdeas = [...ideas, ...existing];
+  const vars = { role: start.role, purpose: start.purpose, max: startGameRoom() || MAX_GAMES_PER_PURPOSE };
+  const last = step === 'step';
+  return `<form id="start-form" novalidate>
+    <div class="row between start-top">
+      <p class="muted small start-count">${esc(t('guide.stepOf', { current: start.step + 1, total: START_STEPS.length }))}</p>
+      <div class="start-progress" aria-hidden="true">${START_STEPS.map((_, i) =>
+        `<span class="${i <= start.step ? 'on' : ''}"></span>`).join('')}</div>
+      ${state.onboarded ? `<button type="button" class="start-close" data-start-act="close">${esc(t('edit.close'))}</button>` : ''}
+    </div>
+    <h2 id="start-heading" tabindex="-1">${esc(t(`start.${step}.title`))}</h2>
+    <p class="start-hint">${esc(t(`start.${step}.hint`, vars))}</p>
+    ${startChipsHtml(step, ideas, 0)}
+    ${existing.length ? `<p class="start-label">${esc(t('start.existing'))}</p>
+      ${startChipsHtml(step, existing, ideas.length)}` : ''}
+    <label class="start-own"><span class="start-label">${esc(t('start.own'))}</span>
+      <span class="start-own-row"><input id="start-input" type="text" autocomplete="off"
+        maxlength="${last ? 200 : 120}" placeholder="${esc(t(`start.${step}.placeholder`))}"
+        value="${esc(startAnswer(step))}">
+      ${step === 'game' ? `<button type="button" data-start-act="add">${esc(t('start.add'))}</button>` : ''}</span></label>
+    ${step === 'role' ? `<details class="start-unsure"><summary>${esc(t('start.unsure'))}</summary>
+      <ul>${[1, 2, 3].map((n) => `<li>${esc(t('start.unsure' + n))}</li>`).join('')}</ul>
+      <p class="muted small">${esc(t('start.unsureNote'))}</p></details>` : ''}
+    ${last ? `<div class="start-todo-options">
+      <label><span class="start-label">${esc(t('start.minutes'))}</span>
+        <select id="start-minutes">${START_MINUTES.map((m) =>
+          `<option value="${m}"${m === start.minutes ? ' selected' : ''}>${esc(t('start.minutesValue', { count: m }))}</option>`).join('')}</select></label>
+      ${start.games.length > 1 ? `<label><span class="start-label">${esc(t('start.countsFor'))}</span>
+        <select id="start-game">${start.games.map((g) =>
+          `<option value="${esc(g)}"${g === start.todoGame ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>` : ''}
+    </div>` : ''}
+    <p id="start-error" class="start-error" role="alert" hidden></p>
+    <div class="start-actions">
+      <button type="button" data-start-act="back">${esc(t('guide.back'))}</button>
+      ${last ? `<button type="button" data-start-act="skip">${esc(t('start.skipStep'))}</button>` : ''}
+      <button type="submit" class="primary">${esc(t(last ? 'start.make' : 'guide.next'))}</button>
+    </div>
+  </form>`;
+}
+function startDoneHtml() {
+  const title = (id) => { const c = cardById(id); return c ? displayText(c).fields.title : ''; };
+  const examples = untouchedExamples().length;
+  const row = (label, body) => `<li><span class="start-label">${esc(label)}</span>${body}</li>`;
+  const strong = (text) => `<strong>${esc(text)}</strong>`;
+  return `<h2 id="start-heading" tabindex="-1">${esc(t('start.done.title'))}</h2>
+    <ol class="start-chain">
+      ${row(t('nav.role'), strong(title(startDone.role)))}
+      ${row(t('nav.purpose'), strong(title(startDone.purpose)))}
+      ${row(t('nav.game'), startDone.games.map((id) => strong(title(id))).join(''))}
+      ${startDone.todo ? row(t('nav.today'), strong(startDone.todo)) : ''}
+    </ol>
+    <h3>${esc(t('start.done.how'))}</h3>
+    <ol class="start-how">
+      <li>${esc(t(startDone.todo ? 'start.done.how1' : 'start.done.how1blank'))}</li>
+      <li>${esc(t('start.done.how2'))}</li><li>${esc(t('start.done.how3'))}</li></ol>
+    <p class="muted small">${esc(t('start.done.change'))}</p>
+    ${examples ? `<div class="start-examples"><p>${esc(t('start.examples', { count: examples }))}</p>
+      <button type="button" data-start-act="archive-examples">${esc(t('start.examplesArchive'))}</button></div>` : ''}
+    <div class="start-actions">
+      <button type="button" data-start-act="again">${esc(t('start.done.again'))}</button>
+      <button type="button" class="primary" data-start-act="today">${esc(t('start.done.go'))}</button>
+    </div>`;
+}
+function renderStart(focus = true) {
+  const flow = $('start-flow');
+  if (!flow) return;
+  const open = !!(start || startDone);
+  $('start-welcome').hidden = open;
+  flow.hidden = !open;
+  flow.innerHTML = startDone ? startDoneHtml() : start ? startFlowHtml() : '';
+  if (focus) { $('view-onboarding').scrollTop = 0; window.scrollTo(0, 0); }
+  if (!open || !focus) return;
+  try { $('start-heading')?.focus({ preventScroll: true }); } catch { /* ignore */ }
+}
+function openStart() {
+  if (currentView !== 'onboarding') startReturnView = currentView;
+  startDone = null;
+  start = readStartDraft() || blankStart();
+  showView('onboarding');
+}
+function closeStart() {
+  const back = startReturnView;
+  start = null; startDone = null; // unfinished answers stay in the draft
+  showView(state.onboarded ? back : 'onboarding');
+}
+function setStartStep(next) {
+  if (next < 0) {
+    if (state.onboarded) { closeStart(); return; }
+    start = null;
+  } else {
+    start.step = next;
+    if (START_STEPS[next] === 'step') {
+      // Offer a ready answer: the first Game's smallest step.
+      const ideas = start.games.map(startStepIdea);
+      if (!start.games.includes(start.todoGame)) {
+        if (startAreas().some((a) => a.games.some((g) => g[1] === start.todo))) start.todo = '';
+        start.todoGame = start.games[0];
+      }
+      if (!start.todo) { start.todo = ideas[0].text; start.minutes = ideas[0].minutes; }
+    }
+    saveStartDraft();
+  }
+  renderStart();
+}
+/* A changed Role/Purpose drops later picks that were only suggestions
+   for the old answer; anything typed by hand stays. */
+function setStartAnswer(step, value) {
+  const text = startText(value);
+  if (step === 'role' && startKey(text) !== startKey(start.role)) {
+    if (startAreaIndex('purpose', start.purpose) >= 0) start.purpose = '';
+    start.games = start.games.filter((g) => startAreaIndex('game', g) < 0);
+  }
+  if (step === 'purpose' && startKey(text) !== startKey(start.purpose)) {
+    start.games = start.games.filter((g) => startAreaIndex('game', g) < 0);
+  }
+  if (step === 'role') start.role = text;
+  else if (step === 'purpose') start.purpose = text;
+  else if (step === 'step') start.todo = text;
+  saveStartDraft();
+}
+function refreshStartIdeas() {
+  const step = START_STEPS[start.step];
+  document.querySelectorAll('#start-flow [data-start-idea]').forEach((b) =>
+    b.setAttribute('aria-pressed', String(startPressed(step, startIdeas[Number(b.dataset.startIdea)]))));
+}
+function toggleStartGame(text) {
+  const i = start.games.findIndex((g) => startKey(g) === startKey(text));
+  if (i >= 0) start.games.splice(i, 1);
+  else {
+    const purpose = startFind('purpose', start.purpose);
+    const linked = purpose && gamesForPurpose(purpose.id).some((c) => titlesOf(c).includes(startKey(text)));
+    const room = startGameRoom() + (linked ? 1 : 0);
+    if (start.games.length >= room) {
+      startError(room ? t('start.tooMany', { max: room }) : limitMessage('gameFull'));
+      return false;
+    }
+    start.games.push(startText(text));
+  }
+  startError(''); saveStartDraft();
+  return true;
+}
+function addStartGame() {
+  const input = $('start-input');
+  const text = startText(input?.value);
+  if (!text) return true;
+  if (!start.games.some((g) => startKey(g) === startKey(text)) && !toggleStartGame(text)) return false;
+  renderStart(false);
+  $('start-input')?.focus();
+  return true;
+}
+function pickStartIdea(index) {
+  const idea = startIdeas[index], step = START_STEPS[start.step];
+  if (!idea) return;
+  if (step === 'game') toggleStartGame(idea.text);
+  else {
+    setStartAnswer(step, idea.text);
+    $('start-input').value = idea.text;
+    if (step === 'step') {
+      start.minutes = idea.minutes; start.todoGame = idea.game; saveStartDraft();
+      $('start-minutes').value = String(idea.minutes);
+      if ($('start-game')) $('start-game').value = idea.game;
+    }
+    startError('');
+  }
+  refreshStartIdeas();
+}
+async function submitStart(withTodo = true) {
+  if (!start || startBusy) return;
+  const step = START_STEPS[start.step];
+  if (step === 'game') { if (!addStartGame()) return; }
+  else if (withTodo) setStartAnswer(step, $('start-input').value);
+  if (step === 'step' && withTodo && !start.todo) { startError(t('start.needAnswer')); return; }
+  const problem = startProblem(step);
+  if (problem) { startError(problem); return; }
+  if (step !== 'step') { setStartStep(start.step + 1); return; }
+  startBusy = true;
+  try { await finishStart(withTodo); } finally { startBusy = false; }
+}
+/* Nautilus fills an EMPTY store with its own demo todos. Someone who
+   answered the questions (or chose an empty deck) gets a real, empty
+   today instead; an existing Nautilus plan always wins. */
+function prepareOwnToday() {
+  if (!nauFrameSeeded) seedNautilusStorage();
+  if (Object.keys(nau().journals).length) return;
+  ensureNauJournal(todayKey());
+  nau().selectedDate = todayKey();
+}
+async function finishStart(withTodo) {
+  // The deck may have changed since the earlier questions.
+  for (let i = 0; i < 3; i += 1) {
+    const problem = startProblem(START_STEPS[i]);
+    if (problem) { setStartStep(i); startError(problem); return; }
+  }
+  const at = new Date().toISOString();
+  const beforeLinks = linkSnapshotById(), beforeTitles = titleSnapshotById();
+  const created = new Map();
+  const cardFor = (kind, title, category) => {
+    const found = startFind(kind, title);
+    if (found) return found;
+    const card = normalizeCard({ title, category, order: state.cards.length,
+      sourceLocale: localeCode }, state.cards.length);
+    state.cards.push(card);
+    created.set(card.id, [{ field: 'created', from: null, to: title, category }]);
+    return card;
+  };
+  const link = (card, field, parentId) => {
+    if (card.links[field].includes(parentId)) return;
+    card.links[field] = [...card.links[field], parentId];
+    touchCard(card, at);
+  };
+  const role = cardFor('role', start.role, 'Role');
+  const purpose = cardFor('purpose', start.purpose, 'Purpose');
+  link(purpose, 'roleIds', role.id);
+  const games = start.games.map((title) => {
+    const game = cardFor('game', title, 'Game');
+    link(game, 'purposeIds', purpose.id);
+    return game;
+  });
+  recordLinkHistory(beforeLinks, beforeTitles, at, created);
+  prepareOwnToday();
+  let todo = null;
+  if (withTodo && start.todo) {
+    const game = games[Math.max(0, start.games.indexOf(start.todoGame))];
+    const timed = /(^|\s)\d+(\.\d+)?\s*(m|min|h)(\s|$)|\d{1,2}:\d{2}/i.test(start.todo);
+    todo = addTodoFromCard(game, timed ? start.todo : `${start.todo} ${start.minutes}m`);
+  }
+  state.onboarded = true;
+  localStorage.setItem(LS_GUIDE, '1'); // the summary explains the day
+  selectedRoleId = role.id;
+  await save();
+  syncNautilusStorageFromState();
+  sendCardsToNautilus(true);
+  if (todo) postToNautilus({ type: 'rpg-nautilus-add-block',
+    dateKey: todo.dateKey, block: todo.block });
+  clearStart();
+  startDone = { role: role.id, purpose: purpose.id, games: games.map((g) => g.id),
+    todo: todo?.block.text || '' };
+  renderStart();
+}
+/* Example cards nobody edited, rated, journaled, planned or built on. */
+function untouchedExamples() {
+  const used = new Set([
+    ...Object.values(state.checkins).flatMap((c) => Object.keys(c.selfRatings || {})),
+    ...Object.values(nau().journals).flatMap((j) => (j.blocks || []).map((b) => b.rpg?.cardId))]);
+  const cards = liveCards();
+  const out = new Set(cards.filter((c) => c.templateId && !(c.journal || []).length &&
+    !used.has(c.id) && relevantDefaultFields(c).every((f) => isDefaultField(c, f)))
+    .map((c) => c.id));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const c of cards) if (!out.has(c.id)) {
+      for (const id of [...c.links.roleIds, ...c.links.purposeIds]) if (out.delete(id)) changed = true;
+    }
+  }
+  return cards.filter((c) => out.has(c.id));
+}
+async function archiveExamples() {
+  const cards = untouchedExamples();
+  if (!cards.length) return;
+  const before = cards.map((c) => ({ id: c.id, updatedAt: c.updatedAt, journal: clone(c.journal || []) }));
+  cards.forEach((c) => { c.archived = true; touchCard(c); recordArchiveHistory(c, false, true); });
+  await save(); sendCardsToNautilus(true); renderStart();
+  toast(t('start.examplesDone'), { label: t('start.undo'), run: async () => {
+    before.forEach((b) => { const c = cardById(b.id);
+      if (c) Object.assign(c, { archived: false, updatedAt: b.updatedAt, journal: b.journal }); });
+    await save(); sendCardsToNautilus(true);
+    if (currentView === 'onboarding') renderStart(false); else showView(currentView);
+  } });
+}
+async function startEmpty() {
+  await startWith([]);
+  prepareOwnToday();
+  await save(); syncNautilusStorageFromState();
+}
+function wireStart() {
+  $('btn-start-guided').addEventListener('click', openStart);
+  $('btn-find-role').addEventListener('click', openStart);
+  $('btn-find-role-help').addEventListener('click', openStart);
+  $('start-language').addEventListener('change', async (e) => {
+    localStorage.setItem(LS_LANG, e.target.value);
+    await applyLanguage();
+  });
+  const flow = $('start-flow');
+  flow.addEventListener('submit', (e) => { e.preventDefault(); submitStart(); });
+  flow.addEventListener('click', (e) => {
+    const idea = e.target.closest?.('[data-start-idea]');
+    if (idea) { pickStartIdea(Number(idea.dataset.startIdea)); return; }
+    const act = e.target.closest?.('[data-start-act]')?.dataset.startAct;
+    if (act === 'close') closeStart();
+    else if (act === 'back') setStartStep(start.step - 1);
+    else if (act === 'add') { if ($('start-input').value.trim()) addStartGame(); else $('start-input').focus(); }
+    else if (act === 'skip') submitStart(false);
+    else if (act === 'archive-examples') archiveExamples();
+    else if (act === 'again') { startDone = null; start = blankStart(); renderStart(); }
+    else if (act === 'today') { startDone = null; showView('today'); }
+  });
+  flow.addEventListener('input', (e) => {
+    if (!start) return;
+    const step = START_STEPS[start.step];
+    if (e.target.id === 'start-input') {
+      if (step !== 'game') { setStartAnswer(step, e.target.value); refreshStartIdeas(); }
+      startError('');
+    } else if (e.target.id === 'start-minutes') { start.minutes = Number(e.target.value); saveStartDraft(); }
+    else if (e.target.id === 'start-game') { start.todoGame = e.target.value; saveStartDraft(); }
+  });
+  flow.addEventListener('keydown', (e) => {
+    // Enter adds the typed Game first; Enter again on the empty box goes on.
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 ||
+        e.target.id !== 'start-input' || START_STEPS[start?.step] !== 'game' ||
+        !startText(e.target.value)) return;
+    e.preventDefault(); addStartGame();
+  });
+}
+
 /* ---------- tooltips ---------- */
+/* After a view change the pointer rests on whatever appeared under it.
+   That is not a question, so hover tips wait for a real movement. */
+let tipsHeld = false, tipPointer = '';
+function holdTooltips() {
+  tipsHeld = true; clearTimeout(tipTimer);
+  if (tipActiveEl) hideTooltip();
+}
 let tipTimer = null, tipHideTimer = null, tipDescribedEl = null, tipActiveEl = null;
 function positionTooltip(target) {
   const tip = $('tooltip');
@@ -3675,10 +4143,21 @@ function hideTooltip() {
 function wireTooltips() {
   document.addEventListener('mouseover', (e) => {
     const el = e.target.closest?.('[data-tip]');
-    if (!el) return;
+    if (!el || tipsHeld) return;
     clearTimeout(tipTimer);
     tipTimer = setTimeout(() => showTooltip(el), 350);
   });
+  document.addEventListener('mousemove', (e) => {
+    const at = `${e.screenX},${e.screenY}`;
+    const moved = !!tipPointer && at !== tipPointer;
+    tipPointer = at;
+    if (!tipsHeld || !moved) return;
+    tipsHeld = false;
+    const el = e.target.closest?.('[data-tip]');
+    if (!el) return;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => showTooltip(el), 350);
+  }, { passive: true });
   document.addEventListener('mouseout', (e) => {
     const el = e.target.closest?.('[data-tip]');
     if (el && !el.contains(e.relatedTarget)) hideTooltip();
@@ -3712,8 +4191,7 @@ function guideSteps() {
     { target: '#nautilus-frame', title: 'guide.today.title', body: 'guide.today.body' },
     { target: '[data-view="role"]', title: 'guide.rpg.title', body: 'guide.rpg.body' },
     { target: '[data-view="game"]', title: 'guide.journal.title', body: 'guide.journal.body' },
-    { target: '[data-view="settings"]', title: 'guide.language.title', body: 'guide.language.body' },
-    { target: '[data-view="settings"]', title: 'guide.print.title', body: 'guide.print.body' },
+    { target: '[data-view="settings"]', title: 'guide.settings.title', body: 'guide.settings.body' },
   ].filter((step) => {
     const el = document.querySelector(step.target);
     return el && el.getClientRects().length > 0;
@@ -3900,6 +4378,7 @@ function openHotkeyHelp(){
   const d=$('hotkeys-dialog'); if(!d.open)d.showModal(); $('btn-hotkeys-close').focus();
 }
 function handleHotkey(e) {
+  if(currentView==='onboarding'&&!document.querySelector('dialog[open]')) return; // nothing to jump to yet
   const mod=e.ctrlKey||e.metaKey, key=e.key;
   if(mod && key.toLowerCase()==='k'){e.preventDefault();openCommandPalette();return;}
   if(mod && key.toLowerCase()==='s'){e.preventDefault();hotkeySave();return;}
@@ -3979,9 +4458,10 @@ function wire() {
     submitCardTodo(form);
   });
   $('btn-start-template').addEventListener('click', () => startWith(templateCards()));
-  $('btn-start-blank').addEventListener('click', () => startWith([]));
+  $('btn-start-blank').addEventListener('click', startEmpty);
+  wireStart();
   $('import-file-onboarding').addEventListener('change', async (e) => {
-    if (e.target.files[0] && await importBackup(e.target.files[0], 'replace')) showView('today');
+    if (e.target.files[0] && await importBackup(e.target.files[0], 'replace')) { clearStart(); showView('today'); }
     e.target.value = '';
   });
 
@@ -4333,9 +4813,12 @@ function wire() {
     await storageClear();
     localStorage.removeItem(LS_GUIDE);
     try { localStorage.removeItem(NAU_LS_KEY); } catch { /* ignore */ }
-    nauFrameSeeded = true; // do not re-seed from the cleared state
-    reloadNautilusFrame();
-      state = emptyState();
+    // Unload the planner: reloading it here would write its demo todos
+    // into the store before the new start is chosen.
+    $('nautilus-frame').removeAttribute('src');
+    nauFrameSeeded = false; nauCardsSig = '';
+    clearStart();
+    state = emptyState();
     toast(t('toast.cleared'));
     showView('onboarding');
   });
@@ -4348,6 +4831,7 @@ async function init() {
   await applyLanguage();
   wire();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  if (!state.onboarded) start = readStartDraft(); // continue after a refresh
   showView(state.onboarded ? 'today' : 'onboarding');
   await save(); // persist v1 -> v2 migration (per-language texts, settings)
  
