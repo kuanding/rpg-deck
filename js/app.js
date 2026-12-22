@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.50.0';
+const APP_VERSION = '3.51.0';
 const APP_UPDATED = '2026-12-22'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
@@ -4824,6 +4824,32 @@ function wire() {
   });
 }
 
+/* ---------- new versions ----------
+   The page runs from a saved copy, so a new release used to appear only
+   after an extra reload. Now an untouched page refreshes by itself, and a
+   page in use gets a message with a button, never a surprise reload. */
+function watchForUpdate() {
+  const sw = navigator.serviceWorker;
+  let touched = false, updating = !!sw.controller; // first install is not an update
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'])
+    document.addEventListener(type, () => { touched = true; }, { passive: true, capture: true, once: true });
+  const reload = async () => { flushAllDetailDrafts(); await save(); location.reload(); };
+  sw.addEventListener('controllerchange', () => {
+    if (!updating) { updating = true; return; }
+    const inUse = touched || document.activeElement === $('nautilus-frame') ||
+      document.querySelector('dialog[open]');
+    if (!inUse) { reload(); return; }
+    toast(t('update.ready'), { label: t('update.reload'), run: reload });
+    clearTimeout(toastTimer); // stays until used or replaced
+  });
+  sw.register('sw.js').then((reg) => {
+    // An app left open for days also looks for a new version.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) reg.update().catch(() => {});
+    });
+  }).catch(() => {});
+}
+
 async function init() {
   applyTheme();
   await loadAllLocales();
@@ -4836,7 +4862,7 @@ async function init() {
   await save(); // persist v1 -> v2 migration (per-language texts, settings)
  
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    watchForUpdate();
   }
 }
 document.addEventListener('DOMContentLoaded', init);

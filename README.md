@@ -1491,3 +1491,15 @@ MIT — do what you like with it.
   movement after a view change (app and Nautilus).
 - Service-worker cache `rpg-deck-v3-50-0`;
   `tests/onboarding-regression.mjs` guards the flow.
+
+## Version 3.51.0 changes
+
+- **Updates arrive reliably** — a new version could be saved from old
+  files the browser still held (GitHub Pages allows reuse for 10
+  minutes), leaving people on an old release, for example with the old
+  8/4/2 limits. The service worker now always asks the server.
+- An untouched page refreshes itself when a new version is ready; a page
+  in use shows "A new version is ready" with a Refresh button. An app
+  left open checks again whenever you return to it.
+- Service-worker cache `rpg-deck-v3-51-0`;
+  `tests/update-regression.mjs` guards this.

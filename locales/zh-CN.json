@@ -312,7 +312,7 @@
   "toast.cleared": "全部数据已删除",
   "error.import": "这个文件不是有效的 RPG 卡片备份。",
   "error.storage": "无法保存到浏览器存储空间。",
-  "app.version": "版本 3.50.0",
+  "app.version": "版本 3.51.0",
   "about.title": "关于与致谢",
   "about.body": "RPG Deck 是本地优先的 Role、Purpose、Game 卡片牌组，今天使用 Nautilus 日计划。你的数据只留在自己的浏览器。",
   "about.nautilusConcept": "Nautilus 原始概念：",
@@ -702,5 +702,7 @@
   "tip.fieldUnlink": "为什么：连错了，在这里就能拿掉。\n怎么用：点卡片旁的 ×；两张卡都还在，记录也会写下来。\n例子：一个理由连了 4 个 Game，把不合的拿掉。",
   "guide.settings.title": "其他都在这里",
   "guide.settings.body": "更改语言、打印卡片、保存备份，或让它帮你再找一个角色。",
-  "tip.findRole": "为什么：面对空白，很难开始。\n怎么用：回答 4 个小问题，新卡片会加进你现有的卡片里。\n例子：选“多一点平静”，就有角色、目的和游戏可以试。"
+  "tip.findRole": "为什么：面对空白，很难开始。\n怎么用：回答 4 个小问题，新卡片会加进你现有的卡片里。\n例子：选“多一点平静”，就有角色、目的和游戏可以试。",
+  "update.ready": "新版本准备好了。",
+  "update.reload": "刷新"
 }

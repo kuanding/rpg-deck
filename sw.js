@@ -1,6 +1,6 @@
 /* RPG Deck service worker: cache-first app shell for offline use.
    Bump CACHE when shipping changes so users get the new version. */
-const CACHE = 'rpg-deck-v3-50-0';
+const CACHE = 'rpg-deck-v3-51-0';
 const ASSETS = [
   './',
   'index.html',
@@ -25,7 +25,10 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE).then((cache) => cache.addAll(
+      // GitHub Pages lets browsers reuse files for 10 minutes. Without
+      // 'reload' a new version could be installed from those old files.
+      ASSETS.map((url) => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting())
   );
 });
 
@@ -43,7 +46,7 @@ self.addEventListener('fetch', (event) => {
   if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-      const network = fetch(event.request).then((res) => {
+      const network = fetch(event.request.url, { cache: 'no-cache' }).then((res) => {
         if (res.ok && new URL(event.request.url).origin === self.location.origin) {
           const copy = res.clone();
           caches.open(CACHE).then((cache) => cache.put(event.request, copy));

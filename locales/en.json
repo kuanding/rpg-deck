@@ -312,7 +312,7 @@
   "toast.cleared": "All data deleted",
   "error.import": "That file is not a valid RPG Deck backup.",
   "error.storage": "Could not save to browser storage.",
-  "app.version": "Version 3.50.0",
+  "app.version": "Version 3.51.0",
   "about.title": "About & credits",
   "about.body": "RPG Deck is a local-first Role, Purpose and Game card deck with the Nautilus day planner as Today. Your data stays in your browser.",
   "about.nautilusConcept": "Nautilus original concept by",
@@ -702,5 +702,7 @@
   "tip.fieldUnlink": "Why: A wrong or over-limit link should be removable where you see it, without hunting through checkboxes.\nUse: Tap × Unlink on the chip/row; no confirmation, both cards stay and the unlink is journaled on both.\nExample: Purpose has 4 Games — unlink the one that no longer fits.",
   "guide.settings.title": "Everything else",
   "guide.settings.body": "Change the language, print your cards, save a backup, or get help finding another role.",
-  "tip.findRole": "Why: It is hard to start from an empty page.\nUse: Answer 4 short questions. Your new cards are added to the deck you have.\nExample: Pick “More calm” and get a Role, a Purpose and Games to try."
+  "tip.findRole": "Why: It is hard to start from an empty page.\nUse: Answer 4 short questions. Your new cards are added to the deck you have.\nExample: Pick “More calm” and get a Role, a Purpose and Games to try.",
+  "update.ready": "A new version is ready.",
+  "update.reload": "Refresh"
 }
