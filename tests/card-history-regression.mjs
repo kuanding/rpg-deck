@@ -111,6 +111,6 @@ for(const code of ['en','zh-TW','zh-CN','ja','ko','th']){
   'journal.historyEmpty','journal.historyArchived','journal.historyRestored',
   'journal.historyLinkAdded','journal.historyLinkRemoved','journal.historySelfRating'])
   if(!d[k]){console.error(code+' missing '+k);process.exit(1)}
- if(d['app.version']!=='Version 3.51.0'&&!d['app.version'].includes('3.51.0')){
+ if(d['app.version']!=='Version 3.52.0'&&!d['app.version'].includes('3.52.0')){
   console.error(code+' version '+d['app.version']);process.exit(1)}
 }

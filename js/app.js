@@ -9,8 +9,8 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.51.0';
-const APP_UPDATED = '2026-12-22'; // release date; bump with APP_VERSION each release
+const APP_VERSION = '3.52.0';
+const APP_UPDATED = '2026-12-23'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -308,30 +308,12 @@ function isDefaultField(card, field, value) {
   if (field === 'title' ? isUntitledValue(current) : !String(current || '').trim()) return true;
   return cleanDefaultFields(card.defaultFields).includes(field);
 }
-function defaultFieldsFor(card, values) {
-  return relevantDefaultFields(card).filter((f) =>
+/* "Not yours yet" is shown only where a card is edited, and only while
+   nothing on it has been changed. One edit makes the whole card yours;
+   lists, chips, the Cards tab and prints stay plain. */
+function isUntouchedCard(card, values) {
+  return relevantDefaultFields(card).every((f) =>
     isDefaultField(card, f, values ? values[f] : undefined));
-}
-function defaultValueClass(card, field, value) {
-  return isDefaultField(card, field, value) ? ' is-default-value' : '';
-}
-function defaultLegendHtml(card, values) {
-  const fields = defaultFieldsFor(card, values);
-  return `<p class="default-legend" data-default-legend="${esc(card.id)}" data-tip="tip.defaultValue"${fields.length ? '' : ' hidden'}>` +
-    `<span class="default-legend-swatch" aria-hidden="true"></span>${esc(t('card.defaultLegend'))}</p>`;
-}
-function defaultFieldCount(card, values) {
-  return defaultFieldsFor(card, values).length;
-}
-function hasDefaultFields(card, values) {
-  return defaultFieldCount(card, values) > 0;
-}
-function defaultCardClass(card, values) {
-  return hasDefaultFields(card, values) ? ' has-default-fields' : '';
-}
-function defaultCountBadgeHtml(card, values) {
-  const count = defaultFieldCount(card, values);
-  return `<span class="default-badge default-count-badge" data-default-count-badge="${esc(card.id)}" data-tip="tip.defaultValue"${count ? '' : ' hidden'}>${esc(t('card.defaultCount', { count }))}</span>`;
 }
 function cleanEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -918,6 +900,7 @@ function showView(name) {
   if (name === 'settings') { renderStorageInfo(); renderPrintSummary(); renderArchivedSettings(); }
   if (focusPrint) {
     const printSection = $('settings-print');
+    if ($('settings-advanced')) $('settings-advanced').open = true;
     if (printSection) { printSection.open = true; printSection.scrollIntoView({ block: 'start' }); }
   }
   if (name === 'today') maybeAutoGuide();
@@ -927,6 +910,7 @@ function gotoCard(card) {
   if (card.archived || categoryKind(card) === 'other') {
     selectedArchivedId = card.id; showView('settings');
     const archivedSection = $('settings-archived');
+    if ($('settings-advanced')) $('settings-advanced').open = true;
     if (archivedSection) archivedSection.open = true;
     return;
   }
@@ -1011,27 +995,26 @@ const EDITOR_INPUTS = {
 };
 let dialogDefaultBaseline = {};
 let dialogDefaultFields = [];
+/* defaults = null: a card being added now. Blank is expected there. */
 function refreshEditorDefaultUi(prefix, baseline, defaults) {
-  let hasDefault = false;
-  for (const field of DEFAULT_VALUE_FIELDS) {
-    const input = $(EDITOR_INPUTS[prefix][field]);
-    if (!input) continue;
-    const value = input.value;
-    const isDefault = (field === 'title' ? isUntitledValue(value)
-      : !String(value || '').trim()) ||
+  const inputs = EDITOR_INPUTS[prefix];
+  const isPurpose = categoryKind({ category: $(inputs.category)?.value, texts: {} }) === 'purpose';
+  const untouched = !!defaults && DEFAULT_VALUE_FIELDS.every((field) => {
+    if (field === 'whyMatters' && !isPurpose) return true;
+    const value = $(inputs[field])?.value;
+    return (field === 'title' ? isUntitledValue(value) : !String(value || '').trim()) ||
       (cleanDefaultFields(defaults).includes(field) && value === baseline?.[field]);
-    const relevant = field !== 'whyMatters' ||
-      categoryKind({ category: $(EDITOR_INPUTS[prefix].category)?.value, texts: {} }) === 'purpose';
-    input.classList.toggle('is-default-value', isDefault);
+  });
+  for (const field of DEFAULT_VALUE_FIELDS) {
+    $(inputs[field])?.classList.toggle('is-default-value', untouched);
     const badge = document.querySelector(
       `[data-default-badge-editor="${prefix}:${field}"]`);
-    if (badge) badge.hidden = !isDefault;
-    if (isDefault && relevant) hasDefault = true;
+    if (badge) badge.hidden = !untouched;
   }
   const legend = $(prefix + '-default-legend');
   if (legend) {
-    legend.hidden = !hasDefault;
-    legend.innerHTML = hasDefault
+    legend.hidden = !untouched;
+    legend.innerHTML = untouched
       ? `<span class="default-legend-swatch" aria-hidden="true"></span>${esc(t('card.defaultLegend'))}` : '';
   }
 }
@@ -1114,8 +1097,8 @@ async function unlinkCards(owner, other, relation) {
 function linkedChips(owner, cards, kind, relation) {
   const visible = cards.filter((c) => !c.archived);
   if (!visible.length) return `<span class="muted">${esc(t('hierarchy.none'))}</span>`;
-  return visible.map((c) => `<span class="linked-chip${defaultCardClass(c)}" data-default-card="${esc(c.id)}">${unlinkButtonHtml(owner, c, relation)}<button class="role-chip small" data-type-act="goto"
-    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks"><span class="${isDefaultField(c, 'title') ? 'is-default-value' : ''}">${esc(displayText(c).fields.title)}</span>${defaultCountBadgeHtml(c)}</button></span>`).join(' ');
+  return visible.map((c) => `<span class="linked-chip">${unlinkButtonHtml(owner, c, relation)}<button class="role-chip small" data-type-act="goto"
+    data-kind="${kind}" data-id="${esc(c.id)}" data-tip="tip.fieldLinks"><span>${esc(displayText(c).fields.title)}</span></button></span>`).join(' ');
 }
 function typeCardLinks(card) {
   const kind = categoryKind(card);
@@ -1142,7 +1125,7 @@ function detailLinkOptions(card) {
         <input type="checkbox" data-detail-link="${linkKind}" data-card-id="${esc(card.id)}"
           value="${esc(c.id)}" ${checkedIds.includes(c.id) ? 'checked' : ''}
           ${disabledIds.has(c.id) ? 'disabled' : ''}>
-        <span class="${isDefaultField(c, 'title') ? 'is-default-value' : ''}">${esc(displayText(c).fields.title)}</span>
+        <span>${esc(displayText(c).fields.title)}</span>
       </label>`).join('') || `<span class="muted">${esc(t('hierarchy.none'))}</span>`}</div>
       ${fullNote ? `<p class="muted small">${esc(fullNote)}</p>` : ''}
     </fieldset>`;
@@ -1195,32 +1178,20 @@ function isDraftDefaultField(card, draft, field, value) {
   return cleanDefaultFields(draft?.defaultFields).includes(field) &&
     value === draft.snapshot[field];
 }
+const isUntouchedDraft = (card, draft) => relevantDefaultFields(card).every((f) =>
+  isDraftDefaultField(card, draft, f, draft.draft[f]));
 function refreshDefaultFieldUi(cardId) {
   const card = cardById(cardId); const draft = detailDrafts.get(cardId);
   if (!card || !draft) return;
+  const untouched = isUntouchedDraft(card, draft);
   document.querySelectorAll(`[data-detail-field][data-detail-card="${CSS.escape(cardId)}"]`)
     .forEach((el) => {
-      const field = el.dataset.detailField;
-      const isDefault = isDraftDefaultField(card, draft, field, el.value);
-      el.classList.toggle('is-default-value', isDefault);
+      el.classList.toggle('is-default-value', untouched);
       const badge = el.closest('label')?.querySelector('[data-default-badge]');
-      if (badge) badge.hidden = !isDefault;
+      if (badge) badge.hidden = !untouched;
     });
-  document.querySelectorAll(`[data-detail-title="${CSS.escape(cardId)}"]`)
-    .forEach((el) => el.classList.toggle('is-default-value',
-      isDraftDefaultField(card, draft, 'title', draft.draft.title)));
-  const defaultCount = relevantDefaultFields(card).filter((f) =>
-    isDraftDefaultField(card, draft, f, draft.draft[f])).length;
-  const hasDefault = defaultCount > 0;
   document.querySelectorAll(`[data-default-legend="${CSS.escape(cardId)}"]`)
-    .forEach((el) => { el.hidden = !hasDefault; });
-  document.querySelectorAll(`[data-default-count-badge="${CSS.escape(cardId)}"]`)
-    .forEach((el) => {
-      el.hidden = !hasDefault;
-      el.textContent = t('card.defaultCount', { count: defaultCount });
-    });
-  document.querySelectorAll(`[data-default-card="${CSS.escape(cardId)}"]`)
-    .forEach((el) => el.classList.toggle('has-default-fields', hasDefault));
+    .forEach((el) => { el.hidden = !untouched; });
 }
 function updateDetailDraftField(cardId, field, value) {
   const card = cardById(cardId); if (!card) return null;
@@ -1343,13 +1314,16 @@ function cardDetailFieldsHtml(card) {
   const kind = categoryKind(card);
   const fieldTips = { whyMatters: 'tip.fieldWhy', front: 'tip.fieldFront', back: 'tip.fieldBack',
     obstacle: 'tip.fieldObstacle', ifThen: 'tip.fieldIfThen' };
-  const badge = (name, value) => `<span class="default-badge" data-default-badge="${esc(card.id)}:${name}"` +
-    `${isDraftDefaultField(card, draft, name, value) ? '' : ' hidden'}>${esc(t('card.defaultValue'))}</span>`;
-  const field = (name, label, value, rows = 2) => `<label data-tip="${fieldTips[name] || 'tip.editField'}"><span>${esc(label)} ${badge(name, value)}</span>
-    <textarea class="${isDraftDefaultField(card, draft, name, value) ? 'is-default-value' : ''}" rows="${rows}" data-detail-card="${esc(card.id)}" data-detail-field="${name}">${esc(value || '')}</textarea></label>`;
-  return `${defaultLegendHtml(card, f)}<div class="card-detail-fields">
-    <label data-tip="tip.fieldTitle"><span>${esc(t('card.title'))} ${badge('title', f.title)}</span>
-      <input class="${isDraftDefaultField(card, draft, 'title', f.title) ? 'is-default-value' : ''}" data-detail-card="${esc(card.id)}" data-detail-field="title" value="${esc(f.title)}"></label>
+  const untouched = isUntouchedDraft(card, draft);
+  const legend = `<p class="default-legend" data-default-legend="${esc(card.id)}" data-tip="tip.defaultValue"${untouched ? '' : ' hidden'}>` +
+    `<span class="default-legend-swatch" aria-hidden="true"></span>${esc(t('card.defaultLegend'))}</p>`;
+  const badge = (name) => `<span class="default-badge" data-default-badge="${esc(card.id)}:${name}"` +
+    `${untouched ? '' : ' hidden'}>${esc(t('card.defaultValue'))}</span>`;
+  const field = (name, label, value, rows = 2) => `<label data-tip="${fieldTips[name] || 'tip.editField'}"><span>${esc(label)} ${badge(name)}</span>
+    <textarea class="${untouched ? 'is-default-value' : ''}" rows="${rows}" data-detail-card="${esc(card.id)}" data-detail-field="${name}">${esc(value || '')}</textarea></label>`;
+  return `${legend}<div class="card-detail-fields">
+    <label data-tip="tip.fieldTitle"><span>${esc(t('card.title'))} ${badge('title')}</span>
+      <input class="${untouched ? 'is-default-value' : ''}" data-detail-card="${esc(card.id)}" data-detail-field="title" value="${esc(f.title)}"></label>
     ${kind === 'purpose' ? field('whyMatters', t('card.whyMatters'), f.whyMatters) : ''}
     ${field('front', t('card.front'), f.front)}
     ${field('back', t('card.backText'), f.back)}
@@ -1451,8 +1425,8 @@ async function submitCardTodo(form) {
 function cardDetailHtml(card, options = {}) {
   if (!card) return '';
   const f = displayText(card).fields;
-  return `<section class="panel card-detail${defaultCardClass(card, detailDraft(card).draft)}" data-card-detail="${esc(card.id)}" data-default-card="${esc(card.id)}">
-    <div class="row between wrap"><h3><span class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}" data-detail-title="${esc(card.id)}">${esc(f.title)}</span>${defaultCountBadgeHtml(card, detailDraft(card).draft)}${selfRatingBadge(card)}${journalBadge(card)}</h3>
+  return `<section class="panel card-detail" data-card-detail="${esc(card.id)}">
+    <div class="row between wrap"><h3><span data-detail-title="${esc(card.id)}">${esc(f.title)}</span>${selfRatingBadge(card)}${journalBadge(card)}</h3>
       <span class="muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span></div>
     ${categoryKind(card) === 'purpose'
       ? `${typeCardLinks(card)}`
@@ -1494,9 +1468,9 @@ function renderPurposeCards() {
       (card.journal || []).length ? `✎ ${(card.journal || []).length}` : '',
       isUnattached(card) ? t('deck.unattached') : '',
       relativeUpdateLabel(info)].filter(Boolean).join(' · ');
-    return `<button class="role-chip purpose-chip${card.id === selectedPurposeId ? ' selected' : ''}${defaultCardClass(card)}"
-      data-type-act="detail" data-id="${esc(card.id)}" data-default-card="${esc(card.id)}" aria-pressed="${card.id === selectedPurposeId}"
-      data-tip="tip.attentionOpen"><span class="role-chip-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${defaultCountBadgeHtml(card)}${overLimitBadge(card)}</span>
+    return `<button class="role-chip purpose-chip${card.id === selectedPurposeId ? ' selected' : ''}"
+      data-type-act="detail" data-id="${esc(card.id)}" aria-pressed="${card.id === selectedPurposeId}"
+      data-tip="tip.attentionOpen"><span class="role-chip-title">${esc(f.title)}${overLimitBadge(card)}</span>
       <span class="role-chip-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(meta)}</span></button>`;
   }).join('');
 }
@@ -1533,9 +1507,9 @@ function renderGameCards() {
       isUnattached(card) ? t('deck.unattached') : '',
       t(info.cooling ? 'attention.cooling' : 'attention.waiting'),
       relativeUpdateLabel(info)].filter(Boolean).join(' · ');
-    return `<button class="role-chip game-chip${card.id === selectedGameId ? ' selected' : ''}${defaultCardClass(card)}"
-      data-type-act="detail" data-id="${esc(card.id)}" data-default-card="${esc(card.id)}" aria-pressed="${card.id === selectedGameId}"
-      data-tip="tip.attentionOpen"><span class="role-chip-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${defaultCountBadgeHtml(card)}${overLimitBadge(card)}</span>
+    return `<button class="role-chip game-chip${card.id === selectedGameId ? ' selected' : ''}"
+      data-type-act="detail" data-id="${esc(card.id)}" aria-pressed="${card.id === selectedGameId}"
+      data-tip="tip.attentionOpen"><span class="role-chip-title">${esc(f.title)}${overLimitBadge(card)}</span>
       <span class="role-chip-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(meta)}</span></button>`;
   }).join('');
 }
@@ -1559,9 +1533,9 @@ function renderArchivedSettings() {
     ['game', archived.filter(isGameCard)],
     ['other', [...archived.filter((c) => categoryKind(c) === 'other'), ...other]],
   ];
-  const row = (c) => `<li class="hierarchy-row${defaultCardClass(c)}" data-card-row="${esc(c.id)}" data-default-card="${esc(c.id)}">
+  const row = (c) => `<li class="hierarchy-row" data-card-row="${esc(c.id)}">
     <button class="hierarchy-main" data-tip="tip.attentionOpen" data-type-act="detail" data-id="${esc(c.id)}">
-      <span class="hierarchy-title${defaultValueClass(c, 'title')}">${esc(displayText(c).fields.title)}${defaultCountBadgeHtml(c)}${journalBadge(c)}</span>
+      <span class="hierarchy-title">${esc(displayText(c).fields.title)}${journalBadge(c)}</span>
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(c))}">${esc(cardUpdateMeta(c))}</span></button>
     ${copyCardButtonHtml(c)}
     ${c.archived ? `<button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(c.id)}">${esc(t('deck.restore'))}</button>` : ''}</li>`;
@@ -1872,11 +1846,11 @@ function renderPickerList() {
     const unlink = linked && !pickerContext.relation.startsWith('standalone-')
       ? `<button type="button" class="unlink-btn picker-unlink" data-picker-unlink="${esc(c.id)}"
           data-tip="tip.fieldUnlink" aria-label="${esc(t('hierarchy.unlinkTitle', { title: f.title, owner: pickerParent() ? displayText(pickerParent()).fields.title : t('nau.kindGame') }))}">×</button>` : '';
-    return group + `<div class="picker-option-row">${unlink}<button type="button" class="picker-option${defaultCardClass(c)}" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}" data-default-card="${esc(c.id)}"
+    return group + `<div class="picker-option-row">${unlink}<button type="button" class="picker-option" data-tip="tip.fieldLinks" data-picker-option="${esc(c.id)}"
       ${disabled ? 'disabled' : ''}>
-      <span class="picker-option-main"><strong class="${isDefaultField(c, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</strong>${defaultCountBadgeHtml(c)}
-      ${f.whyMatters ? `<span class="muted small${defaultValueClass(c, 'whyMatters', f.whyMatters)}">${esc(f.whyMatters)}</span>` : ''}
-      ${f.front ? `<span class="muted small${defaultValueClass(c, 'front', f.front)}">${esc(f.front)}</span>` : ''}</span>
+      <span class="picker-option-main"><strong>${esc(f.title)}</strong>
+      ${f.whyMatters ? `<span class="muted small">${esc(f.whyMatters)}</span>` : ''}
+      ${f.front ? `<span class="muted small">${esc(f.front)}</span>` : ''}</span>
       <span class="badge${linked ? ' picker-linked' : ''}">${esc(stateLabel)}</span>
     </button></div>`;
   }).join('') : `<p class="muted">${esc(t('picker.noResults'))}</p>`;
@@ -2076,10 +2050,10 @@ function overLimitBadge(card) {
 }
 function hierarchyRow(card, act, extra = '') {
   const f = displayText(card).fields;
-  return `<li class="hierarchy-row${defaultCardClass(card)}" data-card-row="${esc(card.id)}" data-default-card="${esc(card.id)}">
+  return `<li class="hierarchy-row" data-card-row="${esc(card.id)}">
     ${extra}<button class="hierarchy-main" data-hier-act="${act}" data-id="${esc(card.id)}"
       data-tip="tip.hierarchyOpen">
-      <span class="hierarchy-title${defaultValueClass(card, 'title', f.title)}">${esc(f.title)}${defaultCountBadgeHtml(card)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
+      <span class="hierarchy-title">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}${overLimitBadge(card)}</span>
       <span class="hierarchy-meta muted small" title="${esc(cardUpdateTitle(card))}">${esc(cardUpdateMeta(card))}</span>
     </button>
     ${copyCardButtonHtml(card)}
@@ -2100,9 +2074,9 @@ function renderHierarchy(roles) {
     const meta = [selfRatingBadge(r).replace(/<[^>]+>/g, '').trim(),
       (r.journal || []).length ? `✎ ${(r.journal || []).length}` : '',
       cardUpdateMeta(r)].filter(Boolean).join(' · ');
-    return `<button class="role-chip${r.id === selectedRoleId ? ' selected' : ''}${defaultCardClass(r)}"
-      data-hier-act="select-role" data-id="${esc(r.id)}" data-default-card="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
-      data-tip="tip.roleSelect"><span class="role-chip-title${defaultValueClass(r, 'title', f.title)}">${esc(f.title)}${defaultCountBadgeHtml(r)}${overLimitBadge(r)}</span>
+    return `<button class="role-chip${r.id === selectedRoleId ? ' selected' : ''}"
+      data-hier-act="select-role" data-id="${esc(r.id)}" aria-pressed="${r.id === selectedRoleId}"
+      data-tip="tip.roleSelect"><span class="role-chip-title">${esc(f.title)}${overLimitBadge(r)}</span>
       <span class="role-chip-meta muted small${count > MAX_PURPOSES_PER_ROLE ? ' over-limit' : ''}" title="${esc(cardUpdateTitle(r))}">${esc(meta)}</span></button>`;
   }).join('');
   const purposes = purposesForRole(role.id);
@@ -2110,9 +2084,9 @@ function renderHierarchy(roles) {
   const purpose = hierPurposeId && purposes.some((p) => p.id === hierPurposeId)
     ? cardById(hierPurposeId) : null;
   const rf = displayText(role).fields;
-  let html = `<div class="panel hierarchy-detail${defaultCardClass(role, detailDraft(role).draft)}" data-default-card="${esc(role.id)}">
+  let html = `<div class="panel hierarchy-detail">
     <div class="row between wrap">
-      <h3><span class="${isDefaultField(role, 'title', rf.title) ? 'is-default-value' : ''}">${esc(rf.title)}</span>${defaultCountBadgeHtml(role, detailDraft(role).draft)}${selfRatingBadge(role)}${journalBadge(role)}</h3>
+      <h3><span>${esc(rf.title)}</span>${selfRatingBadge(role)}${journalBadge(role)}</h3>
     </div>
     ${isOverLimit(role) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
     <div class="row wrap">
@@ -2129,9 +2103,9 @@ function renderHierarchy(roles) {
     const pf = displayText(purpose).fields;
     const games = gamesForPurpose(purpose.id);
     const allGames = gamesForPurpose(purpose.id);
-    html += `<div class="purpose-detail${defaultCardClass(purpose, detailDraft(purpose).draft)}" data-default-card="${esc(purpose.id)}">
+    html += `<div class="purpose-detail">
       <button data-hier-act="back-purposes">${esc(t('hierarchy.backToPurposes'))}</button>
-      <div class="row between wrap"><h4><span class="${isDefaultField(purpose, 'title', pf.title) ? 'is-default-value' : ''}">${esc(pf.title)}</span>${defaultCountBadgeHtml(purpose, detailDraft(purpose).draft)}${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
+      <div class="row between wrap"><h4><span>${esc(pf.title)}</span>${selfRatingBadge(purpose)}${journalBadge(purpose)}</h4>
 </div>
       ${isOverLimit(purpose) ? `<p class="over-limit-note">${esc(t('limits.overLimit'))} — ${esc(t('limits.guidance'))}</p>` : ''}
       <p class="muted">${esc(t('hierarchy.purposeRoles'))}:
@@ -2147,8 +2121,8 @@ function renderHierarchy(roles) {
     html += journalHtml(purpose);
     const game = hierGameId ? cardById(hierGameId) : null;
     if (game && allGames.some((g) => g.id === game.id)) {
-      html += `<div class="panel game-journal${defaultCardClass(game, detailDraft(game).draft)}" data-default-card="${esc(game.id)}">
-        <div class="row between wrap"><h4><span class="${isDefaultField(game, 'title') ? 'is-default-value' : ''}">${esc(displayText(game).fields.title)}</span>${defaultCountBadgeHtml(game, detailDraft(game).draft)}${selfRatingBadge(game)}</h4>
+      html += `<div class="panel game-journal">
+        <div class="row between wrap"><h4><span>${esc(displayText(game).fields.title)}</span>${selfRatingBadge(game)}</h4>
 </div>
 ${cardDetailFieldsHtml(game)}${cardTodoFormHtml(game)}${journalHtml(game)}</div>`;
     }
@@ -2637,8 +2611,7 @@ function openEditor(card, preset) {
   $('f-ifthen').value = f.ifThen;
   $('f-archived').checked = card ? card.archived : false;
   dialogDefaultBaseline = { ...cleanFields(f) };
-  dialogDefaultFields = card ? cleanDefaultFields(card.defaultFields)
-    : DEFAULT_VALUE_FIELDS.filter((field) => !String(f[field] || '').trim());
+  dialogDefaultFields = card ? cleanDefaultFields(card.defaultFields) : null;
   refreshEditorDefaultUi('f', dialogDefaultBaseline, dialogDefaultFields);
   renderLinkEditor('f', card, f.category, preset);
   $('dialog-journal').innerHTML = card ? journalHtml(card)
@@ -3009,7 +2982,7 @@ function cardsViewCard() {
 function cardsViewField(card, name, label, value) {
   if (!String(value || '').trim()) return '';
   return `<div class="today-card-field"><span class="muted small">${esc(label)}</span>
-    <p class="${isDefaultField(card, name, value) ? 'is-default-value' : ''}">${esc(value)}</p></div>`;
+    <p>${esc(value)}</p></div>`;
 }
 function cardsViewHtml() {
   const queue = cardsViewQueue();
@@ -3035,15 +3008,15 @@ function cardsViewHtml() {
       <span class="muted small">${esc(t('cards.position',
         { index: index + 1, total: queue.length }))}</span>
     </div>
-    <article class="today-card-face${defaultCardClass(card)}" data-cards-face="${esc(card.id)}" data-default-card="${esc(card.id)}"
+    <article class="today-card-face" data-cards-face="${esc(card.id)}"
         data-side="${side}" tabindex="0" role="button"
         aria-label="${esc(t('cards.flip'))}: ${esc(f.title)}">
       <div class="row between wrap">
-        <span><span class="badge">${esc(historyKindLabel(kind))}</span>${defaultCountBadgeHtml(card)}</span>
+        <span><span class="badge">${esc(historyKindLabel(kind))}</span></span>
         <span class="muted small">${esc(t(side === 'front'
           ? 'card.front' : 'card.back'))}</span>
       </div>
-      <h4 class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}</h4>
+      <h4>${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}</h4>
       ${face || `<p class="muted">${esc(t('cards.emptySide'))}</p>`}
       ${typeCardLinks(card)}
     </article>
@@ -3374,15 +3347,15 @@ function printCardHtml(card, side) {
   if (side === 'front') {
     return `<div class="print-card"><p class="pk"><span>${esc(f.category)}</span>` +
       `</p>` +
-      `<h4 class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</h4>` +
+      `<h4>${esc(f.title)}</h4>` +
       (isPurposeCard(card) && f.whyMatters
-        ? `<p class="${isDefaultField(card, 'whyMatters', f.whyMatters) ? 'is-default-value' : ''}"><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>` : '') +
-      `<p class="${isDefaultField(card, 'front', f.front) ? 'is-default-value' : ''}">${esc(f.front)}</p>${foot}</div>`;
+        ? `<p><strong>${esc(t('card.whyMatters'))}</strong><br>${esc(f.whyMatters)}</p>` : '') +
+      `<p>${esc(f.front)}</p>${foot}</div>`;
   }
   return `<div class="print-card"><p class="pk"><span>${esc(t('card.back'))}</span>` +
-    `<span class="${isDefaultField(card, 'title', f.title) ? 'is-default-value' : ''}">${esc(f.title)}</span></p><p class="${isDefaultField(card, 'back', f.back) ? 'is-default-value' : ''}">${esc(f.back)}</p>` +
-    (f.obstacle ? `<p class="${isDefaultField(card, 'obstacle', f.obstacle) ? 'is-default-value' : ''}"><strong>${esc(t('card.obstacle'))}</strong><br>${esc(f.obstacle)}</p>` : '') +
-    (f.ifThen ? `<p class="${isDefaultField(card, 'ifThen', f.ifThen) ? 'is-default-value' : ''}"><strong>${esc(t('card.ifThen'))}</strong><br>${esc(f.ifThen)}</p>` : '') +
+    `<span>${esc(f.title)}</span></p><p>${esc(f.back)}</p>` +
+    (f.obstacle ? `<p><strong>${esc(t('card.obstacle'))}</strong><br>${esc(f.obstacle)}</p>` : '') +
+    (f.ifThen ? `<p><strong>${esc(t('card.ifThen'))}</strong><br>${esc(f.ifThen)}</p>` : '') +
     `${foot}</div>`;
 }
 function buildPrintArea() {
@@ -3988,7 +3961,7 @@ function untouchedExamples() {
     ...Object.values(nau().journals).flatMap((j) => (j.blocks || []).map((b) => b.rpg?.cardId))]);
   const cards = liveCards();
   const out = new Set(cards.filter((c) => c.templateId && !(c.journal || []).length &&
-    !used.has(c.id) && relevantDefaultFields(c).every((f) => isDefaultField(c, f)))
+    !used.has(c.id) && isUntouchedCard(c))
     .map((c) => c.id));
   for (let changed = true; changed;) {
     changed = false;

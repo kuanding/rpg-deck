@@ -1,13 +1,13 @@
-// Regression v3.23: default/example/empty fields are amber-marked,
-// per field, until edited into real values.
+// Regression v3.23, calmer since v3.52: tracking stays per field, but
+// "not yours yet" shows only where a card is edited and only until the
+// first change. Lists, chips, Cards and prints are never marked.
 import fs from 'node:fs'; import vm from 'node:vm';
 const root = new URL('..', import.meta.url).pathname;
 const source = fs.readFileSync(root + 'js/app.js', 'utf8');
 const html = fs.readFileSync(root + 'index.html', 'utf8');
 const css = fs.readFileSync(root + 'css/styles.css', 'utf8');
 for (const needle of ['--default-text:#6b4a00', '--default-text:#f2c96d',
-  '.is-default-value', '.default-badge', '.default-legend', '.has-default-fields',
-  '.default-count-badge',
+  '.is-default-value', '.default-badge', '.default-legend',
   'forced-colors:active'])
   if (!css.includes(needle)) throw new Error('css missing ' + needle);
 for (const needle of ['id="f-default-legend"',
@@ -64,21 +64,31 @@ const driver = `
   for (const f of ['title', 'front', 'back', 'obstacle', 'ifThen'])
     if (!isDefaultField(game, f)) throw new Error('template field not default: ' + f);
   if (isDefaultField(game, 'category')) throw new Error('category must not be marked');
+  // Untouched example: marked where it is edited, nowhere else.
+  if (!isUntouchedCard(game)) throw new Error('example should be untouched');
+  let detail = cardDetailHtml(game, { hideClose: true });
+  if (!detail.includes('class="is-default-value" rows="2" data-detail-card="' + game.id + '" data-detail-field="front"') ||
+      !/data-default-legend="[^"]+" data-tip="tip.defaultValue">/.test(detail))
+    throw new Error('untouched detail not marked');
+  selectedGameId = game.id; renderGameCards(); cardsViewId = game.id;
+  for (const html of [document.getElementById('game-list').innerHTML, cardsViewHtml(),
+    linkedChips(game, [game], 'game', 'role-game')]) if (/default-value|default-badge|has-default/.test(html))
+    throw new Error('marks leaked outside editing');
+  const first = detailDraft(game);
+  if (!isUntouchedDraft(game, first)) throw new Error('fresh draft should be untouched');
+  first.draft = { ...first.draft, back: 'mine' };
+  if (isUntouchedDraft(game, first)) throw new Error('one typed change should clear marks');
+  detailDrafts.delete(game.id);
   // Editing one field makes only that field real.
   const fields = { ...displayText(game).fields, title: 'My main game' };
   commitCardText(game, fields);
   if (isDefaultField(game, 'title')) throw new Error('edited title still default');
   if (!isDefaultField(game, 'front') || !isDefaultField(game, 'back'))
     throw new Error('untouched example fields lost marking after title edit');
-  // Detail: legend, badge, input class; edited title normal.
-  let detail = cardDetailHtml(game, { hideClose: true });
-  if (!detail.includes('default-legend') || !detail.includes('Default — not yours yet'))
-    throw new Error('detail legend/badge missing');
-  if (!/data-detail-field="front"/.test(detail) ||
-      !detail.includes('class="is-default-value" rows="2" data-detail-card="' + game.id + '" data-detail-field="front"'))
-    throw new Error('detail front input not marked');
-  if (detail.includes('class="is-default-value" data-detail-card="' + game.id + '" data-detail-field="title"'))
-    throw new Error('edited detail title still marked');
+  // One edit: the whole card is calm, though tracking is still per field.
+  detail = cardDetailHtml(game, { hideClose: true });
+  if (detail.includes('is-default-value') || !/data-default-legend="[^"]+" data-tip="tip.defaultValue" hidden>/.test(detail))
+    throw new Error('edited card still marked');
   // Draft refresh logic: changing front in draft unmarks it, reverting remarks.
   const draft = detailDraft(game);
   if (!isDraftDefaultField(game, draft, 'front', draft.draft.front))
@@ -92,48 +102,21 @@ const driver = `
   if (!isDefaultField(blank, 'title') || !isDefaultField(blank, 'whyMatters') ||
       !isDefaultField(blank, 'back') || isDefaultField(blank, 'front'))
     throw new Error('empty/untitled marking wrong');
-  // List preview: Game list title of an untouched example is marked.
-  selectedGameId = game.id; renderGameCards();
-  const listHtml = document.getElementById('game-list').innerHTML;
-  if (!listHtml.includes('role-chip-title is-default-value'))
-    throw new Error('game list preview title not marked');
-  // Dialog editor refresh: default value marked, edited value normal.
-  document.getElementById('f-category').value = 'Game';
-  document.getElementById('f-title').value = displayText(game).fields.title;
-  document.getElementById('f-front').value = draft.snapshot.front;
-  refreshEditorDefaultUi('f', draft.snapshot, draft.defaultFields);
-  if (!document.getElementById('f-front').classList.contains('is-default-value'))
-    throw new Error('dialog front not marked');
-  document.getElementById('f-front').value = 'Mine now';
-  refreshEditorDefaultUi('f', draft.snapshot, draft.defaultFields);
-  if (document.getElementById('f-front').classList.contains('is-default-value'))
-    throw new Error('dialog edited front still marked');
-  // Card-level highlight: amber border class + count badge in list,
-  // Cards view and detail; clears when every field is real.
-  if (!hasDefaultFields(game) || defaultFieldCount(game) < 1)
-    throw new Error('default count wrong');
-  if (!listHtml.includes('has-default-fields') ||
-      !listHtml.includes('default-count-badge') ||
-      !listHtml.includes('not yours yet'))
-    throw new Error('list highlight/badge missing');
-  cardsViewId = game.id;
-  const cardsHtml = cardsViewHtml();
-  if (!cardsHtml.includes('today-card-face has-default-fields') ||
-      !cardsHtml.includes('default-count-badge'))
-    throw new Error('Cards highlight/badge missing');
-  if (!detail.includes('card-detail has-default-fields') ||
-      !detail.includes('data-default-count-badge="' + game.id + '"'))
-    throw new Error('detail highlight/badge missing');
-  const real = normalizeCard({ id: 'real', sourceLocale: 'en',
-    texts: { en: { title: 'Mine', category: 'Game', whyMatters: '',
-      front: 'My front', back: 'My back', obstacle: 'My obstacle',
-      ifThen: 'My plan' } }, defaultFields: [] });
-  if (hasDefaultFields(real) || defaultCardClass(real) !== '' ||
-      !defaultCountBadgeHtml(real).includes('hidden'))
-    throw new Error('all-real card still highlighted');
-  const realDetail = cardDetailHtml(real, { hideClose: true });
-  if (realDetail.includes('card-detail has-default-fields'))
-    throw new Error('all-real detail still highlighted');
+  // Dialog: untouched marked, one change clears all, a new card is plain.
+  const el = (id) => document.getElementById(id);
+  const other = state.cards.find((c) => c.templateId && isGameCard(c));
+  const of = displayText(other).fields;
+  el('f-category').value = 'Game';
+  for (const [k, id] of Object.entries(EDITOR_INPUTS.f)) if (k !== 'category') el(id).value = of[k];
+  const marked = () => ['f-title', 'f-front', 'f-back'].map((id) => el(id).classList.contains('is-default-value')).join();
+  refreshEditorDefaultUi('f', cleanFields(of), other.defaultFields);
+  if (marked() !== 'true,true,true' || el('f-default-legend').hidden) throw new Error('dialog not marked');
+  el('f-front').value = 'Mine now';
+  refreshEditorDefaultUi('f', cleanFields(of), other.defaultFields);
+  if (marked() !== 'false,false,false' || !el('f-default-legend').hidden) throw new Error('dialog still marked');
+  for (const id of Object.values(EDITOR_INPUTS.f)) el(id).value = '';
+  refreshEditorDefaultUi('f', cleanFields({}), null);
+  if (marked() !== 'false,false,false') throw new Error('new card marked');
   // Round-trip preserves per-field marking.
   const round = normalizeState(JSON.parse(JSON.stringify(
     { cards: state.cards, checkins: {}, settings: state.settings, onboarded: true })));
@@ -147,9 +130,9 @@ vm.runInContext(source + driver, ctx, { filename: 'app.js' });
 const codes = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const keySets = codes.map((code) => {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
-  for (const k of ['card.defaultValue', 'card.defaultLegend', 'card.defaultCount', 'tip.defaultValue'])
+  for (const k of ['card.defaultValue', 'card.defaultLegend', 'tip.defaultValue'])
     if (!d[k]) throw new Error(code + ' missing ' + k);
-  if (!d['app.version'].includes('3.51.0')) throw new Error(code + ' version');
+  if (!d['app.version'].includes('3.52.0')) throw new Error(code + ' version');
   return Object.keys(d).sort().join(',');
 });
 if (!keySets.every((k) => k === keySets[0])) throw new Error('locale key parity');

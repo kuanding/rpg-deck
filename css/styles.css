@@ -771,22 +771,6 @@ input.is-default-value::placeholder,textarea.is-default-value::placeholder{
   border:1px dotted var(--default-border);
 }
 .default-badge[hidden]{display:none}
-/* Card-level highlight: any card still containing default fields gets a
-   subtle amber border + count badge in lists, Cards and detail; both
-   clear once every relevant field is real. */
-.has-default-fields{
-  border-color:var(--default-border) !important;
-  box-shadow:inset 0 0 0 1px var(--default-border);
-}
-.role-chip.has-default-fields,.hierarchy-row.has-default-fields,
-.linked-chip.has-default-fields,.picker-option.has-default-fields{
-  box-shadow:inset 0 0 0 1px var(--default-border);
-}
-.default-count-badge{white-space:nowrap}
-@media (forced-colors:active){
-  .has-default-fields{outline:2px dotted CanvasText; outline-offset:-2px}
-}
-@media print{.has-default-fields{box-shadow:none}}
 .default-legend{
   display:flex; align-items:center; gap:8px; margin:8px auto;
   max-width:640px; font-size:.85rem; color:var(--default-text);
@@ -1262,3 +1246,23 @@ body:has(#view-onboarding:not([hidden])) .app-header{border-bottom:0;box-shadow:
 @media (forced-colors:active){.start-idea[aria-pressed="true"]{outline:2px solid Highlight}.start-progress span.on{background:Highlight}}
 /* No tabs up here, and the buttons are below: messages go to the top. */
 body:has(#view-onboarding:not([hidden])) #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto}
+
+/* ---------- v3.52: four Settings groups ---------- */
+.settings-group-title{grid-column:1/-1;margin:0;font-size:1.05rem}
+details.settings-nested{padding:4px 14px;border:1px solid var(--border);border-radius:12px}
+#settings-advanced .danger-zone{margin-top:4px}
+/* The note above the fields says it once; per field only for screen readers. */
+.card-detail-fields .default-badge,#card-form .default-badge{position:absolute;width:1px;height:1px;
+  margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* One calm column: groups grow with their content and the page scrolls. */
+@media (min-width:761px){
+  #view-settings:not([hidden]){display:block}
+  #view-settings>*{max-width:720px;margin-inline:auto}
+  #view-settings .panel{max-height:none;overflow:visible;margin:0 auto 12px}
+}
+.settings-section>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;list-style:none}
+.settings-section>summary::-webkit-details-marker{display:none}
+.settings-section>summary::after{content:"";flex:none;width:9px;height:9px;margin-inline-end:4px;
+  border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.settings-section[open]>summary::after{transform:rotate(-135deg)}
+#settings-advanced>.settings-nested{margin-top:10px}

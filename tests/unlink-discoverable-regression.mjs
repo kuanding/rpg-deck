@@ -86,5 +86,5 @@ vm.runInContext(source+driver,ctx,{filename:'app.js'});
 
 // v3.41 compact × before chip/row
 const appSrc=fs.readFileSync('js/app.js','utf8');
-if(!appSrc.includes('linked-chip${defaultCardClass(c)}" data-default-card="${esc(c.id)}">${unlinkButtonHtml')||!appSrc.includes('picker-option-row">${unlink}<button')) throw new Error('unlink not in front');
+if(!appSrc.includes('linked-chip">${unlinkButtonHtml')||!appSrc.includes('picker-option-row">${unlink}<button')) throw new Error('unlink not in front');
 console.log('compact unlink ok');

@@ -125,7 +125,7 @@ browser**. No account, no server, no analytics, no build step.
   text does not.
 - **Archive only, no per-card delete** — cards are archived instead of
   deleted. Archived cards are viewed, edited, copied and restored in
-  Settings → Archived cards, and do not clutter Role/Purpose/Game
+  Settings → Advanced → Archived cards, and do not clutter Role/Purpose/Game
   lists, pickers, hierarchy, rotation, print, or limits. (Settings
   still has a separate privacy erase for all browser data.)
 - **Copy card as Markdown** — the ⧉ icon on card detail and list rows
@@ -902,7 +902,7 @@ MIT — do what you like with it.
   concrete example, so the tutorial is optional. Tooltips are wider,
   preserve line breaks, and stay longer on touch.
 - **Archive only.** Per-card Delete and journal edit/delete are gone.
-  Archived cards are managed in Settings → Archived cards (view/edit/
+  Archived cards are managed in Settings → Advanced → Archived cards (view/edit/
   copy/restore) and excluded from Role/Purpose/Game lists and pickers.
 - **Append-only journal.** Existing entries are read-only. Saving a
   new Today journal/reflection appends a new entry; re-saving the same
@@ -1503,3 +1503,15 @@ MIT — do what you like with it.
   left open checks again whenever you return to it.
 - Service-worker cache `rpg-deck-v3-51-0`;
   `tests/update-regression.mjs` guards this.
+
+## Version 3.52.0 changes
+
+- **Settings in four groups** — Language and theme, Backup, Help, and
+  Advanced (archived cards, printing, restoring the examples, deleting
+  all data). About stays at the bottom. Nothing was removed.
+- **Calmer cards** — "not yours yet" marks show only where a card is
+  edited, and only until the first change; then the whole card is yours.
+  Lists, linked chips, the picker, the Cards tab, prints and new cards
+  no longer show amber marks or counts. Stored data is unchanged.
+- Service-worker cache `rpg-deck-v3-52-0`;
+  `tests/calm-settings-regression.mjs` guards both.
