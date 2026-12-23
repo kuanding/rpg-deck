@@ -1266,3 +1266,27 @@ details.settings-nested{padding:4px 14px;border:1px solid var(--border);border-r
   border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .settings-section[open]>summary::after{transform:rotate(-135deg)}
 #settings-advanced>.settings-nested{margin-top:10px}
+
+/* ---------- v3.53: do first, edit second ---------- */
+.detail-save-bar.is-idle{display:none}
+.card-more{margin:10px 0}
+.card-more>summary,.nau-evening>summary{min-height:44px;display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:700;list-style:none}
+.card-more>summary::-webkit-details-marker,.nau-evening>summary::-webkit-details-marker{display:none}
+.card-more>summary>.small,.nau-evening>summary>.small{margin-inline-start:auto;font-weight:400}
+.card-more>summary::after,.nau-evening>summary::after,.card-detail-links>summary::after{content:"";flex:none;width:9px;height:9px;margin-inline-end:4px;
+  border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.card-more[open]>summary::after,.nau-evening[open]>summary::after,.card-detail-links[open]>summary::after{transform:rotate(-135deg)}
+.card-detail-links>summary{justify-content:space-between}
+.nau-evening>summary h3{margin:0}
+.today-cards-open{justify-self:start}
+@media (max-width:760px){
+  /* Tabs share the row by word length, so long names are not cut. */
+  .tabs button:not(.tab-settings-icon){flex:1 1 auto}
+  .today-cards-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+  .today-cards-actions button{padding-inline:4px}
+  .today-cards-open{width:100%}
+}
+@media (max-width:560px){
+  .nau-rate-row{display:grid;flex:1 1 100%;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .nau-evening-title{flex-basis:100%;font-weight:700}
+}

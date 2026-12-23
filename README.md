@@ -1515,3 +1515,20 @@ MIT — do what you like with it.
   no longer show amber marks or counts. Stored data is unchanged.
 - Service-worker cache `rpg-deck-v3-52-0`;
   `tests/calm-settings-regression.mjs` guards both.
+
+## Version 3.53.0 changes
+
+- **Do first, edit second** — on every card, today's todo (and rating,
+  for Games) comes before the text fields. Title, why and front stay in
+  view; back, obstacle and if-then plan share one "More" group that
+  shows how many are filled in and stays open between cards.
+- **Evening review folds away by day** — "How did today go?" is one line
+  until 17:00, then opens by itself. A row rated there keeps its place,
+  so a score can be seen and corrected (it used to vanish at once).
+- **Cards tab is now My Life** — Today is the to-do list; My Life is where
+  every Role, Purpose and Game card is read and reflected on, one at a
+  time. Previous, Flip and Next share one row under the card.
+- **Plainer words** — Ready / Resting instead of Waiting / Cooling down,
+  "Change links" instead of an instruction, and no "No changes" bar.
+- Stored data is unchanged. Service-worker cache `rpg-deck-v3-53-0`;
+  `tests/do-first-regression.mjs` guards this.

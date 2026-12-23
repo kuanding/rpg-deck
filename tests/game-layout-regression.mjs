@@ -50,7 +50,7 @@ const driver=`
   if (selectedGameId!=='g-old') throw new Error('auto-select oldest: '+selectedGameId);
   if (!list.includes('game-chip selected') || !list.includes('aria-pressed="true"'))
     throw new Error('selected chip state');
-  if (!list.includes('Waiting') || !list.includes('Cooling down') || !list.includes('Unattached'))
+  if (!list.includes('Ready') || !list.includes('Resting') || !list.includes('Unattached'))
     throw new Error('waiting/cooling/unattached meta missing: '+list);
   if (/data-type-act="(edit|journal|open|restore|archive)"/.test(list))
     throw new Error('row action buttons remain');
@@ -105,5 +105,5 @@ for (const code of ['en','zh-TW','zh-CN','ja','ko','th']) {
   if (!firstKeys) firstKeys=keys; else if (keys!==firstKeys) { console.error(code+' locale parity'); process.exit(1); }
   for (const k of ['cardTodo.label','cardTodo.button','tip.cardTodo'])
     if (!(k in d)) { console.error(code+' missing '+k); process.exit(1); }
-  if (!d['app.version'].includes('3.52.0')) { console.error(code+' version'); process.exit(1); }
+  if (!d['app.version'].includes('3.53.0')) { console.error(code+' version'); process.exit(1); }
 }

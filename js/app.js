@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.52.0';
+const APP_VERSION = '3.53.0';
 const APP_UPDATED = '2026-12-23'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
@@ -1220,6 +1220,7 @@ function updateDetailSaveBars(cardId) {
       const retryBtn = bar.querySelector('[data-detail-retry]');
       if (retryBtn) retryBtn.hidden = !draft.error;
       bar.classList.toggle('is-dirty', draft.dirty);
+      bar.classList.toggle('is-idle', isIdleDraft(draft));
     });
   document.querySelectorAll(`[data-detail-title="${CSS.escape(cardId)}"]`)
     .forEach((el) => { el.textContent = draft.draft.title || ''; });
@@ -1301,12 +1302,28 @@ function revertDetailCard(cardId) {
   updateDetailSaveBars(cardId);
   return true;
 }
+const isIdleDraft = (d) => !d.dirty && !d.saving && !d.savedAt && !d.error;
 function detailSaveBarHtml(card) {
   const draft = detailDraft(card);
-  return `<div class="detail-save-bar${draft.dirty ? ' is-dirty' : ''}" data-detail-save-bar="${esc(card.id)}" data-tip="tip.fieldAutosave">
+  return `<div class="detail-save-bar${draft.dirty ? ' is-dirty' : ''}${isIdleDraft(draft) ? ' is-idle' : ''}" data-detail-save-bar="${esc(card.id)}" data-tip="tip.fieldAutosave">
     <span class="save-state" data-detail-save-state aria-live="polite">${esc(saveStateText(draft))}</span>
     <button type="button" data-detail-retry="${esc(card.id)}" ${draft.error ? '' : 'hidden'}>${esc(t('edit.retry'))}</button>
   </div>`;
+}
+/* Title, why and front stay in view. Back, obstacle and plan share one
+   group that stays open or closed as the user moves between cards. */
+let cardMoreOpen = false;
+function cardMoreCount(values) {
+  const n = values.filter((v) => String(v || '').trim()).length;
+  return n ? t('card.moreFilled', { n }) : '';
+}
+function onCardMoreToggle(e) {
+  const box = e.target;
+  if (!box?.matches?.('[data-card-more]')) return;
+  cardMoreOpen = box.open;
+  const count = box.querySelector('[data-card-more-count]');
+  if (count) count.textContent = cardMoreCount(
+    [...box.querySelectorAll('[data-detail-field]')].map((el) => el.value));
 }
 function cardDetailFieldsHtml(card) {
   const draft = detailDraft(card);
@@ -1326,11 +1343,18 @@ function cardDetailFieldsHtml(card) {
       <input class="${untouched ? 'is-default-value' : ''}" data-detail-card="${esc(card.id)}" data-detail-field="title" value="${esc(f.title)}"></label>
     ${kind === 'purpose' ? field('whyMatters', t('card.whyMatters'), f.whyMatters) : ''}
     ${field('front', t('card.front'), f.front)}
-    ${field('back', t('card.backText'), f.back)}
-    ${field('obstacle', t('card.obstacle'), f.obstacle, 1)}
-    ${field('ifThen', t('card.ifThen'), f.ifThen, 1)}
   </div>
-  <details class="card-detail-links"><summary data-tip="tip.fieldLinks">${esc(t('hierarchy.linkHint'))}</summary>
+  <details class="card-more" data-card-more${cardMoreOpen ? ' open' : ''}>
+    <summary data-tip="tip.fieldBack"><span>${esc(t('card.more'))}</span>
+      <span class="muted small" data-card-more-count>${esc(cardMoreCount([f.back, f.obstacle, f.ifThen]))}</span></summary>
+    <div class="card-detail-fields">
+      ${field('back', t('card.backText'), f.back)}
+      ${field('obstacle', t('card.obstacle'), f.obstacle, 1)}
+      ${field('ifThen', t('card.ifThen'), f.ifThen, 1)}
+    </div>
+  </details>
+  <details class="card-detail-links"><summary data-tip="tip.fieldLinks">${esc(t('hierarchy.changeLinks'))}</summary>
+    <p class="muted small">${esc(t('hierarchy.linkHint'))}</p>
     ${detailLinkOptions(card)}</details>
   ${detailSaveBarHtml(card)}`;
 }
@@ -1432,8 +1456,8 @@ function cardDetailHtml(card, options = {}) {
       ? `${typeCardLinks(card)}`
       : categoryKind(card) === 'game'
         ? `${typeCardLinks(card)}${gameSelfRateHtml(card)}` : ''}
-    ${cardDetailFieldsHtml(card)}
     ${cardTodoFormHtml(card)}
+    ${cardDetailFieldsHtml(card)}
     <div class="row wrap card-detail-actions">
       ${card.archived
         ? `<button data-tip="tip.fieldRestore" data-type-act="restore" data-id="${esc(card.id)}">${esc(t('deck.restore'))}</button>`
@@ -2092,7 +2116,7 @@ function renderHierarchy(roles) {
     <div class="row wrap">
       <button data-tip="tip.fieldAddPurpose" data-hier-act="add-purpose" data-id="${esc(role.id)}" class="primary">${esc(t('hierarchy.addPurpose'))}</button>
       ${copyCardButtonHtml(role)}
-    </div>${cardDetailFieldsHtml(role)}${cardTodoFormHtml(role)}`;
+    </div>${cardTodoFormHtml(role)}${cardDetailFieldsHtml(role)}`;
   if (!purpose) {
     html += `<h4>${esc(t('hierarchy.purposesOf', { title: rf.title }))}</h4>`;
     html += purposes.length
@@ -2113,7 +2137,7 @@ function renderHierarchy(roles) {
       <div class="row wrap">
         <button data-tip="tip.fieldPickerAdd" data-hier-act="add-role" data-id="${esc(purpose.id)}">${esc(t('picker.addRole'))}</button>
         <button data-tip="tip.fieldAddGame" data-hier-act="add-game" data-id="${esc(purpose.id)}" class="primary">${esc(t('hierarchy.addGame'))}</button>
-      </div>${cardDetailFieldsHtml(purpose)}${cardTodoFormHtml(purpose)}
+      </div>${cardTodoFormHtml(purpose)}${cardDetailFieldsHtml(purpose)}
       <h4>${esc(t('hierarchy.gamesOf', { title: pf.title }))}</h4>`;
     html += games.length
       ? `<ol class="hierarchy-list">${games.map((g) => hierarchyRow(g, 'select-game', unlinkButtonHtml(purpose, g, 'purpose-game'))).join('')}</ol>`
@@ -2124,7 +2148,7 @@ function renderHierarchy(roles) {
       html += `<div class="panel game-journal">
         <div class="row between wrap"><h4><span>${esc(displayText(game).fields.title)}</span>${selfRatingBadge(game)}</h4>
 </div>
-${cardDetailFieldsHtml(game)}${cardTodoFormHtml(game)}${journalHtml(game)}</div>`;
+${cardTodoFormHtml(game)}${cardDetailFieldsHtml(game)}${journalHtml(game)}</div>`;
     }
     html += '</div>';
   }
@@ -3014,25 +3038,25 @@ function cardsViewHtml() {
       <div class="row between wrap">
         <span><span class="badge">${esc(historyKindLabel(kind))}</span></span>
         <span class="muted small">${esc(t(side === 'front'
-          ? 'card.front' : 'card.back'))}</span>
+          ? 'card.frontSide' : 'card.back'))}</span>
       </div>
       <h4>${esc(f.title)}${selfRatingBadge(card)}${journalBadge(card)}</h4>
       ${face || `<p class="muted">${esc(t('cards.emptySide'))}</p>`}
       ${typeCardLinks(card)}
     </article>
+    <div class="row between wrap today-cards-actions">
+      <button type="button" data-cards-act="prev" data-tip="tip.cardsView">← ${esc(t('cards.previous'))}</button>
+      <button type="button" class="primary" data-cards-act="flip" data-tip="tip.cardsView">${esc(t('cards.flip'))}</button>
+      <button type="button" data-cards-act="next" data-tip="tip.cardsView">${esc(t('cards.next'))} →</button>
+    </div>
     ${kind === 'game' ? gameSelfRateHtml(card) : ''}
     <form class="journal-form today-card-journal" data-card-id="${esc(card.id)}">
       <label data-tip="tip.fieldJournal"><span class="sr-only">${esc(t('journal.addLabel'))}</span>
         <textarea name="text" rows="2" maxlength="2000" required
           placeholder="${esc(t('journal.placeholder'))}"></textarea></label>
-      <button type="submit" class="primary" data-tip="tip.journalAdd">${esc(t('journal.add'))}</button>
+      <button type="submit" data-tip="tip.journalAdd">${esc(t('journal.add'))}</button>
     </form>
-    <div class="row between wrap today-cards-actions">
-      <button type="button" data-cards-act="prev" data-tip="tip.cardsView">← ${esc(t('cards.previous'))}</button>
-      <button type="button" class="primary" data-cards-act="flip" data-tip="tip.cardsView">${esc(t('cards.flip'))}</button>
-      <button type="button" data-cards-act="open" data-tip="tip.attentionOpen">${esc(t('cards.open'))}</button>
-      <button type="button" data-cards-act="next" data-tip="tip.cardsView">${esc(t('cards.next'))} →</button>
-    </div>
+    <button type="button" class="today-cards-open" data-cards-act="open" data-tip="tip.attentionOpen">${esc(t('cards.open'))}</button>
   </section>`;
 }
 function renderCardsView() {
@@ -3048,6 +3072,40 @@ function stepCardsView(delta) {
   cardsViewSide = 'front';
   renderCardsView();
 }
+/* Folded during the day, open from 17:00. A choice made by hand holds
+   until the day turns to evening (or back). */
+const EVENING_HOUR = 17;
+let eveningChoice = null;
+const isEvening = (now = new Date()) => now.getHours() >= EVENING_HOUR;
+function eveningIsOpen(now = new Date()) {
+  return eveningChoice?.evening === isEvening(now) ? eveningChoice.open : isEvening(now);
+}
+/* A short list with an end: Games with todos today, then ready Games up
+   to six. A row rated here keeps its place, so the score can be seen and
+   corrected; resting Games that were never listed stay out. */
+const EVENING_GAMES = 6;
+let eveningOrder = { key: '', ids: [] };
+function eveningGames(mappedIds) {
+  const memo = new Map();
+  const infos = liveCards().filter(isGameCard)
+    .map((c) => attentionInfo(c, new Date(), memo)).sort(compareAttention);
+  const key = todayKey();
+  if (eveningOrder.key !== key) eveningOrder = { key, ids: [] };
+  const id = (info) => info.card.id;
+  const must = infos.filter((i) => mappedIds.has(id(i)) ||
+    (eveningOrder.ids.includes(id(i)) && selfRatingRecord(id(i))));
+  const rest = infos.filter((i) => !must.includes(i) && !i.cooling);
+  const place = (i) => {
+    const at = eveningOrder.ids.indexOf(id(i));
+    return at < 0 ? Infinity : at;
+  };
+  const byPlace = (a, b) => (place(a) === place(b) ? 0 : place(a) - place(b));
+  const fill = [...rest].sort(byPlace).slice(0, Math.max(0, EVENING_GAMES - must.length));
+  const list = [...must.filter((i) => mappedIds.has(id(i))), ...fill,
+    ...must.filter((i) => !mappedIds.has(id(i)))].sort(byPlace);
+  eveningOrder.ids = list.map(id);
+  return list.map((i) => i.card);
+}
 function nauEveningStripHtml(journal) {
   const mappedGameIds = new Set();
   for (const b of journal.blocks) {
@@ -3059,16 +3117,12 @@ function nauEveningStripHtml(journal) {
       purposesForRole(b.rpg.cardId).forEach((p) =>
         gamesForPurpose(p.id).forEach((g) => mappedGameIds.add(g.id)));
   }
-  const memo = new Map();
-  const games = liveCards().filter(isGameCard)
-    .map((c) => attentionInfo(c, new Date(), memo))
-    .filter((info) => mappedGameIds.has(info.card.id) || !info.cooling)
-    .sort((a, b) => (mappedGameIds.has(b.card.id) ? 1 : 0) -
-      (mappedGameIds.has(a.card.id) ? 1 : 0) || compareAttention(a, b))
-    .slice(0, 6).map((info) => info.card);
+  const games = eveningGames(mappedGameIds);
   if (!games.length) return '';
-  return `<section class="panel nau-evening" data-tip="tip.nauEvening" aria-label="${esc(t('nau.evening'))}">
-    <h3>${esc(t('nau.evening'))}</h3>
+  const rated = games.filter((g) => selfRatingRecord(g.id)).length;
+  return `<details class="panel nau-evening"${eveningIsOpen() ? ' open' : ''}>
+    <summary data-tip="tip.nauEvening"><h3>${esc(t('nau.evening'))}</h3>
+      <span class="muted small">${rated}/${games.length}</span></summary>
     <p class="muted small">${esc(t('nau.eveningHelp'))}</p>
     ${games.map((g) => {
       const record = selfRatingRecord(g.id);
@@ -3089,7 +3143,7 @@ function nauEveningStripHtml(journal) {
               data-nau-rate="${esc(g.id)}" data-rating="${v}">${v}</button>`).join('')}
         </span></div>`;
     }).join('')}
-  </section>`;
+  </details>`;
 }
 function nauShiftDate(key, delta) {
   const d = new Date(key + 'T12:00:00');
@@ -3219,6 +3273,10 @@ function renderNautilusEvening() {
   const journal = nau().journals[nau().selectedDate] ||
     nau().journals[todayKey()] || { blocks: [] };
   host.innerHTML = nauEveningStripHtml(journal);
+  host.querySelectorAll('details').forEach((d) =>
+    d.addEventListener('toggle', () => {
+      eveningChoice = { open: d.open, evening: isEvening() };
+    }));
   host.querySelectorAll('[data-nau-rate]').forEach((b) =>
     b.addEventListener('click', async () => {
       const card = cardById(b.dataset.nauRate);
@@ -4407,6 +4465,7 @@ function wireHotkeys(){
 
 /* ---------- wiring ---------- */
 function wire() {
+  document.addEventListener('toggle', onCardMoreToggle, true); // toggle does not bubble
   wireHotkeys();
   const tabButtons = [...document.querySelectorAll('.tabs [data-view]')];
   tabButtons.forEach((b, i) => {

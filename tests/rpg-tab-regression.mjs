@@ -69,7 +69,7 @@ const driver=`
   const gameDetail=document.getElementById('game-detail').innerHTML;
   if (!gameDetail.includes('data-attention-self-rate') || !gameDetail.includes('data-kind="purpose"') ||
       /data-type-act="(edit|journal|open|restore|archive)"/.test(games) ||
-      !games.includes('Unattached') || games.includes('Archived Game') || !games.includes('Waiting'))
+      !games.includes('Unattached') || games.includes('Archived Game') || !games.includes('Ready'))
     throw new Error('game view incomplete');
   selectedArchivedId='arch'; renderArchivedSettings();
   if (!document.getElementById('archived-detail').innerHTML.includes('data-type-act="restore"'))
