@@ -253,16 +253,169 @@
     }, "danger");
     actions.append(openBtn, changeBtn, unlinkBtn);
     pop.append(head, actions);
+    showPopover(pop, anchor, openBtn);
+  }
+  /* Inside RPG Deck part of this frame can be below the screen. Sheets
+     and messages keep clear of that part. */
+  function measureHiddenBelow() {
+    let hidden = 0;
+    try {
+      const frame = window.frameElement;
+      if (frame) hidden = Math.max(0,
+        frame.getBoundingClientRect().bottom - window.parent.innerHeight);
+    } catch { /* framed by another site: nothing to measure */ }
+    hidden = Math.min(hidden, Math.max(0, window.innerHeight - 320));
+    document.documentElement.style.setProperty("--hidden-below", `${Math.round(hidden)}px`);
+    return hidden;
+  }
+  function showPopover(pop, anchor, firstButton) {
+    const screenEnd = window.innerHeight - measureHiddenBelow();
+    hideToast();
     document.body.append(pop);
     linkPopover = pop; linkPopoverAnchor = anchor;
     anchor.setAttribute("aria-expanded", "true");
     // Desktop: anchored popover clamped to viewport. Mobile CSS turns
     // it into a bottom sheet (left/right/bottom set there, top auto).
     const r = anchor.getBoundingClientRect();
-    pop.style.top = `${Math.min(r.bottom + 8, Math.max(8, window.innerHeight - pop.offsetHeight - 8))}px`;
+    pop.style.top = `${Math.min(r.bottom + 8, Math.max(8, screenEnd - pop.offsetHeight - 24))}px`;
     pop.style.left = `${Math.min(Math.max(8, r.right - pop.offsetWidth), Math.max(8, window.innerWidth - pop.offsetWidth - 8))}px`;
     document.addEventListener("pointerdown", linkPopoverOutside, true);
-    openBtn.focus();
+    firstButton.focus();
+  }
+
+  /* ---------- v3.56: move a task to another day ----------
+     Counted from the real today. Three choices, never the same date
+     twice: on Friday the weekend is Sunday (Saturday is Tomorrow), and
+     on the weekend itself it is the next one. */
+  function moveChoices(today, viewed = today) {
+    const weekday = dateFromKey(today).getDay();
+    const isWeekend = weekday === 0 || weekday === 6;
+    const toWeekend = weekday === 5 ? 2 : weekday === 6 ? 7 : 6 - weekday;
+    return [
+      ...(viewed === today ? [] : [{ label: "moveToday", key: today }]),
+      { label: "moveTomorrow", key: shiftDateKey(today, 1) },
+      { label: isWeekend ? "moveNextWeekend" : "moveWeekend",
+        key: shiftDateKey(today, toWeekend) },
+      { label: "moveMonday", key: shiftDateKey(today, 8 - weekday) },
+    ].filter((choice) => choice.key !== viewed)
+      .sort((a, b) => a.key.localeCompare(b.key));
+  }
+  // Past days stay as they were: their unfinished tasks are in Today.
+  function canMove(parsed) {
+    return !parsed.done && Boolean(parsed.description) &&
+      state.selectedDate >= localDateKey();
+  }
+  /* The block itself moves, so its card link and history go with it.
+     Unfinished lines indented under it go along. Returns what undo needs. */
+  function moveToDay(id, key) {
+    const from = state.selectedDate;
+    const source = state.journals[from];
+    const at = source.blocks.findIndex((block) => block.id === id);
+    if (at < 0 || key === from) return null;
+    const root = source.blocks[at];
+    const taken = [{ index: at, block: root }];
+    for (let i = at + 1; source.blocks[i]?.indent > root.indent; i += 1) {
+      if (!parseBlock(source.blocks[i], state.settings).done)
+        taken.push({ index: i, block: source.blocks[i] });
+    }
+    const madeDay = !state.journals[key];
+    ensureJournal(key, { rollover: false });
+    const target = state.journals[key];
+    const lineages = new Set(taken.map(({ block }) => block.lineageId || block.id));
+    target.blocks = target.blocks.filter((block) => block.text.trim() &&
+      (parseBlock(block, state.settings).done ||
+        !lineages.has(block.lineageId || block.id)));
+    target.blocks.push(...taken.map(({ block }) => ({
+      ...block,
+      indent: block.indent - root.indent,
+      text: withoutProgress(block.text),
+    })));
+    source.blocks = source.blocks.filter(
+      (block) => !taken.some((item) => item.block === block));
+    return { from, key, taken, madeDay };
+  }
+  function undoMove({ from, key, taken, madeDay }) {
+    const source = state.journals[from];
+    const target = state.journals[key];
+    if (!source || !target) return false;
+    const back = taken.filter(({ block }) =>
+      target.blocks.some((item) => item.id === block.id));
+    if (!back.length) return false;
+    target.blocks = target.blocks.filter(
+      (item) => !back.some(({ block }) => block.id === item.id));
+    if (source.blocks.every((block) => !block.text.trim())) source.blocks = [];
+    back.forEach(({ index, block }) => source.blocks.splice(index, 0, block));
+    if (madeDay && key !== state.selectedDate && !target.notes &&
+        target.blocks.every((block) => !block.text.trim())) delete state.journals[key];
+    return true;
+  }
+  function moveTask(id, key) {
+    const rows = [...document.querySelectorAll(".block-row")];
+    const position = rows.findIndex((row) => row.dataset.id === id);
+    const moved = moveToDay(id, key);
+    if (!moved) return;
+    const redraw = () => {
+      saveState(true);
+      renderBlocks();
+      renderSchedule();
+    };
+    if (!currentJournal().blocks.length) addBlock(null, "", 0, false);
+    redraw();
+    // Keep the keyboard in the list without opening a phone keyboard.
+    const left = [...document.querySelectorAll(".block-row .block-move:not([hidden])")];
+    (left[Math.min(position, left.length - 1)] || document.getElementById("add-block"))
+      .focus({ preventScroll: true });
+    hideTooltip();
+    showToast(t("movedToast", { date: formatDateLabel(key) }), {
+      label: t("undo"),
+      run: () => {
+        if (!undoMove(moved)) return;
+        redraw();
+        document.querySelector(`.block-row[data-id="${CSS.escape(id)}"] .block-move`)
+          ?.focus({ preventScroll: true });
+        hideTooltip();
+      },
+    });
+  }
+  function openMoveMenu(block, anchor) {
+    closeLinkPopover(false);
+    hideTooltip();
+    const pop = document.createElement("div");
+    pop.className = "rpg-link-popover move-popover";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", t("moveTask"));
+    const head = document.createElement("div");
+    head.className = "rpg-link-pop-titles";
+    const name = document.createElement("strong");
+    name.textContent = t("moveTask");
+    const task = document.createElement("small");
+    task.textContent = parseBlock(block, state.settings).description;
+    head.append(name, task);
+    const actions = document.createElement("div");
+    actions.className = "move-choices";
+    const add = (label, note, run, extra = "") => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `rpg-link-pop-btn ${extra}`;
+      const text = document.createElement("span");
+      text.textContent = label;
+      button.append(text);
+      if (note) {
+        const small = document.createElement("small");
+        small.textContent = note;
+        button.append(small);
+      }
+      button.addEventListener("click", () => { closeLinkPopover(false); run(); });
+      actions.append(button);
+    };
+    moveChoices(localDateKey(), state.selectedDate).forEach(({ label, key }) =>
+      add(t(label), new Intl.DateTimeFormat(activeLocale, {
+        weekday: "short", month: "short", day: "numeric",
+      }).format(dateFromKey(key)), () => moveTask(block.id, key)));
+    // Narrow rows have no room for ×, so deleting lives here.
+    add(t("deleteBlock"), "", () => deleteBlock(block.id), "danger move-delete");
+    pop.append(head, actions);
+    showPopover(pop, anchor, actions.firstElementChild);
   }
   function linkChip(block, parsed) {
     if (!embeddedInRpg || parsed.type !== "task" || !parsed.description) return null;
@@ -621,6 +774,10 @@
       .at(-1);
   }
 
+  const withoutProgress = (text) => text
+    .replace(/(^|\s)d\d{1,3}%?(?::\d{1,2})?(?=$|\s|[),.;])/g, "$1")
+    .trim();
+
   function carryOverBlocks(blocks, settings = DEFAULT_SETTINGS) {
     return blocks
       .filter((block) => {
@@ -651,12 +808,25 @@
     return `${parsed.description.toLocaleLowerCase()}|${parsed.plannedDuration}|${parsed.urgent}`;
   }
 
+  // A day made ahead of time (a task was moved there, or it was looked
+  // at) that has not received the unfinished tasks before it yet.
+  function waitsForCarry(key) {
+    const journal = state.journals[key];
+    return !journal.rolledOverFrom &&
+      localDateKey(new Date(journal.createdAt)) < key;
+  }
+
   function ensureJournal(key, options = {}) {
     const sourceKey = previousJournalKey(key);
     const existing = state.journals[key];
+    // Tasks are carried when a day arrives, never into the future.
+    const rollover = options.rollover !== false && key <= localDateKey();
+    // Never opened on its own day: pass earlier tasks through it first.
+    if (rollover && sourceKey && existing?.rolledOverFrom !== sourceKey &&
+        waitsForCarry(sourceKey)) ensureJournal(sourceKey);
     if (existing) {
       if (
-        options.rollover !== false &&
+        rollover &&
         sourceKey &&
         existing.rolledOverFrom !== sourceKey
       ) {
@@ -684,7 +854,7 @@
       return { created: false, carried: 0 };
     }
     const carried =
-      options.rollover !== false && sourceKey ? rolloverBlocks(sourceKey) : [];
+      rollover && sourceKey ? rolloverBlocks(sourceKey) : [];
     carried.forEach((block) => {
       applyMappingRule(block);
       emitMappedEvents(block);
@@ -692,7 +862,7 @@
     state.journals[key] = emptyJournal(
       key,
       carried,
-      options.rollover !== false ? sourceKey || null : null,
+      rollover ? sourceKey || null : null,
     );
     return { created: true, carried: carried.length, sourceKey };
   }
@@ -1118,9 +1288,26 @@
       deleteButton.setAttribute("aria-label", t("deleteBlock"));
       deleteButton.addEventListener("click", () => deleteBlock(block.id));
 
+      const moveButton = document.createElement("button");
+      moveButton.type = "button";
+      moveButton.className = "block-move";
+      moveButton.textContent = "→";
+      moveButton.dataset.tip = "tipMove";
+      moveButton.dataset.hotkey = "Alt+M";
+      moveButton.setAttribute("aria-label", t("moveTask"));
+      moveButton.setAttribute("aria-haspopup", "dialog");
+      moveButton.setAttribute("aria-expanded", "false");
+      moveButton.hidden = !canMove(parsed);
+      moveButton.addEventListener("click", () =>
+        linkPopover && linkPopoverAnchor === moveButton
+          ? closeLinkPopover() : openMoveMenu(block, moveButton));
+      const end = document.createElement("span");
+      end.className = "block-end";
+      end.append(moveButton, deleteButton);
+
       const chip = linkChip(block, parsed);
       if (chip) row.classList.add("has-rpg-chip");
-      row.append(handle, marker, input, ...(chip ? [chip] : []), meta, deleteButton);
+      row.append(handle, marker, input, ...(chip ? [chip] : []), meta, end);
       row.addEventListener("dragstart", handleDragStart);
       row.addEventListener("dragover", handleDragOver);
       row.addEventListener("drop", handleDrop);
@@ -1160,6 +1347,7 @@
       return;
     }
     row.querySelector(".block-meta").textContent = blockMeta(parsed);
+    row.querySelector(".block-move").hidden = !canMove(parsed);
     const wantChip =
       embeddedInRpg && parsed.type === "task" && Boolean(parsed.description);
     if (wantChip !== Boolean(row.querySelector(".rpg-link-wrap"))) {
@@ -2373,12 +2561,27 @@
     closeSettings();
   }
 
-  function showToast(message) {
+  function hideToast() {
     const toast = document.getElementById("toast");
+    clearTimeout(toastTimer);
+    toast.classList.remove("show", "has-action");
+    toast.querySelector("button")?.remove();
+  }
+  function showToast(message, action = null) {
+    const toast = document.getElementById("toast");
+    measureHiddenBelow();
     toast.textContent = message;
+    toast.classList.toggle("has-action", Boolean(action));
+    if (action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = action.label;
+      button.addEventListener("click", () => { hideToast(); action.run(); });
+      toast.append(button);
+    }
     toast.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
+    toastTimer = setTimeout(hideToast, action ? 7000 : 2800);
   }
 
 
@@ -2501,7 +2704,12 @@
     document.addEventListener("keydown", (e) => {
       const typing = e.target.closest?.("input,textarea,select,[contenteditable='true']");
       const mod = e.ctrlKey || e.metaKey;
-      if (embeddedInRpg && e.altKey && e.key.toLowerCase() === "l") {
+      // e.code as well: Option+letter types a symbol on a Mac.
+      if (e.altKey && !mod && (e.key.toLowerCase() === "m" || e.code === "KeyM")) {
+        const move = e.target.closest?.(".block-row")?.querySelector(".block-move:not([hidden])");
+        if (move) { e.preventDefault(); move.click(); return; }
+      }
+      if (embeddedInRpg && e.altKey && !mod && (e.key.toLowerCase() === "l" || e.code === "KeyL")) {
         const chip = e.target.closest?.(".block-row")?.querySelector(".rpg-link-chip");
         if (chip) { e.preventDefault(); chip.click(); return; }
       }
@@ -2770,6 +2978,7 @@
     applyMappingRule,
     linkChip,
     localDateKey,
+    moveChoices,
     normalizeBlock,
     normalizeState,
     parseSharedBackup,

@@ -25,10 +25,10 @@ const nauTail = nau.slice(nau.lastIndexOf('v3.37'));
 for (const need of ['html{min-width:0}', '@media (max-width:420px)',
   '.editor-panel,.visual-panel{padding-inline:14px}'])
   if (!nauTail.includes(need)) fail('nautilus css missing ' + need);
-if (!app.includes("const APP_VERSION = '3.55.0'")) fail('APP_VERSION');
-if (!sw.includes("rpg-deck-v3-55-0")) fail('SW cache');
+if (!app.includes("const APP_VERSION = '3.56.0'")) fail('APP_VERSION');
+if (!sw.includes("rpg-deck-v3-56-0")) fail('SW cache');
 for (const code of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th']) {
   const d = JSON.parse(fs.readFileSync(root + 'locales/' + code + '.json', 'utf8'));
-  if (!d['app.version'].includes('3.55.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.56.0')) fail(code + ' version');
 }
 console.log('mobile-clickthrough-v337 regression: PASS');

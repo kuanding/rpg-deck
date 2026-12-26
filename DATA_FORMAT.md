@@ -9,7 +9,7 @@ standalone). Both apps export and import exactly this envelope:
   "formatVersion": 1,
   "app": "rpg-deck",
   "schemaVersion": 17,
-  "appVersion": "3.55.0",
+  "appVersion": "3.56.0",
   "exportedAt": "2026-12-21T00:00:00.000Z",
   "rpg": {
     "cards": [],

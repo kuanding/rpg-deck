@@ -311,7 +311,7 @@
   "toast.cleared": "All data deleted",
   "error.import": "That file is not a valid RPG Deck backup.",
   "error.storage": "Could not save to browser storage.",
-  "app.version": "Version 3.55.0",
+  "app.version": "Version 3.56.0",
   "about.title": "About & credits",
   "about.body": "RPG Deck is a local-first Role, Purpose and Game card deck with the Nautilus day planner as Today. Your data stays in your browser.",
   "about.nautilusConcept": "Nautilus original concept by",

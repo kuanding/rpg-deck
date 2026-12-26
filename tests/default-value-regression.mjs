@@ -132,7 +132,7 @@ const keySets = codes.map((code) => {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
   for (const k of ['card.defaultValue', 'card.defaultLegend', 'tip.defaultValue'])
     if (!d[k]) throw new Error(code + ' missing ' + k);
-  if (!d['app.version'].includes('3.55.0')) throw new Error(code + ' version');
+  if (!d['app.version'].includes('3.56.0')) throw new Error(code + ' version');
   return Object.keys(d).sort().join(',');
 });
 if (!keySets.every((k) => k === keySets[0])) throw new Error('locale key parity');

@@ -311,7 +311,7 @@
   "toast.cleared": "すべてのデータを削除しました",
   "error.import": "このファイルは有効な RPG Purpose/Gameカードのバックアップではありません。",
   "error.storage": "ブラウザのストレージに保存できませんでした。",
-  "app.version": "バージョン 3.55.0",
+  "app.version": "バージョン 3.56.0",
   "about.title": "概要とクレジット",
   "about.body": "RPG Deck は、Today に Nautilus デイプランナーを使うローカル優先の Role・Purpose・Game カードデッキです。データはブラウザ内に保存されます。",
   "about.nautilusConcept": "Nautilus の原案：",

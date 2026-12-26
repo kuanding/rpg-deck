@@ -24,10 +24,10 @@ if (!nauCss.includes('.block-row.has-rpg-chip{grid-template-columns:44px 44px mi
   fail('nautilus chip row small-screen reflow missing');
 const chip = nauCss.match(/\.rpg-link-chip \{[^}]*\}/)?.[0] || '';
 if (!/min-width: 0/.test(chip)) fail('rpg-link-chip min-width:0 missing');
-if (!source.includes("const APP_VERSION = '3.55.0'")) fail('APP_VERSION');
-if (!sw.includes("const CACHE = 'rpg-deck-v3-55-0'")) fail('SW cache');
+if (!source.includes("const APP_VERSION = '3.56.0'")) fail('APP_VERSION');
+if (!sw.includes("const CACHE = 'rpg-deck-v3-56-0'")) fail('SW cache');
 for (const code of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th']) {
   const d = JSON.parse(fs.readFileSync(root + `locales/${code}.json`, 'utf8'));
-  if (!d['app.version'].includes('3.55.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.56.0')) fail(code + ' version');
 }
 console.log('clickthrough-fixes regression: PASS');

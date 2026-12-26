@@ -2333,3 +2333,33 @@ html{min-width:0}
   .rpg-kind-dot{border:1px solid CanvasText}
   .rpg-link-popover{border:1px solid CanvasText}
 }
+
+/* ---------- v3.56 (RPG Deck): move a task to another day ---------- */
+.block-end{display:flex;justify-content:flex-end}
+.block-row:has(.block-move:not([hidden])){grid-template-columns:44px 44px minmax(0,1fr) auto auto}
+.block-row.has-rpg-chip:has(.block-move:not([hidden])){
+  grid-template-columns:44px 44px minmax(120px,1fr) 44px auto auto}
+.block-move{display:grid;width:44px;height:44px;padding:0;place-items:center;border:0;
+  border-radius:8px;color:var(--muted);background:transparent;font-size:19px;line-height:1}
+.block-move[hidden]{display:none}
+.block-move:hover,.block-move:focus-visible,.block-move[aria-expanded="true"]{
+  color:var(--teal-dark);background:var(--teal-soft)}
+.move-choices{display:grid;gap:8px;margin-top:12px}
+.move-choices .rpg-link-pop-btn{display:flex;justify-content:space-between;align-items:center;
+  gap:16px;padding-inline:16px;border-radius:12px;text-align:left}
+.move-choices small{color:var(--muted);font-weight:400}
+.move-choices .move-delete{display:none}
+.toast{bottom:calc(22px + var(--hidden-below,0px))}
+.toast.has-action{display:flex;align-items:center;gap:14px;padding-block:4px;font-size:14px}
+.toast.show.has-action{pointer-events:auto}
+.toast button{min-height:44px;padding:0 8px;border:0;color:inherit;background:transparent;
+  font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+@media (max-width:760px){
+  .block-row:has(.block-move:not([hidden])){grid-template-columns:44px 44px minmax(0,1fr) 44px}
+  .block-row.has-rpg-chip:has(.block-move:not([hidden])){
+    grid-template-columns:44px 44px minmax(0,1fr) 44px 44px}
+  .block-move:not([hidden]) + .block-delete{display:none}
+  .move-choices .rpg-link-pop-btn{min-height:48px}
+  .rpg-link-popover{bottom:calc(12px + env(safe-area-inset-bottom) + var(--hidden-below,0px))}
+  .move-choices .move-delete{display:flex}
+}

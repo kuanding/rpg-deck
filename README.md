@@ -1573,3 +1573,20 @@ MIT — do what you like with it.
   when reopened with all three filled in.
 - Service-worker cache `rpg-deck-v3-55-0`; `tests/daily-regression.mjs`
   guards this.
+
+## Version 3.56.0 changes
+
+- **Move a task to another day** — press → on a task in Today (or
+  `Alt+M` / `Option+M` while in the row) and choose Tomorrow, Weekend or
+  Next Monday; each choice shows its date. A message with Undo follows.
+  On phones → takes the place of ×, and Delete is inside the same menu.
+- The task keeps its card link and history, and unfinished lines indented
+  under it go along. From a later day it can also come back to Today.
+- Unfinished tasks are carried only when a day arrives. Looking at a
+  future day no longer copies tasks into it, and a day that was planned
+  but never opened no longer hides the tasks before it.
+- When the starred step was moved to a later day, a different step typed
+  in the check-in becomes a new todo.
+- `Option+L` (card link) now works on a Mac.
+- Service-worker cache `rpg-deck-v3-56-0`;
+  `tests/move-task-regression.mjs` guards this.

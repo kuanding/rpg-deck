@@ -21,10 +21,10 @@ if (!tail.includes('html.embedded .mobile-settings-button{display:none')) fail('
 for (const id of ['settings-button', 'settings-drawer', 'today-button'])
   if (!html.includes(`id="${id}"`)) fail('missing ' + id);
 if (!html.includes('aria-controls="settings-drawer"')) fail('gear controls drawer');
-if (!app.includes("const APP_VERSION = '3.55.0'")) fail('APP_VERSION');
-if (!sw.includes("const CACHE = 'rpg-deck-v3-55-0'")) fail('SW cache');
+if (!app.includes("const APP_VERSION = '3.56.0'")) fail('APP_VERSION');
+if (!sw.includes("const CACHE = 'rpg-deck-v3-56-0'")) fail('SW cache');
 for (const code of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th']) {
   const d = JSON.parse(fs.readFileSync(root + 'locales/' + code + '.json', 'utf8'));
-  if (!d['app.version'].includes('3.55.0')) fail(code + ' version');
+  if (!d['app.version'].includes('3.56.0')) fail(code + ' version');
 }
 console.log('embedded-gear regression: PASS');

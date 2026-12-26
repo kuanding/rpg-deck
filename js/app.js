@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.55.0';
+const APP_VERSION = '3.56.0';
 const APP_UPDATED = '2026-12-26'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
@@ -48,8 +48,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
 const uid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
 const clone = (v) => JSON.parse(JSON.stringify(v));
-const todayKey = () => {
-  const d = new Date();
+const todayKey = (d = new Date()) => {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
     '-' + String(d.getDate()).padStart(2, '0');
 };
@@ -2914,10 +2913,19 @@ function nauCarryBlocks(blocks) {
         .replace(/(^|\s)d\d{1,3}%?(?::\d{1,2})?(?=$|\s|[),.;])/g, '$1').trim(),
     }));
 }
+/* Mirrors the planner: tasks are carried when a day arrives, never into
+   the future, and pass through days made ahead but never opened. */
+function nauWaitsForCarry(key) {
+  const j = nau().journals[key];
+  return !j.rolledOverFrom && !!j.createdAt && todayKey(new Date(j.createdAt)) < key;
+}
 function ensureNauJournal(key) {
   const n = nau();
-  const sourceKey = nauPreviousKey(key);
+  const arrived = key <= todayKey();
+  const sourceKey = arrived ? nauPreviousKey(key) : null;
   const existing = n.journals[key];
+  if (sourceKey && existing?.rolledOverFrom !== sourceKey && nauWaitsForCarry(sourceKey))
+    ensureNauJournal(sourceKey);
   if (existing) {
     if (sourceKey && existing.rolledOverFrom !== sourceKey) {
       const haveLineage = new Set(existing.blocks.map((b) => b.lineageId || b.id));
@@ -2934,7 +2942,7 @@ function ensureNauJournal(key) {
   }
   const carried = sourceKey ? nauCarryBlocks(n.journals[sourceKey].blocks) : [];
   n.journals[key] = { title: '', blocks: carried, notes: '',
-    rolledOverFrom: sourceKey };
+    rolledOverFrom: sourceKey, createdAt: new Date().toISOString() };
   return n.journals[key];
 }
 /* Journal evidence on the mapped card. Deduped per lineage + event via
@@ -3708,10 +3716,16 @@ function readDailyFields({ typing = false } = {}) {
   day.step = text;
   if (text && thing) day.thingId = thing.id;
   const block = stepBlock(key);
-  const inPlanner = block && nauSignature(parseNauBlock(block)) ===
+  const sameStep = (b) => nauSignature(parseNauBlock(b)) ===
     nauSignature(parseNauBlock({ text: STEP_STAR + ' ' + text }));
+  const inPlanner = block && sameStep(block);
+  // Its todo was moved to a later day: other words are a new step.
+  const movedOn = !block && !!day.todoId && Object.keys(nau().journals)
+    .filter((k) => k > key).flatMap((k) => nau().journals[k].blocks)
+    .find((b) => (b.lineageId || b.id) === day.todoId);
   const unlinked = !typing && !!block && !!gameId && block.rpg?.cardId !== gameId;
-  if (text && (!day.todoId || linkChanged || unlinked || (block && !inPlanner)))
+  if (text && (!day.todoId || linkChanged || unlinked || (block && !inPlanner) ||
+      (movedOn && !sameStep(movedOn))))
     syncStepTodo({ unlink: linkChanged && !gameId, typing });
 }
 /* Every part saves by itself, a moment after the last key, and says so. */

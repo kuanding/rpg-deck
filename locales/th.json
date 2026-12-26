@@ -311,7 +311,7 @@
   "toast.cleared": "ลบข้อมูลทั้งหมดแล้ว",
   "error.import": "ไฟล์นี้ไม่ใช่ไฟล์สำรอง RPG ที่ถูกต้อง",
   "error.storage": "บันทึกลงที่เก็บของเบราว์เซอร์ไม่ได้",
-  "app.version": "เวอร์ชัน 3.55.0",
+  "app.version": "เวอร์ชัน 3.56.0",
   "about.title": "เกี่ยวกับและเครดิต",
   "about.body": "RPG Deck คือชุดการ์ด Role, Purpose และ Game แบบ local-first ใช้ Nautilus เป็นตัววางแผนวันนี้ ข้อมูลของคุณอยู่ในเบราว์เซอร์ของคุณ",
   "about.nautilusConcept": "แนวคิดต้นฉบับ Nautilus โดย",
