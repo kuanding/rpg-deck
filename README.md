@@ -18,6 +18,13 @@ browser**. No account, no server, no analytics, no build step.
   Mick Huang), version with localized last-updated date, and
   MIT License.
 
+- **Daily check-in** — at the top of Today: how am I right now, up to
+  three things I'm grateful for, and one thing to move today with a tiny
+  step. The step becomes a starred todo; in the evening "Did it move?"
+  takes one tap. Everything is optional, and there are no streaks.
+- **Looking Back** — in My Life: what I was grateful for, how far things
+  moved, and how I felt, over 3 days, 2 weeks, a month or everything.
+
 - **Guided start** — new users answer four short questions (who do you
   want to be, why does it matter, what could you do again and again,
   what is one small step today) with ideas to tap or their own words.
@@ -1532,3 +1539,24 @@ MIT — do what you like with it.
   "Change links" instead of an instruction, and no "No changes" bar.
 - Stored data is unchanged. Service-worker cache `rpg-deck-v3-53-0`;
   `tests/do-first-regression.mjs` guards this.
+
+## Version 3.54.0 changes
+
+- **Daily check-in on Today** — mood words, up to three grateful lines,
+  and one thing to move with today's tiny step. "Done" folds it to one
+  line. The step is a normal todo marked ★ at the top of the planner; an
+  unfinished one carried over is reworded, so stars never pile up. The
+  thing can be linked to a Game.
+- **"Did it move?" in the evening** — Not yet, A little, A lot or
+  Finished, plus what moved. Ticking the ★ todo counts as "A little". If
+  an evening is missed, the next check-in asks first.
+- **My Life → Looking Back** — Grateful, Progress and How I felt over
+  3 days, 2 weeks, a month or all. Progress compares with the same time
+  before, groups steps by thing, and lists other finished todos. Days
+  are counted from the first check-in.
+- **Backups** include all of it. Older backups still open and leave
+  existing check-ins alone; so does restoring the example deck. Mood and
+  gratitude are never part of "Copy end-of-day summary".
+- "Delete all my data" now also removes the copy kept for the planner.
+- Service-worker cache `rpg-deck-v3-54-0`; `tests/daily-regression.mjs`
+  guards this.

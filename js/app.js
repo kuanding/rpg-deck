@@ -9,8 +9,8 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.53.0';
-const APP_UPDATED = '2026-12-23'; // release date; bump with APP_VERSION each release
+const APP_VERSION = '3.54.0';
+const APP_UPDATED = '2026-12-26'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
 const FIELD_LIMITS = { title: 120, category: 40, whyMatters: 400, front: 600, back: 600, obstacle: 200, ifThen: 200 };
@@ -186,6 +186,7 @@ async function storageClear() {
     });
   } catch { /* fall through */ }
   try { localStorage.removeItem('rpg-deck:state');
+    localStorage.removeItem('rpg-nautilus-shared-rpg'); // copy kept for the planner's backup
     localStorage.removeItem(MIRROR_KEY); } catch { /* ignore */ }
 }
 
@@ -478,7 +479,8 @@ function normalizeCard(raw, i) {
   return card;
 }
 function emptyState() {
-  return { schemaVersion: 17, savedAt: 0, cards: [], checkins: {}, onboarded: false,
+  return { schemaVersion: 17, savedAt: 0, cards: [], checkins: {},
+    daily: {}, things: [], focus: '', onboarded: false,
     nautilus: normalizeNautilus(null),
     settings: { roleSort: 'attention', attentionFilter: 'game', rpgMode: 'role' } };
 }
@@ -495,6 +497,9 @@ function normalizeState(raw) {
   inferLinks(s.cards);
   pruneLinks(s.cards);
   s.checkins = normalizeCheckins(raw.checkins);
+  s.daily = normalizeDaily(raw.daily);
+  s.things = normalizeThings(raw.things);
+  s.focus = normalizeFocus(raw.focus, s.things);
   s.onboarded = raw.onboarded === true;
   s.savedAt = typeof raw.savedAt === 'number' ? raw.savedAt : 0;
   if (ROLE_SORTS.includes(raw.settings?.roleSort)) s.settings.roleSort = raw.settings.roleSort;
@@ -982,7 +987,7 @@ function todayJournalEntry(card) {
     (card.journal || []).find((entry) =>
       entry.kind === 'daily-self-rating' && entry.dateKey === todayKey()) || null;
 }
-function renderToday() { renderNautilusFrame(); }
+function renderToday() { renderNautilusFrame(); renderDaily(); }
 function updateWhyEditorVisibility() {
   const dialogPurpose = categoryKind({ category: $('f-category')?.value, texts: {} }) === 'purpose';
   if ($('f-why-wrap')) $('f-why-wrap').hidden = !dialogPurpose;
@@ -3062,7 +3067,7 @@ function cardsViewHtml() {
 function renderCardsView() {
   const host = $('cards-view');
   if (!host || !state) return;
-  host.innerHTML = cardsViewHtml();
+  host.innerHTML = lifeTabsHtml() + (lifePane === 'back' ? lookBackHtml() : cardsViewHtml());
 }
 function stepCardsView(delta) {
   const queue = cardsViewQueue();
@@ -3118,12 +3123,14 @@ function nauEveningStripHtml(journal) {
         gamesForPurpose(p.id).forEach((g) => mappedGameIds.add(g.id)));
   }
   const games = eveningGames(mappedGameIds);
-  if (!games.length) return '';
+  const move = moveHtml(todayKey());
+  if (!games.length && !move) return '';
   const rated = games.filter((g) => selfRatingRecord(g.id)).length;
   return `<details class="panel nau-evening"${eveningIsOpen() ? ' open' : ''}>
     <summary data-tip="tip.nauEvening"><h3>${esc(t('nau.evening'))}</h3>
-      <span class="muted small">${rated}/${games.length}</span></summary>
-    <p class="muted small">${esc(t('nau.eveningHelp'))}</p>
+      ${games.length ? `<span class="muted small">${rated}/${games.length}</span>` : ''}</summary>
+    ${move}
+    ${games.length ? `<p class="muted small">${esc(t('nau.eveningHelp'))}</p>` : ''}
     ${games.map((g) => {
       const record = selfRatingRecord(g.id);
       const doneToday = journal.blocks.filter((b) => b.rpg?.cardId &&
@@ -3272,7 +3279,7 @@ function renderNautilusEvening() {
   if (!host || !state) return;
   const journal = nau().journals[nau().selectedDate] ||
     nau().journals[todayKey()] || { blocks: [] };
-  host.innerHTML = nauEveningStripHtml(journal);
+  redrawKeepingFocus(host, nauEveningStripHtml(journal));
   host.querySelectorAll('details').forEach((d) =>
     d.addEventListener('toggle', () => {
       eveningChoice = { open: d.open, evening: isEvening() };
@@ -3386,6 +3393,510 @@ async function importNautilusBackup(file) {
   toast(t('nau.imported', { count: added }));
   return true;
 }
+/* ---------- daily check-in + Looking Back ----------
+   Morning: how am I, what am I grateful for, one thing to move and
+   today's tiny step (a normal todo marked with a star). Evening: did it
+   move? My Life -> Looking Back lists it all by day. Everything is
+   optional; a day without answers is simply blank, never a failure.
+   state.daily[dateKey] holds the answers, state.things[] what is being
+   moved from day to day, state.focus the thing being moved now. */
+const MOODS = ['awesome', 'ok', 'tired', 'stressed', 'bothered', 'worried'];
+const MOODS_WITH_MIND = ['stressed', 'bothered', 'worried'];
+const MOVES = ['none', 'little', 'lot', 'done'];
+const MAX_GRATEFUL = 3;
+const STEP_STAR = '★';
+const BACK_RANGES = [3, 14, 30, 0]; // 0 = everything
+const BACK_LISTS = ['grateful', 'progress', 'feelings'];
+const isDateKey = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key || '');
+const oneLine = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const blankDay = () => ({ mood: [], mind: '', grateful: [], thingId: '', step: '',
+  todoId: '', moved: '', movedNote: '', done: false });
+function normalizeDaily(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [key, d] of Object.entries(raw)) {
+    if (!isDateKey(key) || !d || typeof d !== 'object') continue;
+    out[key] = {
+      mood: MOODS.filter((m) => Array.isArray(d.mood) && d.mood.includes(m)),
+      mind: String(d.mind || '').slice(0, 500),
+      grateful: (Array.isArray(d.grateful) ? d.grateful : [])
+        .map((g) => oneLine(g, 200)).filter(Boolean).slice(0, MAX_GRATEFUL),
+      thingId: String(d.thingId || '').slice(0, 120),
+      step: String(d.step || '').slice(0, 200),
+      todoId: String(d.todoId || '').slice(0, 120),
+      moved: MOVES.includes(d.moved) ? d.moved : '',
+      movedNote: String(d.movedNote || '').slice(0, 300),
+      done: d.done === true,
+    };
+  }
+  return out;
+}
+function normalizeThings(raw) {
+  const seen = new Set();
+  return (Array.isArray(raw) ? raw : []).map((x) => (x && typeof x === 'object' ? {
+    id: String(x.id || '').slice(0, 120), title: oneLine(x.title, 120),
+    cardId: String(x.cardId || '').slice(0, 120),
+    createdAt: isDateKey(x.createdAt) ? x.createdAt : '',
+    doneAt: isDateKey(x.doneAt) ? x.doneAt : '',
+  } : null)).filter((x) => x && x.id && x.title && !seen.has(x.id) && seen.add(x.id));
+}
+const normalizeFocus = (id, things) => (things.some((x) => x.id === id && !x.doneAt) ? id : '');
+/* Merge a backup: what is here stays, only gaps are filled. */
+function mergeDaily(data, mapCard = (id) => id) {
+  for (const thing of normalizeThings(data.things)) {
+    if (state.things.some((x) => x.id === thing.id)) continue;
+    state.things.push({ ...thing, cardId: thing.cardId ? mapCard(thing.cardId) : '' });
+  }
+  for (const [key, inc] of Object.entries(normalizeDaily(data.daily))) {
+    const cur = state.daily[key];
+    if (!cur) { state.daily[key] = inc; continue; }
+    if (!cur.mood.length) cur.mood = inc.mood;
+    if (!cur.mind) cur.mind = inc.mind;
+    if (!cur.grateful.length) cur.grateful = inc.grateful;
+    if (!cur.thingId && !cur.step)
+      for (const f of ['thingId', 'step', 'todoId', 'moved', 'movedNote']) cur[f] = inc[f];
+  }
+  if (!state.focus) state.focus = normalizeFocus(data.focus, state.things);
+}
+const readDay = (key) => state.daily[key] || blankDay();
+const writeDay = (key) => (state.daily[key] = state.daily[key] || blankDay());
+const thingById = (id) => (id ? state.things.find((x) => x.id === id) || null : null);
+const focusThing = () => thingById(state.focus);
+/* The thing of a day; today falls back to what is being moved now. */
+const dayThing = (key) => thingById(readDay(key).thingId) ||
+  (key === todayKey() ? focusThing() : null);
+const dayHasContent = (d) => !!(d.mood.length || d.mind || d.grateful.length ||
+  d.thingId || d.step.trim() || d.moved);
+function stepBlock(key) {
+  const { todoId } = readDay(key);
+  return todoId ? nau().journals[key]?.blocks
+    .find((b) => (b.lineageId || b.id) === todoId) || null : null;
+}
+const blockIsDone = (b) => !!b && parseNauBlock(b).done && !/^\s*CANCELL?ED\b/i.test(b.text);
+/* The answer given, or "a little" when the starred todo was ticked. */
+function dayMoved(key) {
+  const d = readDay(key);
+  return d.moved || (blockIsDone(stepBlock(key)) ? 'little' : '');
+}
+const didMove = (key) => ['little', 'lot', 'done'].includes(dayMoved(key));
+function dayLabel(key) {
+  const today = todayKey();
+  if (key === today) return t('attention.updatedToday');
+  if (key === addDaysKey(today, -1)) return t('attention.updatedYesterday');
+  try {
+    return new Intl.DateTimeFormat(localeCode, { weekday: 'short', month: 'short',
+      day: 'numeric' }).format(new Date(key + 'T12:00:00'));
+  } catch { return key; }
+}
+const moodText = (d) => d.mood.map((m) => t('daily.mood.' + m)).join(' · ');
+
+/* Today's tiny step is one starred todo at the top of the planner. An
+   unfinished one carried over from the last step is reworded, so stars
+   never pile up. */
+function lastDayBefore(key, test) {
+  return Object.keys(state.daily).filter((k) => k < key && test(k)).sort().pop() || '';
+}
+function carriedStep() {
+  const from = lastDayBefore(todayKey(), (k) => !!state.daily[k].todoId);
+  if (!from) return null;
+  const { todoId } = state.daily[from];
+  const block = (nau().journals[todayKey()]?.blocks || [])
+    .find((b) => (b.lineageId || b.id) === todoId);
+  return block && !parseNauBlock(block).done ? { block, todoId, day: state.daily[from] } : null;
+}
+function syncStepTodo({ unlink = false } = {}) {
+  const key = todayKey(), day = readDay(key), text = oneLine(day.step, 200);
+  if (!text) return false;
+  if (!nauFrameSeeded) seedNautilusStorage();
+  const journal = ensureNauJournal(key);
+  nau().selectedDate = key;
+  const wanted = normalizeNauBlock({ id: uid(), text: STEP_STAR + ' ' + text, indent: 0 });
+  wanted.lineageId = wanted.id;
+  const same = (b) => nauSignature(parseNauBlock(b)) === nauSignature(parseNauBlock(wanted));
+  let block = stepBlock(key);
+  if (block && parseNauBlock(block).done && !same(block)) {
+    if (!day.moved && blockIsDone(block)) day.moved = 'little'; // keep what was done
+    block = null;
+  }
+  block = block || carriedStep()?.block || null;
+  const fresh = !block;
+  if (fresh) { block = wanted; journal.blocks.unshift(block); }
+  else if (!same(block)) block.text = wanted.text;
+  day.todoId = block.lineageId || block.id;
+  const card = cardById(dayThing(key)?.cardId);
+  if (card && !card.archived) {
+    if (block.rpg?.cardId !== card.id) nauMapBlock(block, card);
+  } else if (unlink && block.rpg) nauUnmapBlock(block);
+  syncNautilusStorageFromState();
+  postToNautilus({ type: 'rpg-nautilus-add-block', dateKey: key, block,
+    first: true, update: true });
+  return true;
+}
+/* Same title = same thing. A title nobody used before today is a typo
+   being fixed, so it is renamed; otherwise a new thing begins. */
+function setDailyThing(title) {
+  const key = todayKey(), day = writeDay(key), clean = oneLine(title, 120);
+  const current = dayThing(key);
+  if (!clean) { day.thingId = ''; state.focus = ''; return; }
+  const usedBefore = (id) => Object.entries(state.daily)
+    .some(([k, d]) => k !== key && d.thingId === id);
+  let thing = state.things.find((x) => !x.doneAt && startKey(x.title) === startKey(clean));
+  if (!thing && current && !current.doneAt && !usedBefore(current.id)) thing = current;
+  if (!thing) {
+    thing = { id: uid(), title: clean, cardId: '', createdAt: key, doneAt: '' };
+    state.things.push(thing);
+  }
+  thing.title = clean;
+  day.thingId = thing.id; state.focus = thing.id;
+}
+function setMoved(key, value) {
+  const day = writeDay(key), thing = dayThing(key);
+  if (thing) day.thingId = thing.id;
+  day.moved = day.moved === value ? '' : value;
+  if (!thing) return;
+  if (day.moved === 'done') {
+    thing.doneAt = key;
+    if (state.focus === thing.id) state.focus = '';
+  } else if (thing.doneAt === key) {
+    thing.doneAt = '';
+    if (!state.focus) state.focus = thing.id;
+  }
+}
+
+/* ----- Today: the card above the planner ----- */
+let dailyChoice = null;        // {key, open}: opened or folded by hand
+let dailyChanging = false;     // choosing another thing
+let dailyAsked = '';           // an earlier day being answered now
+const dailyIsOpen = (key = todayKey()) =>
+  (dailyChoice?.key === key ? dailyChoice.open : !readDay(key).done);
+function moveHtml(key) {
+  const d = readDay(key), thing = dayThing(key), moved = dayMoved(key);
+  const title = thing?.title || oneLine(d.step, 200);
+  if (!title) return '';
+  return `<div class="daily-move" data-move-key="${key}">
+    <p class="daily-thing"><strong>${STEP_STAR} ${esc(title)}</strong>
+      ${thing && d.step.trim() ? `<span class="muted">${esc(d.step)}</span>` : ''}</p>
+    <p class="daily-ask" data-tip="tip.dailyMove">${esc(t('daily.didMove'))}</p>
+    <div class="daily-chips" role="group" aria-label="${esc(t('daily.didMove'))} ${esc(title)}">
+      ${MOVES.map((m) => `<button type="button" class="daily-chip" data-daily-move="${m}"
+        aria-pressed="${moved === m}">${esc(t('daily.moved.' + m))}</button>`).join('')}</div>
+    ${['', 'none'].includes(moved) ? '' : `<input data-daily-field="movedNote" maxlength="300"
+      autocomplete="off" value="${esc(d.movedNote)}" placeholder="${esc(t('daily.whatMoved'))}"
+      aria-label="${esc(t('daily.whatMoved'))}">`}
+  </div>`;
+}
+/* The last day with answers, up to a week back (weekends, holidays). */
+function dailyBeforeHtml(today) {
+  const key = lastDayBefore(today, (k) => k >= addDaysKey(today, -7) && dayHasContent(state.daily[k]));
+  if (!key) return '';
+  const d = readDay(key);
+  const hasThing = !!(thingById(d.thingId) || d.step.trim());
+  const ask = hasThing && (!dayMoved(key) || dailyAsked === key);
+  const moved = hasThing && !ask && didMove(key)
+    ? `<p>${STEP_STAR} ${esc(moveLine(key))}</p>` : '';
+  const thanks = d.grateful.length
+    ? `<p>${esc(t('daily.grateful'))}: ${esc(d.grateful.join(' · '))}</p>` : '';
+  if (!ask && !moved && !thanks) return '';
+  return `<div class="daily-before"><p class="muted small">${esc(dayLabel(key))}</p>
+    ${ask ? moveHtml(key) : moved}${thanks}</div>`;
+}
+/* What moved, in the user's words. */
+function moveLine(key) {
+  const d = readDay(key), thing = thingById(d.thingId);
+  const what = oneLine(d.movedNote, 300) || oneLine(d.step, 200);
+  return [thing?.title, what].filter(Boolean).join(': ');
+}
+function dailyLine(key) {
+  const d = readDay(key), thing = dayThing(key), step = oneLine(d.step, 200);
+  return [moodText(d), d.grateful.join(', '),
+    thing || step ? STEP_STAR + ' ' + [thing?.title, step].filter(Boolean).join(': ') : '',
+  ].filter(Boolean).join(' · ');
+}
+function dailyHtml() {
+  const key = todayKey(), d = readDay(key), thing = dayThing(key), open = dailyIsOpen(key);
+  const step = d.step || (d.todoId ? '' : carriedStep()?.day.step || '');
+  const games = liveCards().filter(isGameCard);
+  const others = state.things.filter((x) => !x.doneAt && x !== thing).slice(-5).reverse();
+  const choosing = dailyChanging || !thing;
+  const mindOn = d.mind || d.mood.some((m) => MOODS_WITH_MIND.includes(m));
+  return `<details class="panel daily" data-daily="${key}"${open ? ' open' : ''}>
+    <summary data-tip="tip.daily"><h3>${esc(t('daily.title'))}</h3>
+      <span class="muted daily-line">${esc(dailyLine(key))}</span></summary>
+    ${dailyBeforeHtml(key)}
+    <div class="daily-grid">
+      <section class="daily-part"><h4 data-tip="tip.dailyMood">${esc(t('daily.howNow'))}</h4>
+        <div class="daily-chips" role="group" aria-label="${esc(t('daily.howNow'))}">
+          ${MOODS.map((m) => `<button type="button" class="daily-chip" data-daily-mood="${m}"
+            aria-pressed="${d.mood.includes(m)}">${esc(t('daily.mood.' + m))}</button>`).join('')}</div>
+        <textarea data-daily-field="mind" rows="2" maxlength="500"${mindOn ? '' : ' hidden'}
+          placeholder="${esc(t('daily.mind'))}" aria-label="${esc(t('daily.mind'))}">${esc(d.mind)}</textarea>
+      </section>
+      <section class="daily-part daily-grateful"><h4 data-tip="tip.dailyGrateful">${esc(t('daily.grateful'))}</h4>
+        ${Array.from({ length: MAX_GRATEFUL }, (_, i) => `<input data-daily-field="grateful" maxlength="200"
+          autocomplete="off" value="${esc(d.grateful[i] || '')}"
+          placeholder="${esc(t(i ? 'daily.gratefulMore' : 'daily.gratefulHint'))}"
+          aria-label="${esc(t('daily.grateful'))} ${i + 1}">`).join('')}
+      </section>
+      <section class="daily-part"><h4 data-tip="tip.dailyStep">${esc(t('daily.oneThing'))}</h4>
+        ${choosing ? `<input data-daily-field="thing" maxlength="120" autocomplete="off"
+            value="${esc(thing?.title || '')}" placeholder="${esc(t('daily.thingHint'))}"
+            aria-label="${esc(t('daily.oneThing'))}">
+          ${others.length ? `<div class="daily-chips">${others.map((x) => `<button type="button"
+            class="daily-chip" data-daily-thing="${esc(x.id)}">${esc(x.title)}</button>`).join('')}</div>` : ''}`
+          : `<p class="daily-thing"><strong>${STEP_STAR} ${esc(thing.title)}</strong>
+            <button type="button" class="daily-link" data-daily-act="change">${esc(t('daily.change'))}</button></p>`}
+        <label><span>${esc(t('daily.step'))}</span>
+          <input data-daily-field="step" maxlength="200" autocomplete="off" value="${esc(step)}"
+            placeholder="${esc(t('daily.stepHint'))}"></label>
+        <p class="muted small">${esc(t('daily.stepNote'))}</p>
+        ${games.length ? `<label><span>${esc(t('daily.game'))}</span>
+          <select data-daily-field="game"><option value="">${esc(t('daily.noGame'))}</option>
+            ${games.map((g) => `<option value="${esc(g.id)}"${thing?.cardId === g.id ? ' selected' : ''}>${esc(displayText(g).fields.title)}</option>`).join('')}
+          </select></label>` : ''}
+      </section>
+    </div>
+    <div class="daily-end"><button type="button" class="primary" data-daily-act="done">${esc(t('daily.done'))}</button>
+      <span class="muted small">${esc(t('daily.skipNote'))}</span></div>
+  </details>`;
+}
+/* Redraw without taking the caret away from someone who is typing. */
+function redrawKeepingFocus(host, html) {
+  const el = document.activeElement;
+  const all = () => [...host.querySelectorAll('[data-daily-field]')];
+  const at = host.contains?.(el) ? all().indexOf(el) : -1;
+  const caret = at >= 0 ? [el.selectionStart, el.selectionEnd] : null;
+  host.innerHTML = html;
+  const next = at >= 0 ? all()[at] : null;
+  if (!next) return;
+  next.focus({ preventScroll: true });
+  try { next.setSelectionRange(caret[0], caret[1]); } catch { /* select */ }
+}
+function renderDaily() {
+  const host = $('daily-checkin');
+  if (!host || !state) return;
+  redrawKeepingFocus(host, dailyHtml());
+}
+/* Store what is on the page. A new thing or step also reaches the
+   planner; moods and moves are stored when tapped. */
+function readDailyFields() {
+  const card = $('daily-checkin')?.querySelector?.('[data-daily]');
+  if (!card || card.dataset.daily !== todayKey()) return;
+  const field = (n) => card.querySelector(`[data-daily-field="${n}"]`);
+  const key = todayKey(), thingInput = field('thing');
+  const text = oneLine(field('step')?.value, 200);
+  if (thingInput && startKey(thingInput.value) !== startKey(dayThing(key)?.title))
+    setDailyThing(thingInput.value);
+  const thing = dayThing(key), gameId = field('game')?.value || '';
+  const linkChanged = !!thing && thing.cardId !== gameId;
+  if (linkChanged) thing.cardId = gameId;
+  if (!text && !state.daily[key]) return;
+  const day = writeDay(key);
+  day.step = text;
+  if (text && thing) day.thingId = thing.id;
+  const block = stepBlock(key);
+  const inPlanner = block && nauSignature(parseNauBlock(block)) ===
+    nauSignature(parseNauBlock({ text: STEP_STAR + ' ' + text }));
+  if (text && (!day.todoId || linkChanged || (block && !inPlanner)))
+    syncStepTodo({ unlink: linkChanged && !gameId });
+}
+function onDailyInput(e) {
+  const el = e.target, name = el?.dataset?.dailyField;
+  if (!name || name === 'thing' || name === 'game') return;
+  const key = el.closest('[data-move-key]')?.dataset.moveKey ||
+    el.closest('[data-daily]')?.dataset.daily;
+  if (!isDateKey(key)) return;
+  const day = writeDay(key);
+  if (name === 'grateful') day.grateful = [...el.closest('.daily-grateful')
+    .querySelectorAll('[data-daily-field]')].map((x) => oneLine(x.value, 200)).filter(Boolean);
+  else day[name] = el.value;
+  writeMirrorSync(); // survives closing the tab right after typing
+}
+async function onDailyChange(e) {
+  if (!e.target?.dataset?.dailyField) return;
+  if (e.target.closest('[data-daily]') && !e.target.closest('[data-move-key]')) readDailyFields();
+  await save();
+}
+async function onDailyClick(e) {
+  const btn = e.target.closest?.('[data-daily-mood],[data-daily-move],[data-daily-thing],[data-daily-act]');
+  if (!btn) return;
+  const { dailyMood, dailyMove, dailyThing, dailyAct } = btn.dataset;
+  if (dailyMood) {
+    const card = btn.closest('[data-daily]'), day = writeDay(card.dataset.daily);
+    day.mood = MOODS.filter((m) => (m === dailyMood) !== day.mood.includes(m));
+    btn.setAttribute('aria-pressed', String(day.mood.includes(dailyMood)));
+    card.querySelector('[data-daily-field="mind"]').hidden =
+      !day.mind && !day.mood.some((m) => MOODS_WITH_MIND.includes(m));
+  } else if (dailyMove) {
+    const key = btn.closest('[data-move-key]').dataset.moveKey;
+    if (key !== todayKey()) dailyAsked = key;
+    setMoved(key, dailyMove);
+    renderDaily(); renderNautilusEvening();
+    document.querySelector(`[data-move-key="${key}"] [data-daily-move="${dailyMove}"]`)
+      ?.focus({ preventScroll: true });
+  } else if (dailyThing) {
+    dailyChanging = false;
+    setDailyThing(thingById(dailyThing)?.title || '');
+    renderDaily(); renderNautilusEvening();
+  } else if (dailyAct === 'change') {
+    dailyChanging = true;
+    renderDaily();
+    const input = $('daily-checkin').querySelector('[data-daily-field="thing"]');
+    input?.focus(); input?.select?.();
+    return;
+  } else if (dailyAct === 'done') {
+    readDailyFields();
+    writeDay(todayKey()).done = true;
+    dailyChoice = null; dailyChanging = false; dailyAsked = '';
+    renderDaily(); renderNautilusEvening();
+    $('daily-checkin').querySelector('summary')?.focus({ preventScroll: true });
+    $('view-today').scrollTop = 0; window.scrollTo?.(0, 0);
+  }
+  await save();
+}
+function onDailyKey(e) {
+  const el = e.target;
+  if (e.key !== 'Enter' || e.isComposing || el?.tagName !== 'INPUT' ||
+      !el.dataset.dailyField) return;
+  e.preventDefault();
+  const fields = [...el.closest('[data-move-key],[data-daily]')
+    .querySelectorAll('input[data-daily-field]')].filter((x) => x.offsetParent !== null);
+  const next = fields[fields.indexOf(el) + 1];
+  if (next) next.focus(); else el.blur();
+}
+function wireDaily() {
+  document.addEventListener('click', onDailyClick);
+  document.addEventListener('input', onDailyInput);
+  document.addEventListener('change', onDailyChange);
+  document.addEventListener('keydown', onDailyKey);
+  document.addEventListener('toggle', (e) => {
+    const card = e.target;
+    if (!card?.matches?.('[data-daily]') || card.open === dailyIsOpen(card.dataset.daily)) return;
+    dailyChoice = { key: card.dataset.daily, open: card.open };
+  }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (!state?.onboarded) return;
+    if (document.hidden) {
+      // Only what was typed; a suggestion nobody touched is not an answer.
+      const typed = [...($('daily-checkin')?.querySelectorAll(
+        '[data-daily-field="thing"],[data-daily-field="step"]') || [])]
+        .some((el) => el.value !== el.defaultValue);
+      if (typed) { readDailyFields(); writeMirrorSync(); }
+      return;
+    }
+    // Left open overnight: a new day gets a new card.
+    const shown = $('daily-checkin')?.querySelector('[data-daily]')?.dataset.daily;
+    if (shown && shown !== todayKey()) renderToday();
+  });
+}
+
+/* ----- My Life: Looking Back ----- */
+let lifePane = 'cards';
+let backList = 'grateful';
+let backRange = 14;
+const segHtml = (attr, items, current, label) => `<div class="seg" role="group" aria-label="${esc(label)}">
+  ${items.map(([value, text]) => `<button type="button" ${attr}="${value}"
+    aria-pressed="${value === current}">${esc(text)}</button>`).join('')}</div>`;
+const lifeTabsHtml = () => segHtml('data-life-pane',
+  [['cards', t('life.cards')], ['back', t('life.back')]], lifePane, t('cards.title'));
+/* Days of the chosen period, newest first. */
+function backDays(range = backRange, end = todayKey()) {
+  const first = Object.keys(state.daily).concat(Object.keys(nau().journals)).sort()[0] || end;
+  const start = range ? addDaysKey(end, 1 - range) : first;
+  const days = [];
+  for (let k = end; k >= start && days.length < 3660; k = addDaysKey(k, -1)) days.push(k);
+  return days;
+}
+function backDayHtml(key, body, mood = true) {
+  const feeling = mood ? moodText(readDay(key)) : '';
+  return `<li class="back-day"><p class="back-when">${esc(dayLabel(key))}${feeling
+    ? `<span class="muted small">${esc(feeling)}</span>` : ''}</p><div>${body}</div></li>`;
+}
+const backEmpty = (key) => `<p class="muted">${esc(t(key))}</p>`;
+function backGratefulHtml(days) {
+  const rows = days.filter((k) => readDay(k).grateful.length);
+  if (!rows.length) return backEmpty('back.emptyGrateful');
+  const n = rows.reduce((sum, k) => sum + readDay(k).grateful.length, 0);
+  return `<p class="back-sum">${esc(t('back.gratefulCount', { n }))}</p>
+    <ul class="back-days">${rows.map((k) => backDayHtml(k,
+      readDay(k).grateful.map((g) => `<p>${esc(g)}</p>`).join(''))).join('')}</ul>`;
+}
+function backFeelingsHtml(days) {
+  const rows = days.filter((k) => readDay(k).mood.length || readDay(k).mind.trim());
+  if (!rows.length) return backEmpty('back.emptyFeelings');
+  return `<ul class="back-days">${rows.map((k) => backDayHtml(k,
+    `${readDay(k).mood.length ? `<p>${esc(moodText(readDay(k)))}</p>` : ''}
+     ${readDay(k).mind.trim() ? `<p class="muted">${esc(readDay(k).mind)}</p>` : ''}`, false)).join('')}</ul>`;
+}
+/* Counted from the first check-in, so new users are not shown a gap. */
+function backMomentum(range = backRange, today = todayKey()) {
+  const first = Object.keys(state.daily).filter((k) => dayHasContent(state.daily[k])).sort()[0];
+  if (!first) return null;
+  const inUse = (days) => days.filter((k) => k >= first);
+  const days = inUse(backDays(range, today));
+  const before = range ? inUse(backDays(range, addDaysKey(today, -range))) : [];
+  return { days, moved: days.filter(didMove).length,
+    before: range && before.length === range ? before.filter(didMove).length : null };
+}
+function backProgressHtml(days) {
+  const m = backMomentum();
+  const moved = days.filter(didMove);
+  const groups = new Map();
+  for (const k of moved) {
+    const id = thingById(readDay(k).thingId)?.id || '';
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(k);
+  }
+  const done = days.map((k) => [k, (nau().journals[k]?.blocks || []).filter((b) =>
+    blockIsDone(b) && (b.lineageId || b.id) !== readDay(k).todoId &&
+    parseNauBlock(b).description)]).filter(([, list]) => list.length);
+  const doneCount = done.reduce((sum, [, list]) => sum + list.length, 0);
+  const dots = m ? m.days.slice(0, 30).reverse() : [];
+  const dotState = (k) => dayMoved(k) || 'blank';
+  return `${m ? `<div class="back-sum"><p>${esc(t('back.movedDays', { n: m.moved, d: m.days.length }))}
+      ${m.before == null ? '' : `<span class="muted small">${esc(t('back.before', { n: m.before, d: backRange }))}</span>`}</p>
+      <div class="back-dots">${dots.map((k) => {
+        const label = `${dayLabel(k)}${dayMoved(k) ? ': ' + t('daily.moved.' + dayMoved(k)) : ''}`;
+        return `<span class="back-dot is-${dotState(k)}" role="img" title="${esc(label)}" aria-label="${esc(label)}"></span>`;
+      }).join('')}</div>
+      <p class="back-key muted small">${['little', 'lot', 'done'].map((x) =>
+        `<span><span class="back-dot is-${x}" aria-hidden="true"></span>${esc(t('daily.moved.' + x))}</span>`).join('')}</p></div>` : ''}
+    ${moved.length ? [...groups].map(([id, keys]) => {
+      const thing = thingById(id), game = cardById(thing?.cardId);
+      return `<section class="back-thing"><h4>${STEP_STAR} ${esc(thing?.title || t('back.otherSteps'))}
+          <span class="muted small">${esc([t('back.steps', { n: keys.length }),
+            thing?.doneAt ? t('daily.moved.done') : '',
+            game ? displayText(game).fields.title : ''].filter(Boolean).join(' · '))}</span></h4>
+        <ul class="back-days">${keys.map((k) => backDayHtml(k,
+          `<p>${esc(oneLine(readDay(k).movedNote, 300) || oneLine(readDay(k).step, 200) ||
+            t('daily.moved.' + dayMoved(k)))}</p>`)).join('')}</ul></section>`;
+    }).join('') : backEmpty('back.emptyProgress')}
+    ${doneCount ? `<details class="back-done"><summary><span>${esc(t('back.alsoDone', { n: doneCount }))}</span></summary>
+      <ul class="back-days">${done.map(([k, list]) => backDayHtml(k, list.map((b) =>
+        `<p>${esc(parseNauBlock(b).description)}</p>`).join(''), false)).join('')}</ul></details>` : ''}`;
+}
+function lookBackHtml() {
+  const days = backDays();
+  const body = { grateful: backGratefulHtml, progress: backProgressHtml,
+    feelings: backFeelingsHtml }[backList](days);
+  return `<section class="panel look-back" aria-label="${esc(t('life.back'))}">
+    <h3 data-tip="tip.lookBack">${esc(t('life.back'))}</h3>
+    ${segHtml('data-back-list', BACK_LISTS.map((x) => [x, t('back.' + x)]), backList, t('life.back'))}
+    ${segHtml('data-back-range', BACK_RANGES.map((x) => [x, t('back.range.' + (x || 'all'))]), backRange, t('back.period'))}
+    <div class="back-body">${body}</div>
+  </section>`;
+}
+function onLifeClick(e) {
+  const btn = e.target.closest?.('[data-life-pane],[data-back-list],[data-back-range]');
+  if (!btn) return false;
+  const { lifePane: pane, backList: list, backRange: range } = btn.dataset;
+  if (pane) lifePane = pane;
+  if (list) backList = list;
+  if (range !== undefined) backRange = Number(range);
+  renderCardsView();
+  const attr = pane ? 'data-life-pane' : list ? 'data-back-list' : 'data-back-range';
+  $('cards-view').querySelector(`[${attr}][aria-pressed="true"]`)?.focus({ preventScroll: true });
+  return true;
+}
 /* ---------- print ---------- */
 const LAYOUTS = { wallet: { perPage: 8, cols: 2 }, notebook: { perPage: 4, cols: 2 }, a6: { perPage: 4, cols: 2 } };
 function printCards() {
@@ -3469,6 +3980,7 @@ function parseSharedBackup(data) {
   // Legacy RPG Deck backup / seed.
   if (Array.isArray(data.cards)) {
     return { rpg: { cards: data.cards, checkins: data.checkins,
+        daily: data.daily, things: data.things, focus: data.focus,
         settings: data.settings,
         onboarded: data.onboarded },
       nautilus: isPlainObject(data.nautilus) ? data.nautilus : null,
@@ -3486,6 +3998,7 @@ function stashSharedRpg() {
   // Keep standalone Nautilus (same origin) exporting current cards too.
   try { localStorage.setItem('rpg-nautilus-shared-rpg', JSON.stringify({
     cards: sortedCards(), checkins: state.checkins,
+    daily: state.daily, things: state.things, focus: state.focus,
     settings: state.settings,
     onboarded: state.onboarded })); } catch {}
 }
@@ -3497,6 +4010,7 @@ function buildSharedBackup() {
     app: 'rpg-deck', schemaVersion: 17, appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     rpg: { cards: sortedCards(), checkins: state.checkins,
+      daily: state.daily, things: state.things, focus: state.focus,
       settings: state.settings,
       onboarded: state.onboarded },
     nautilus: state.nautilus,
@@ -3573,9 +4087,16 @@ async function importBackup(file, mode) {
         if (!target.selfRatings[mappedId]) target.selfRatings[mappedId] = record;
       }
     }
+    mergeDaily(data, (id) => remap.get(id) || id);
   } else {
     const settings = state?.settings;
+    // A backup from before the daily check-in has none to offer: keep
+    // the check-ins that are here instead of losing them.
+    const { daily, things, focus } = isPlainObject(data.daily) || !state ? data : state;
     state = emptyState();
+    state.daily = normalizeDaily(daily);
+    state.things = normalizeThings(things);
+    state.focus = normalizeFocus(focus, state.things);
     if (settings) state.settings = settings;
     state.cards = incoming;
     pruneLinks(state.cards);
@@ -3618,8 +4139,10 @@ function renderStorageInfo() {
   if (state) $('storage-info').textContent = t('settings.storage', { cards: state.cards.length });
 }
 async function startWith(cards) {
-  const settings = state?.settings;
+  // A new deck replaces the cards; the daily check-ins are not cards.
+  const { settings, daily, things, focus } = state || emptyState();
   state = emptyState();
+  Object.assign(state, { daily, things, focus });
   if (settings) state.settings = settings;
   state.cards = cards;
   state.onboarded = true;
@@ -4304,6 +4827,8 @@ function endGuide() {
   document.body.classList.remove('guide-open');
   $('guide').hidden = true;
   if (returnFocus?.focus && returnFocus !== document.body) returnFocus.focus();
+  // The tour scrolls to the planner; the day starts at the top.
+  if (currentView === 'today') { $('view-today').scrollTop = 0; window.scrollTo?.(0, 0); }
 }
 function guideMove(delta) {
   if (!guide) return;
@@ -4320,7 +4845,7 @@ const HOTKEY_VIEWS = ['today','cards','role','purpose','game','settings'];
 let hotkeyGoAt = 0, commandIndex = 0, commandItems = [];
 const isTypingTarget = (el) => !!el?.closest?.('input,textarea,select,[contenteditable="true"]');
 function currentHotkeyCard() {
-  if (currentView === 'cards') return cardsViewCard();
+  if (currentView === 'cards') return lifePane === 'cards' ? cardsViewCard() : null;
   if (currentView === 'role') return cardById(hierGameId || hierPurposeId || selectedRoleId);
   if (currentView === 'purpose') return cardById(selectedPurposeId);
   if (currentView === 'game') return cardById(selectedGameId);
@@ -4340,6 +4865,7 @@ function hotkeyEdit() {
   else openEditor(card);
 }
 function hotkeyFlip() {
+  lifePane = 'cards';
   if (currentView !== 'cards') showView('cards');
   cardsViewSide = cardsViewSide === 'front' ? 'back' : 'front';
   renderCardsView(); document.querySelector('[data-cards-face]')?.focus();
@@ -4467,6 +4993,7 @@ function wireHotkeys(){
 function wire() {
   document.addEventListener('toggle', onCardMoreToggle, true); // toggle does not bubble
   wireHotkeys();
+  wireDaily();
   const tabButtons = [...document.querySelectorAll('.tabs [data-view]')];
   tabButtons.forEach((b, i) => {
     b.addEventListener('click', () => showView(b.dataset.view));
@@ -4587,6 +5114,7 @@ function wire() {
     if (btn && !btn.disabled) pickerChoose(btn.dataset.pickerOption);
   });
   $('cards-view')?.addEventListener('click', async (e) => {
+    if (onLifeClick(e)) return;
     const rateBtn = e.target.closest?.('button[data-attention-self-rate]');
     if (rateBtn) {
       const rateCard = cardById(rateBtn.dataset.attentionSelfRate);

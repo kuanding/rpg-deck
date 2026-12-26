@@ -1290,3 +1290,72 @@ details.settings-nested{padding:4px 14px;border:1px solid var(--border);border-r
   .nau-rate-row{display:grid;flex:1 1 100%;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
   .nau-evening-title{flex-basis:100%;font-weight:700}
 }
+
+/* ---------- v3.54: daily check-in + Looking Back ---------- */
+.daily{margin:0 0 12px}
+.daily>summary{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;list-style:none}
+.daily>summary::-webkit-details-marker,.back-done>summary::-webkit-details-marker{display:none}
+.daily>summary h3{margin:0;flex:none;font-size:1.15rem}
+.daily-line{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.daily>summary::after,.back-done>summary::after{content:"";flex:none;width:9px;height:9px;margin-inline:auto 4px;
+  border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.daily[open]>summary::after,.back-done[open]>summary::after{transform:rotate(-135deg)}
+.daily[open] .daily-line{visibility:hidden}
+.daily h4,.back-thing h4{margin:0;font-size:1rem}
+.daily p,.look-back p{margin:0;overflow-wrap:anywhere}
+.daily-before{display:grid;gap:6px;margin:6px 0 4px;padding:12px 14px;border-radius:12px;background:var(--surface-2)}
+.daily-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:12px}
+.daily-part{display:grid;gap:8px;align-content:start;min-width:0}
+.daily-part input,.daily-part textarea,.daily-part select,.daily-move input{width:100%;min-width:0}
+.daily-part label{display:grid;gap:4px}
+.daily-part :is(input,textarea,select),.daily-move input,.daily-line{font-weight:400}
+.daily-chips{display:flex;flex-wrap:wrap;gap:8px}
+.daily-chip{min-height:44px;padding:6px 14px;border-radius:999px;max-width:100%;overflow-wrap:anywhere}
+.daily-chip[aria-pressed="true"],.seg button[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent);
+  box-shadow:inset 0 0 0 1px var(--accent);font-weight:700}
+/* The second and third line appear once the one before is written. */
+.daily-grateful input:placeholder-shown+input:placeholder-shown{display:none}
+.daily-thing{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.daily-link{border:0;background:none;padding:0 8px;color:var(--accent);text-decoration:underline}
+.daily-move{display:grid;gap:8px}
+.nau-evening .daily-move{padding:4px 0 16px}
+.nau-evening .daily-move p{margin:0}
+.daily-end{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:16px}
+.seg{display:flex;gap:6px;margin:0 0 12px}
+.seg button{flex:1 1 0;min-width:0;padding:6px 4px;overflow-wrap:anywhere}
+#cards-view>.seg{max-width:460px}
+.look-back .seg{max-width:560px}
+.back-sum{display:grid;gap:10px;margin:4px 0 16px;font-weight:700}
+.back-sum .small{font-weight:400;margin-inline-start:8px}
+.back-dots{display:flex;flex-wrap:wrap;gap:8px}
+.back-dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--border)}
+.back-dot.is-none{border-color:var(--muted)}
+.back-dot.is-little{border-color:var(--accent);background:linear-gradient(to top,var(--accent) 50%,transparent 50%)}
+.back-dot.is-lot,.back-dot.is-done{border-color:var(--accent);background:var(--accent)}
+.back-dot.is-done{box-shadow:0 0 0 3px var(--accent-bg),0 0 0 4px var(--accent)}
+.back-days{list-style:none;margin:0;padding:0}
+.back-day{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 16px;padding:10px 0;border-top:1px solid var(--border)}
+.back-day>div{display:grid;gap:4px}
+.back-when{color:var(--muted);display:grid;align-content:start}
+.back-thing{margin:0 0 20px}
+.back-thing h4{margin-bottom:8px}
+.back-thing h4 .small{font-weight:400;margin-inline-start:6px}
+.back-done>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:700;list-style:none}
+@media (max-width:899px){.daily-grid{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media (max-width:560px){
+  .back-day{grid-template-columns:minmax(0,1fr)}
+  .back-when{display:flex;flex-wrap:wrap;gap:2px 10px}
+  .daily-end .primary{width:100%}
+}
+@media (forced-colors:active){.daily-chip[aria-pressed="true"],.seg button[aria-pressed="true"]{outline:2px solid Highlight}
+  .back-dot.is-little,.back-dot.is-lot,.back-dot.is-done{forced-color-adjust:none}}
+@media print{#daily-checkin{display:none !important}}
+.look-back>h3{margin:0 0 12px}
+.back-key{display:flex;flex-wrap:wrap;gap:4px 16px;font-weight:400}
+.back-key>span{display:inline-flex;align-items:center;gap:7px}
+.back-key .back-dot{width:12px;height:12px}
+@media (max-width:560px){
+  .daily:not([open])>summary{flex-wrap:wrap;gap:0 12px;position:relative;padding-inline-end:24px}
+  .daily:not([open])>summary::after{position:absolute;inset-inline-end:0;top:14px}
+  .daily:not([open]) .daily-line{flex:1 1 100%;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+}

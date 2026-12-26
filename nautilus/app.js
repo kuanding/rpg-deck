@@ -2622,7 +2622,8 @@
         applyTranslations();
         applyTheme();
         renderPage();
-        showToast(t("syncedTabs"));
+        // Inside RPG Deck this is the page around the planner, not a tab.
+        if (!embeddedInRpg) showToast(t("syncedTabs"));
       } catch {
         // Ignore incomplete writes from other tabs.
       }
@@ -2679,8 +2680,15 @@
         ensureJournal(data.dateKey); // returns rollover meta, not the journal
         const journal = state.journals[data.dateKey];
         journal.blocks = journal.blocks || [];
-        if (!journal.blocks.some((b) => b.id === data.block.id))
-          journal.blocks.push(normalizeBlock(data.block));
+        const lineage = data.block.lineageId || data.block.id;
+        const existing = journal.blocks.find((b) => b.id === data.block.id ||
+          (data.update && (b.lineageId || b.id) === lineage));
+        if (!existing)
+          journal.blocks[data.first ? "unshift" : "push"](normalizeBlock(data.block));
+        else if (data.update) {
+          delete existing.rpg;
+          Object.assign(existing, { ...normalizeBlock(data.block), id: existing.id });
+        }
         state.selectedDate = data.dateKey;
         saveState(true);
         renderPage();
