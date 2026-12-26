@@ -6,12 +6,12 @@ const html=read('index.html'), css=read('css/styles.css'), app=read('js/app.js')
 assert.match(html,/id="settings-about"/);
 for(const href of ['https://github.com/kuanding/rpg-deck','https://kuanding.github.io/rpg-deck/','https://github.com/kuanding/Nautilus','https://kuanding.github.io/Nautilus/','https://github.com/tombarys/roam-depot-nautilus','https://github.com/kuanding','https://github.com/kuanding/rpg-deck/blob/main/LICENSE']) assert.ok(html.includes(`href="${href}"`),href);
 assert.ok((html.match(/target="_blank" rel="noopener noreferrer"/g)||[]).length>=7);
-assert.match(html,/Tom Barys/); assert.match(html,/Mick Huang/); assert.match(html,/Version 3.54.0/);
+assert.match(html,/Tom Barys/); assert.match(html,/Mick Huang/); assert.match(html,/Version 3.55.0/);
 assert.match(css,/\.about-links a\{[^}]*min-height:44px/);
-assert.match(app,/APP_VERSION = '3.54.0'/); assert.match(app,/APP_UPDATED = '2026-12-26'/); assert.match(app,/Intl\.DateTimeFormat\(localeCode, \{ dateStyle: 'medium' \}\)/); assert.match(html,/id="about-updated"/); assert.match(sw,/rpg-deck-v3-54-0/);
+assert.match(app,/APP_VERSION = '3.55.0'/); assert.match(app,/APP_UPDATED = '2026-12-26'/); assert.match(app,/Intl\.DateTimeFormat\(localeCode, \{ dateStyle: 'medium' \}\)/); assert.match(html,/id="about-updated"/); assert.match(sw,/rpg-deck-v3-55-0/);
 const langs=['en','zh-TW','zh-CN','ja','ko','th']; const keys=['about.title','about.body','about.nautilusConcept','about.nautilusAdaptation','about.rpgGithub','about.rpgLive','about.nautilusGithub','about.nautilusLive','about.license','about.updated','tip.about'];
 const locales=Object.fromEntries(langs.map(l=>[l,JSON.parse(read(`locales/${l}.json`))]));
-for(const l of langs){ for(const k of keys) assert.ok(locales[l][k],`${l} ${k}`); assert.match(locales[l]['app.version'],/3.54.0/); }
+for(const l of langs){ for(const k of keys) assert.ok(locales[l][k],`${l} ${k}`); assert.match(locales[l]['app.version'],/3.55.0/); }
 assert.deepEqual(Object.keys(locales.en).sort(),Object.keys(locales['zh-TW']).sort());
 assert.match(html,/<title>RPG Deck<\/title>/);
 assert.match(html,/<h1 class="sr-only" data-i18n="app\.title">RPG Deck<\/h1>/);

@@ -1560,3 +1560,16 @@ MIT — do what you like with it.
 - "Delete all my data" now also removes the copy kept for the planner.
 - Service-worker cache `rpg-deck-v3-54-0`; `tests/daily-regression.mjs`
   guards this.
+
+## Version 3.55.0 changes
+
+- **Three independent boxes in the daily check-in** — How am I right
+  now, I'm grateful for, and One thing I'll move today. Each saves by
+  itself a moment after typing and shows "Saved"; there is no button to
+  press, and every field is optional.
+- **Room to write how you feel** — an open text box that is always there
+  and keeps paragraphs; the mood words are optional extras.
+- The check-in folds from its title or "Fold away", and starts folded
+  when reopened with all three filled in.
+- Service-worker cache `rpg-deck-v3-55-0`; `tests/daily-regression.mjs`
+  guards this.

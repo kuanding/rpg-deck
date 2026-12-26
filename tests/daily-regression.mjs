@@ -73,6 +73,29 @@ await vm.runInContext(src.replace("document.addEventListener('DOMContentLoaded',
   assert.equal(days(), 6); assert.equal(state.daily[T].grateful[0], 'mine');
   await startWith([]); assert.equal(days(), 6);
 
+  // v3.55: three boxes that save by themselves, no button to press, and
+  // an open writing space that keeps paragraphs.
+  state.daily = {}; dailyFold = null;
+  const page = dailyHtml();
+  assert.ok(!page.includes('class="primary"') && !page.includes('type="submit"'));
+  assert.equal(page.split('class="daily-part').length - 1, 3);
+  assert.equal(page.split('data-daily-saved').length - 1, 3);
+  assert.ok(!/<textarea data-daily-field="mind"[^>]*hidden/.test(page));
+  const long = 'One\\n\\n' + 'x'.repeat(3000);
+  assert.equal(normalizeDaily({ [T]: { mind: long } })[T].mind, long);
+  // Folded by hand, or on reopening with all three filled; one is not enough.
+  const folded = (d) => { state.daily = { [T]: { ...blankDay(), ...d } }; dailyFold = null; return !dailyIsOpen(T); };
+  assert.equal(folded({ mind: 'a' }), false);
+  assert.equal(folded({ mind: 'a', grateful: ['b'], step: 'c' }), true);
+  assert.equal(folded({ done: true }), true);
+  // While typing, a linked step waits to be finished before it is journaled.
+  state.cards = [normalizeCard({ id: 'g', sourceLocale: 'en', texts: { en: { title: 'G', category: 'Game' } } })];
+  state.things = []; state.focus = ''; state.daily = {}; state.nautilus = normalizeNautilus({});
+  setDailyThing('Book'); state.things[0].cardId = 'g';
+  writeDay(T).step = 'Wri'; syncStepTodo({ typing: true }); assert.equal(cardById('g').journal.length, 0);
+  writeDay(T).step = 'Write'; syncStepTodo(); assert.equal(stars().length, 1); assert.equal(stars()[0].rpg.cardId, 'g');
+  assert.ok(JSON.stringify(cardById('g').journal).includes('Write'));
+
   // Damaged data is cleaned, not trusted.
   const bad = normalizeDaily({ nope: {}, [T]: { mood: ['ok', 'x'], grateful: ['a', '', 'b', 'c', 'd'], moved: 'x' } });
   assert.equal(JSON.stringify([Object.keys(bad).length, bad[T].mood, bad[T].grateful, bad[T].moved]),

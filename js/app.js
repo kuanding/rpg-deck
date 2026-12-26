@@ -9,7 +9,7 @@
    written (source/original), never auto-translated. Bundled example
    template cards may show their bundled text in the UI language. */
 
-const APP_VERSION = '3.54.0';
+const APP_VERSION = '3.55.0';
 const APP_UPDATED = '2026-12-26'; // release date; bump with APP_VERSION each release
 const SUPPORTED = ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'th'];
 const TEXT_FIELDS = ['title', 'category', 'whyMatters', 'front', 'back', 'obstacle', 'ifThen'];
@@ -3401,7 +3401,7 @@ async function importNautilusBackup(file) {
    state.daily[dateKey] holds the answers, state.things[] what is being
    moved from day to day, state.focus the thing being moved now. */
 const MOODS = ['awesome', 'ok', 'tired', 'stressed', 'bothered', 'worried'];
-const MOODS_WITH_MIND = ['stressed', 'bothered', 'worried'];
+const MAX_MIND = 4000; // room to write freely
 const MOVES = ['none', 'little', 'lot', 'done'];
 const MAX_GRATEFUL = 3;
 const STEP_STAR = '★';
@@ -3418,7 +3418,7 @@ function normalizeDaily(raw) {
     if (!isDateKey(key) || !d || typeof d !== 'object') continue;
     out[key] = {
       mood: MOODS.filter((m) => Array.isArray(d.mood) && d.mood.includes(m)),
-      mind: String(d.mind || '').slice(0, 500),
+      mind: String(d.mind || '').slice(0, MAX_MIND),
       grateful: (Array.isArray(d.grateful) ? d.grateful : [])
         .map((g) => oneLine(g, 200)).filter(Boolean).slice(0, MAX_GRATEFUL),
       thingId: String(d.thingId || '').slice(0, 120),
@@ -3504,7 +3504,7 @@ function carriedStep() {
     .find((b) => (b.lineageId || b.id) === todoId);
   return block && !parseNauBlock(block).done ? { block, todoId, day: state.daily[from] } : null;
 }
-function syncStepTodo({ unlink = false } = {}) {
+function syncStepTodo({ unlink = false, typing = false } = {}) {
   const key = todayKey(), day = readDay(key), text = oneLine(day.step, 200);
   if (!text) return false;
   if (!nauFrameSeeded) seedNautilusStorage();
@@ -3525,7 +3525,8 @@ function syncStepTodo({ unlink = false } = {}) {
   day.todoId = block.lineageId || block.id;
   const card = cardById(dayThing(key)?.cardId);
   if (card && !card.archived) {
-    if (block.rpg?.cardId !== card.id) nauMapBlock(block, card);
+    // Linking writes to the card's journal: only once the text is finished.
+    if (!typing && block.rpg?.cardId !== card.id) nauMapBlock(block, card);
   } else if (unlink && block.rpg) nauUnmapBlock(block);
   syncNautilusStorageFromState();
   postToNautilus({ type: 'rpg-nautilus-add-block', dateKey: key, block,
@@ -3564,11 +3565,20 @@ function setMoved(key, value) {
 }
 
 /* ----- Today: the card above the planner ----- */
-let dailyChoice = null;        // {key, open}: opened or folded by hand
+let dailyFold = null;          // {key, folded} for the day on screen
 let dailyChanging = false;     // choosing another thing
 let dailyAsked = '';           // an earlier day being answered now
-const dailyIsOpen = (key = todayKey()) =>
-  (dailyChoice?.key === key ? dailyChoice.open : !readDay(key).done);
+/* Open on a new day. Folded once put away by hand, or when the page is
+   opened again and all three parts have something in them. */
+function dailyIsOpen(key = todayKey()) {
+  if (dailyFold?.key !== key) {
+    const d = readDay(key);
+    dailyFold = { key, folded: d.done || !!((d.mood.length || d.mind.trim()) &&
+      d.grateful.length && (d.thingId || d.step.trim())) };
+  }
+  return !dailyFold.folded;
+}
+const savedHtml = '<span class="daily-saved muted small" data-daily-saved aria-live="polite"></span>';
 function moveHtml(key) {
   const d = readDay(key), thing = dayThing(key), moved = dayMoved(key);
   const title = thing?.title || oneLine(d.step, 200);
@@ -3583,6 +3593,7 @@ function moveHtml(key) {
     ${['', 'none'].includes(moved) ? '' : `<input data-daily-field="movedNote" maxlength="300"
       autocomplete="off" value="${esc(d.movedNote)}" placeholder="${esc(t('daily.whatMoved'))}"
       aria-label="${esc(t('daily.whatMoved'))}">`}
+    ${savedHtml}
   </div>`;
 }
 /* The last day with answers, up to a week back (weekends, holidays). */
@@ -3608,7 +3619,7 @@ function moveLine(key) {
 }
 function dailyLine(key) {
   const d = readDay(key), thing = dayThing(key), step = oneLine(d.step, 200);
-  return [moodText(d), d.grateful.join(', '),
+  return [moodText(d) || oneLine(d.mind, 60), d.grateful.join(', '),
     thing || step ? STEP_STAR + ' ' + [thing?.title, step].filter(Boolean).join(': ') : '',
   ].filter(Boolean).join(' · ');
 }
@@ -3618,24 +3629,25 @@ function dailyHtml() {
   const games = liveCards().filter(isGameCard);
   const others = state.things.filter((x) => !x.doneAt && x !== thing).slice(-5).reverse();
   const choosing = dailyChanging || !thing;
-  const mindOn = d.mind || d.mood.some((m) => MOODS_WITH_MIND.includes(m));
   return `<details class="panel daily" data-daily="${key}"${open ? ' open' : ''}>
     <summary data-tip="tip.daily"><h3>${esc(t('daily.title'))}</h3>
       <span class="muted daily-line">${esc(dailyLine(key))}</span></summary>
     ${dailyBeforeHtml(key)}
     <div class="daily-grid">
       <section class="daily-part"><h4 data-tip="tip.dailyMood">${esc(t('daily.howNow'))}</h4>
+        <textarea data-daily-field="mind" rows="4" maxlength="${MAX_MIND}"
+          placeholder="${esc(t('daily.mind'))}" aria-label="${esc(t('daily.howNow'))}">${esc(d.mind)}</textarea>
         <div class="daily-chips" role="group" aria-label="${esc(t('daily.howNow'))}">
           ${MOODS.map((m) => `<button type="button" class="daily-chip" data-daily-mood="${m}"
             aria-pressed="${d.mood.includes(m)}">${esc(t('daily.mood.' + m))}</button>`).join('')}</div>
-        <textarea data-daily-field="mind" rows="2" maxlength="500"${mindOn ? '' : ' hidden'}
-          placeholder="${esc(t('daily.mind'))}" aria-label="${esc(t('daily.mind'))}">${esc(d.mind)}</textarea>
+        ${savedHtml}
       </section>
       <section class="daily-part daily-grateful"><h4 data-tip="tip.dailyGrateful">${esc(t('daily.grateful'))}</h4>
         ${Array.from({ length: MAX_GRATEFUL }, (_, i) => `<input data-daily-field="grateful" maxlength="200"
           autocomplete="off" value="${esc(d.grateful[i] || '')}"
           placeholder="${esc(t(i ? 'daily.gratefulMore' : 'daily.gratefulHint'))}"
           aria-label="${esc(t('daily.grateful'))} ${i + 1}">`).join('')}
+        ${savedHtml}
       </section>
       <section class="daily-part"><h4 data-tip="tip.dailyStep">${esc(t('daily.oneThing'))}</h4>
         ${choosing ? `<input data-daily-field="thing" maxlength="120" autocomplete="off"
@@ -3653,10 +3665,11 @@ function dailyHtml() {
           <select data-daily-field="game"><option value="">${esc(t('daily.noGame'))}</option>
             ${games.map((g) => `<option value="${esc(g.id)}"${thing?.cardId === g.id ? ' selected' : ''}>${esc(displayText(g).fields.title)}</option>`).join('')}
           </select></label>` : ''}
+        ${savedHtml}
       </section>
     </div>
-    <div class="daily-end"><button type="button" class="primary" data-daily-act="done">${esc(t('daily.done'))}</button>
-      <span class="muted small">${esc(t('daily.skipNote'))}</span></div>
+    <div class="daily-end"><span class="muted small">${esc(t('daily.skipNote'))}</span>
+      <button type="button" class="daily-link" data-daily-act="fold">${esc(t('daily.fold'))}</button></div>
   </details>`;
 }
 /* Redraw without taking the caret away from someone who is typing. */
@@ -3678,13 +3691,14 @@ function renderDaily() {
 }
 /* Store what is on the page. A new thing or step also reaches the
    planner; moods and moves are stored when tapped. */
-function readDailyFields() {
+function readDailyFields({ typing = false } = {}) {
   const card = $('daily-checkin')?.querySelector?.('[data-daily]');
   if (!card || card.dataset.daily !== todayKey()) return;
   const field = (n) => card.querySelector(`[data-daily-field="${n}"]`);
   const key = todayKey(), thingInput = field('thing');
   const text = oneLine(field('step')?.value, 200);
-  if (thingInput && startKey(thingInput.value) !== startKey(dayThing(key)?.title))
+  if (thingInput && !(typing && !thingInput.value.trim()) &&
+      startKey(thingInput.value) !== startKey(dayThing(key)?.title))
     setDailyThing(thingInput.value);
   const thing = dayThing(key), gameId = field('game')?.value || '';
   const linkChanged = !!thing && thing.cardId !== gameId;
@@ -3696,12 +3710,33 @@ function readDailyFields() {
   const block = stepBlock(key);
   const inPlanner = block && nauSignature(parseNauBlock(block)) ===
     nauSignature(parseNauBlock({ text: STEP_STAR + ' ' + text }));
-  if (text && (!day.todoId || linkChanged || (block && !inPlanner)))
-    syncStepTodo({ unlink: linkChanged && !gameId });
+  const unlinked = !typing && !!block && !!gameId && block.rpg?.cardId !== gameId;
+  if (text && (!day.todoId || linkChanged || unlinked || (block && !inPlanner)))
+    syncStepTodo({ unlink: linkChanged && !gameId, typing });
+}
+/* Every part saves by itself, a moment after the last key, and says so. */
+let dailyComposing = false;    // Chinese/Japanese/Korean input in progress
+const dailyTimers = new Map();
+function autosaveDaily(el, delay = 700) {
+  const part = el.closest('.daily-part,[data-move-key]');
+  if (!part) return;
+  const status = part.querySelector('[data-daily-saved]');
+  if (status && delay) status.textContent = '';
+  clearTimeout(dailyTimers.get(part));
+  dailyTimers.set(part, setTimeout(async () => {
+    if (dailyComposing) { autosaveDaily(el); return; }
+    dailyTimers.delete(part);
+    if (part.isConnected && ['thing', 'step'].includes(el.dataset.dailyField) &&
+        document.activeElement === el) readDailyFields({ typing: true });
+    const ok = await save();
+    if (status) status.textContent = ok ? '✓ ' + t('daily.saved') : t('edit.saveFailed');
+  }, delay));
 }
 function onDailyInput(e) {
   const el = e.target, name = el?.dataset?.dailyField;
-  if (!name || name === 'thing' || name === 'game') return;
+  if (!name) return;
+  autosaveDaily(el);
+  if (name === 'thing' || name === 'game') return;
   const key = el.closest('[data-move-key]')?.dataset.moveKey ||
     el.closest('[data-daily]')?.dataset.daily;
   if (!isDateKey(key)) return;
@@ -3711,10 +3746,12 @@ function onDailyInput(e) {
   else day[name] = el.value;
   writeMirrorSync(); // survives closing the tab right after typing
 }
-async function onDailyChange(e) {
-  if (!e.target?.dataset?.dailyField) return;
-  if (e.target.closest('[data-daily]') && !e.target.closest('[data-move-key]')) readDailyFields();
-  await save();
+function onDailyChange(e) {
+  const el = e.target;
+  if (!el?.dataset?.dailyField) return;
+  if (['thing', 'step', 'game'].includes(el.dataset.dailyField)) readDailyFields();
+  if (el.dataset.dailyField === 'thing' && el.value.trim()) dailyChanging = false;
+  autosaveDaily(el, 0);
 }
 async function onDailyClick(e) {
   const btn = e.target.closest?.('[data-daily-mood],[data-daily-move],[data-daily-thing],[data-daily-act]');
@@ -3724,8 +3761,8 @@ async function onDailyClick(e) {
     const card = btn.closest('[data-daily]'), day = writeDay(card.dataset.daily);
     day.mood = MOODS.filter((m) => (m === dailyMood) !== day.mood.includes(m));
     btn.setAttribute('aria-pressed', String(day.mood.includes(dailyMood)));
-    card.querySelector('[data-daily-field="mind"]').hidden =
-      !day.mind && !day.mood.some((m) => MOODS_WITH_MIND.includes(m));
+    autosaveDaily(btn, 0);
+    return;
   } else if (dailyMove) {
     const key = btn.closest('[data-move-key]').dataset.moveKey;
     if (key !== todayKey()) dailyAsked = key;
@@ -3743,13 +3780,12 @@ async function onDailyClick(e) {
     const input = $('daily-checkin').querySelector('[data-daily-field="thing"]');
     input?.focus(); input?.select?.();
     return;
-  } else if (dailyAct === 'done') {
-    readDailyFields();
-    writeDay(todayKey()).done = true;
-    dailyChoice = null; dailyChanging = false; dailyAsked = '';
-    renderDaily(); renderNautilusEvening();
-    $('daily-checkin').querySelector('summary')?.focus({ preventScroll: true });
+  } else if (dailyAct === 'fold') {
+    const card = btn.closest('[data-daily]');
+    card.open = false; // the toggle handler remembers it
+    card.querySelector('summary')?.focus({ preventScroll: true });
     $('view-today').scrollTop = 0; window.scrollTo?.(0, 0);
+    return;
   }
   await save();
 }
@@ -3768,10 +3804,16 @@ function wireDaily() {
   document.addEventListener('input', onDailyInput);
   document.addEventListener('change', onDailyChange);
   document.addEventListener('keydown', onDailyKey);
+  document.addEventListener('compositionstart', () => { dailyComposing = true; });
+  document.addEventListener('compositionend', () => { dailyComposing = false; });
   document.addEventListener('toggle', (e) => {
     const card = e.target;
     if (!card?.matches?.('[data-daily]') || card.open === dailyIsOpen(card.dataset.daily)) return;
-    dailyChoice = { key: card.dataset.daily, open: card.open };
+    const key = card.dataset.daily;
+    if (!card.open) card.querySelector('.daily-line').textContent = dailyLine(key);
+    dailyFold = { key, folded: !card.open };
+    writeDay(key).done = !card.open;
+    save();
   }, true);
   document.addEventListener('visibilitychange', () => {
     if (!state?.onboarded) return;
@@ -3825,7 +3867,7 @@ function backFeelingsHtml(days) {
   if (!rows.length) return backEmpty('back.emptyFeelings');
   return `<ul class="back-days">${rows.map((k) => backDayHtml(k,
     `${readDay(k).mood.length ? `<p>${esc(moodText(readDay(k)))}</p>` : ''}
-     ${readDay(k).mind.trim() ? `<p class="muted">${esc(readDay(k).mind)}</p>` : ''}`, false)).join('')}</ul>`;
+     ${readDay(k).mind.trim() ? `<p class="back-text">${esc(readDay(k).mind.trim())}</p>` : ''}`, false)).join('')}</ul>`;
 }
 /* Counted from the first check-in, so new users are not shown a gap. */
 function backMomentum(range = backRange, today = todayKey()) {

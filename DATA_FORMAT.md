@@ -9,7 +9,7 @@ standalone). Both apps export and import exactly this envelope:
   "formatVersion": 1,
   "app": "rpg-deck",
   "schemaVersion": 17,
-  "appVersion": "3.54.0",
+  "appVersion": "3.55.0",
   "exportedAt": "2026-12-21T00:00:00.000Z",
   "rpg": {
     "cards": [],
@@ -47,7 +47,7 @@ standalone). Both apps export and import exactly this envelope:
   `nautilus.mappingRules{}` maps todo signatures to cards.
 - `rpg.daily{}` (since 3.54.0) is the daily check-in by date: `mood`
   (awesome, ok, tired, stressed, bothered, worried), up to 3 `grateful`
-  lines, the tiny `step`, and `moved` (none, little, lot, done, or empty
+  lines, free text in `mind`, the tiny `step`, and `moved` (none, little, lot, done, or empty
   = not answered). `todoId` is the `lineageId` of the starred todo.
   `rpg.things[]` are what is being moved, optionally linked to a card;
   `rpg.focus` is the current one. Files without `daily` import normally
